@@ -15,7 +15,8 @@ language: English                 # the language your bots write in (issues, com
                                   # Commits, branches and code stay in English.
 timezone: Europe/Paris            # for the automation schedules
 bot_prefix: ""                    # optional: running several squads on one server? "shop" names the bots
-                                  # shop-foreman, shop-po, shop-dev... Lowercase letters, digits, dashes.
+                                  # shop-foreman, shop-po, shop-dev... and keeps its files and automations apart.
+                                  # Lowercase letters, digits, dashes.
 large_diff_lines: 1000            # a PR bigger than this (generated files and lockfiles aside) waits for you
 
 # --- The agents ---------------------------------------------------------------

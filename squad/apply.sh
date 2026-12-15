@@ -2,8 +2,10 @@
 # Install the rendered squad: every existing bot gets its SOUL.md, the repo gets its labels.
 # Bots that don't exist yet are listed: the foreman offers them, the owner accepts the cards.
 # Run on the server, as orca, after render.sh. Idempotent.
+# With several squads on the server, SQUAD_HOME says which one (the folder render.sh printed).
 set -euo pipefail
-OUT="${SQUAD_HOME:-$HOME/.squad}"
+. "$(cd "$(dirname "$0")" && pwd)/home.sh"
+OUT="$(squad_home)"
 BOTS="${ORCA_BOTS_DIR:-$HOME/.orca/bots}"
 [ -d "$OUT/bots" ] || { echo "apply.sh: nothing rendered in $OUT, run render.sh first" >&2; exit 1; }
 repo="$(python3 -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["repo"])' "$OUT/project.yaml")"

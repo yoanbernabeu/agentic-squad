@@ -75,7 +75,8 @@ New version of the kit? Ask the foreman to **"update"**: it tells you what is ne
 Go, installs it and syncs the squad.
 
 Several projects on one server? Give each profile a `bot_prefix`: the bots become
-`shop-foreman`, `shop-po`, `shop-dev`… and the squads never mix.
+`shop-foreman`, `shop-po`, `shop-dev`…, and each squad keeps its own folder (`~/.squad-shop`) and
+automations (`shop: Implement`), so the squads never mix.
 
 Big PRs wait for you: above `large_diff_lines` (1000 by default, generated files and lockfiles
 aside), the squad asks before it ships.

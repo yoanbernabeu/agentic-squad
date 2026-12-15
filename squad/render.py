@@ -10,6 +10,7 @@ everything the foreman installs into an output directory:
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
+       render.py --project <repo-clone> --print-prefix
 Fails loudly on a missing field or an unknown placeholder: a half-rendered SOUL is
 worse than no SOUL.
 """
@@ -52,6 +53,12 @@ def bot_name(p, role):
     """A role's bot name: `<bot_prefix>-<role>`, or just the role without a prefix."""
     prefix = p.get("bot_prefix") or ""
     return f"{prefix}-{role}" if prefix else role
+
+
+def automation_name(p, name):
+    """Orca automation names are server-wide: `<bot_prefix>: <name>`, or just the name without a prefix."""
+    prefix = p.get("bot_prefix") or ""
+    return f"{prefix}: {name}" if prefix else name
 
 
 def variables(p, clone, squad_home, kit):
@@ -107,13 +114,19 @@ def main():
     here = pathlib.Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--project", required=True, type=pathlib.Path, help="clone of the target repo")
-    ap.add_argument("--out", required=True, type=pathlib.Path)
+    ap.add_argument("--out", type=pathlib.Path)
     ap.add_argument("--kit", default=str(here.parent), help="kit path, as the bots will see it")
     ap.add_argument("--clone", help="clone path, as the bots will see it (default: --project)")
+    ap.add_argument("--print-prefix", action="store_true", help="print the profile's bot_prefix and stop")
     a = ap.parse_args()
+    if not a.out and not a.print_prefix:
+        ap.error("--out is required")
 
     project_file = a.project / ".factory" / "project.yaml"
     p = load_project(project_file)
+    if a.print_prefix:
+        print(p.get("bot_prefix") or "")
+        return
     clone = a.clone or str(a.project.resolve())
     v = variables(p, clone, str(a.out), a.kit)
 
@@ -140,6 +153,7 @@ def main():
                     if auto["bot"] not in roles:
                         fail(f"automations.yaml: unknown bot {auto['bot']!r}")
                     auto["bot"] = bot_name(p, auto["bot"])
+                    auto["name"] = automation_name(p, auto["name"])
                 header = "# Rendered by squad/render.py for " + p["repo"] + ". Edit the kit, not this file.\n"
                 text = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=200)
         (out / name).write_text(text)
