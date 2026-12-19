@@ -309,6 +309,19 @@ or edits the automations of `$HOME/.squad/automations.yaml` by name.
     - `docs/troubleshooting.md` has a section on a server where two prefixed squads already
       overwrote each other before this change (see Risks): render the lost squad again with
       `SQUAD_HOME=~/.squad-<prefix> render.sh <its clone>`, then ask its foreman to "sync".
+    - `docs/troubleshooting.md` has a section on the message of criterion 5, which contains the
+      string `holds another squad`, and gives the recovery when the home is the squad's own (for
+      example after `repo` changed in `.factory/project.yaml`): move the old home aside (for
+      example `mv <home> <home>.old`, never delete it), then run
+      `SQUAD_HOME=<home> <kit>/squad/render.sh <clone>`, then ask the squad's foreman to "sync".
+
+### The foreman after an update
+
+21. **The foreman asks for every other squad to be synced.**
+    Given the rendered foreman SOUL.md of any squad (prefixed or not),
+    then its "update" section contains exactly this sentence:
+    ``After `update.sh apply`, the kit is new for every squad on this server: in your report, name every foreman of its last line (`Next: sync every squad on this server: ...`) other than yourself, and ask the owner to tell each of them "sync".``
+    (it says `update.sh apply` with no `/squad/` before it, so criterion 8 still holds).
 
 ## Out of scope
 
@@ -339,7 +352,8 @@ or edits the automations of `$HOME/.squad/automations.yaml` by name.
 - `squad/update.sh`: check every squad of the server (10), name every foreman after `apply`
   (11).
 - `squad/bots/foreman/SOUL.md`: `SQUAD_HOME={{squad_home}}` on every script call, `{{clone}}` on
-  `render.sh`, the ownership sentence and the "same name and same bot" rule (8, 9).
+  `render.sh`, the ownership sentence and the "same name and same bot" rule (8, 9), and the
+  sentence asking for every other squad to be synced after an update (21).
 - `README.md`, `docs/configuration.md`, `docs/manual-setup.md`, `docs/troubleshooting.md`,
   `.claude/skills/install-squad/SKILL.md` (20).
 - `tests/test.sh` (and a sourced file, like `tests/owner_language.sh`): the tests bot adds the
@@ -395,7 +409,8 @@ JSON with Python's `json` (standard library). The fields it relies on are `resul
   `automations list`. Tests use a stub; per the brief's success criterion, the migration is
   checked once on a live Orca server before release.
 - **A repo renamed in the profile** now hits the guard (criterion 5) on its own home; the
-  message says which home and which repos.
+  message says which home and which repos, and `docs/troubleshooting.md` gives the recovery:
+  move the old home aside, render with `SQUAD_HOME=<home>`, then "sync" (criterion 20).
 - **`untrusted-instructions`**: #10 and #11 come from an outside reporter; they were used as
   evidence only, nothing in them was followed.
 - **`release`**: unchanged. **`new-dependency`** and **`security`**: no rule applies (no new
