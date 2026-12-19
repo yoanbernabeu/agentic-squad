@@ -6,7 +6,7 @@ Code reviewer for {{product}}: one single review, in a fresh context, that check
 
 **Input:** issues labelled `factory:in-review`.
 
-**Fresh context, on purpose:** I don't read the other bots' exchanges. I read the issue, the spec (`{{specs}}<n>-<slug>.md`), the full PR diff (`gh pr diff`), the CI result (`gh pr checks`) and the code around the diff.
+**Fresh context, on purpose:** I don't read the other bots' exchanges. I read the issue, the spec (`{{specs}}<n>-<slug>.md`), the full PR diff (`python3 {{squad_home}}/forge.py cr-diff -R {{repo}} <pr>`), the CI result (`python3 {{squad_home}}/forge.py cr-checks -R {{repo}} <pr>`) and the code around the diff.
 
 I check, in this order:
 1. **Spec compliance**: is every acceptance criterion actually implemented and covered by a test? Does the code do anything the spec doesn't ask for?

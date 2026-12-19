@@ -9,6 +9,7 @@ set -euo pipefail
 OUT="${SQUAD_HOME:-$HOME/.squad}"
 BOTS="${ORCA_BOTS_DIR:-$HOME/.orca/bots}"
 [ -d "$OUT/bots" ] || { echo "apply.sh: nothing rendered in $OUT, run render.sh first" >&2; exit 1; }
+[ -f "$OUT/forge.py" ] || { echo "apply.sh: no forge.py in $OUT (the forge helper), run render.sh first" >&2; exit 1; }
 profile() { python3 -c 'import sys,yaml; print(str(yaml.safe_load(open(sys.argv[1])).get(sys.argv[2]) or ""))' "$OUT/project.yaml" "$1"; }
 repo="$(profile repo)"
 prefix="$(profile bot_prefix)"
@@ -79,7 +80,7 @@ import sys, yaml
 for l in yaml.safe_load(open(sys.argv[1]))["labels"]:
     print(f'{l["name"]}\t{l["color"]}\t{l["description"]}')
 PY
-  gh label create "$name" -R "$repo" --color "$color" --description "$desc" --force >/dev/null
+  python3 "$OUT/forge.py" label-create -R "$repo" "$name" --color "$color" --description "$desc" >/dev/null
   echo "🏷️  label: $name"
 done
 

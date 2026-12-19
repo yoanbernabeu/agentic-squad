@@ -8,6 +8,8 @@ everything the foreman installs into an output directory:
     <out>/project.yaml   <out>/policy.yaml   <out>/FLOW.md
     <out>/labels.yaml    <out>/automations.yaml
     <out>/comments.py    (the trusted-comments helper, copied as is)
+    <out>/forge.py       (the forge helper, copied as is: every forge call of the squad)
+    <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
@@ -18,6 +20,7 @@ Fails loudly on a missing field or an unknown placeholder: a half-rendered SOUL 
 worse than no SOUL.
 """
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -31,6 +34,9 @@ PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 REQUIRED = ["repo", "product", "owner", "language", "agent", "model"]
 PREFIX = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LANGUAGE_SHAPE = re.compile(r"L[LM]*(?:SL[LM]*)*")
+# The forges forge.py has a backend for, and the instance URLs each one accepts.
+FORGES = {"github": ("https://github.com",)}
+FORGE_DEFAULT = {"type": "github", "url": "https://github.com"}
 
 
 def fail(msg):
@@ -71,6 +77,29 @@ def is_split(p):
     return str(owner_language(p)).strip() != str(p["language"]).strip()
 
 
+def blank(value):
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def forge_of(path, data):
+    """The profile's `forge` mapping, checked: {"type": ..., "url": ...}. Absent or blank: GitHub."""
+    value = data.get("forge")
+    if value is None:
+        return dict(FORGE_DEFAULT)
+    if not isinstance(value, dict):
+        fail(f"{path}: forge must be a mapping with type and url, got {value!r}")
+    extra = sorted(str(k) for k in value if k not in ("type", "url"))
+    if extra:
+        fail(f"{path}: forge has an unknown key {extra[0]!r} (only type and url)")
+    kind = FORGE_DEFAULT["type"] if blank(value.get("type")) else value["type"]
+    if not isinstance(kind, str) or kind not in FORGES:
+        fail(f"{path}: forge.type {kind!r} is not supported (supported: {', '.join(sorted(FORGES))})")
+    url = FORGES[kind][0] if blank(value.get("url")) else value["url"]
+    if url not in FORGES[kind]:
+        fail(f"{path}: forge.url {url!r} is not supported for {kind} (supported: {', '.join(FORGES[kind])})")
+    return {"type": kind, "url": url}
+
+
 def load_project(path):
     if not path.exists():
         fail(f"{path} not found. Copy templates/.factory/project.yaml into the repo and fill it in.")
@@ -87,6 +116,7 @@ def load_project(path):
     if isinstance(lines, bool) or not isinstance(lines, int) or lines < 1:
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
     check_owner_language(path, data)
+    forge_of(path, data)
     return data
 
 
@@ -270,6 +300,9 @@ def main():
     shutil.copyfile(project_file, out / "project.yaml")
     shutil.copyfile(here / "comments.py", out / "comments.py")
     (out / "comments.py").chmod(0o755)
+    shutil.copyfile(here / "forge.py", out / "forge.py")
+    (out / "forge.py").chmod(0o755)
+    (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")
 
     to_owner = f", to {p['owner']} in {owner_language(p)}" if is_split(p) else ""
     print(f"Rendered {len(roles)} bots for {p['repo']} into {out} (bots write in {p['language']}{to_owner}, model {p['model']}, foreman: {v['foreman']}).")

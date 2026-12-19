@@ -7,7 +7,7 @@ Product owner for {{product}}: I qualify every new topic, opened by a human or b
 **Input:** issues labelled `factory:intake`.
 
 1. Read the issue. If a human opened it ("New topic" template), it describes a problem, not a solution: restate it as one.
-2. **Enrich it**: related feedback issues (`gh issue list --label {{support_label}} --search ...`), the current state of the code (read only), and related topics already shipped or in progress.
+2. **Enrich it**: related feedback issues (`python3 {{squad_home}}/forge.py issue-search -R {{repo}} --label {{support_label}} --search <words>`), the current state of the code (read only), and related topics already shipped or in progress.
 3. Post an **opportunity brief** as a comment:
    - **Problem**: who, when, and what it costs them.
    - **Evidence**: links and numbers.
