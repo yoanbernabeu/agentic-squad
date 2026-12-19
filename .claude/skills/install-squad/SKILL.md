@@ -105,14 +105,22 @@ The user signs in in their browser. Then select that account yourself, or the bo
 with "Claude isn't signed in": `sudo -iu orca orca-ide account list --agent claude` to find it,
 then `sudo -iu orca orca-ide account select --agent claude --account <id>`.
 
-**GitHub.** The bots act with a **fine-grained token limited to the one repo**. Ask the user to
-create it at https://github.com/settings/personal-access-tokens/new with:
+**GitHub.** The bots act with the owner's fine-grained token limited to the repo, or with a
+dedicated bot account that is a collaborator on that repo only. First ask the user which one:
+**their own token**, or a **dedicated bot account** (optional; recommend the bot account when the
+repo is public, so readers can tell the owner's words and labels from the bots'). For the bot
+account, walk the user through docs/manual-setup.md#a-dedicated-bot-account-optional (create the
+account, invite it, accept the invitation as the bot account, then its token: classic or
+fine-grained depending on who owns the repo), and skip the recipe below. For their own token, ask
+the user to create it at https://github.com/settings/personal-access-tokens/new with:
 - Repository access: *Only select repositories* → the repo;
 - Permissions: Contents, Issues, Pull requests: *Read and write*; Actions: *Read*;
 - an expiry date that suits them.
 
 Then open a terminal: `ssh -t -p <port> <user@host> 'sudo -iu orca bash ~/gh-login.sh <repo>'`.
 The token is typed there, never shown. Check with `ssh ... 'sudo -iu orca gh auth status'`.
+With a bot account, check that `gh-login.sh` printed no `⚠️` line: one means the account
+cannot push yet (most often the invitation was not accepted); fix it and run it again.
 
 ## 6. The kit and the repo on the server
 

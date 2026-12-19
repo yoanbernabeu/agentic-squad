@@ -64,6 +64,7 @@ check "rejects a missing test command" "! python3 '$KIT/squad/render.py' --proje
 check "no profile, clear error" "{ python3 '$KIT/squad/render.py' --project '$TMP/nothing' --out '$TMP/o7' 2>&1 || true; } | grep -q 'templates/.factory/project.yaml'"
 
 source "$KIT/tests/owner_language.sh"
+source "$KIT/tests/bot_account.sh"
 
 echo "Update the kit"
 U="$TMP/upd"; mkdir -p "$U/home/.squad"
