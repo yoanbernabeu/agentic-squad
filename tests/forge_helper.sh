@@ -248,6 +248,32 @@ fg_usage "colour ff00" label-create -R o/r x --color ff00 --description d
 fg_usage "colour #5319e7" label-create -R o/r x --color '#5319e7' --description d
 fg_usage "an extra argument" cr-diff -R o/r 9 10
 
+# --- AC1: grammar (what AC2 and AC4 do not already cover) -------------------------------------
+fg_ok1() { # label, gh argv (space-free words), helper args...: accepted, passed through unchanged
+  local label="$1" want="$2"; shift 2
+  u=$((u + 1)); fg "g$u" "$FG/gh-home" "$@"
+  check "#33 AC1 — $label: accepted, one gh call with the value unchanged" "fg_rc g$u 0 && fg_log_is g$u $want"
+}
+fg_bad1() { # label, helper args...: refused like a usage error, no gh call
+  local label="$1"; shift
+  u=$((u + 1)); fg "g$u" "$FG/gh-home" "$@"
+  check "#33 AC1 — $label: refused, exit 2, empty stdout, 'forge: ' then 'usage: forge.py' on stderr, no gh call" \
+    "fg_rc g$u 2 && fg_empty g$u out && fg_empty g$u log && [ \"\$(sed -n 1p '$FG/run/g$u.err' | cut -c1-7)\" = 'forge: ' ] && sed -n 2p '$FG/run/g$u.err' | grep -q '^usage: forge.py'"
+}
+fg_ok1 "repo with dots, dashes and underscores (o.x-y_z/r.e-p)" "pr diff 9 -R o.x-y_z/r.e-p" cr-diff -R o.x-y_z/r.e-p 9
+fg_ok1 "number 1" "issue view 1 -R o/r --json number,title,body,author,labels,state" issue-view -R o/r 1
+fg_ok1 "number 10" "issue view 10 -R o/r --json number,title,body,author,labels,state" issue-view -R o/r 10
+fg_ok1 "run id 10" "run watch 10 -R o/r" run-watch -R o/r 10
+fg_bad1 "repo part . (./r)" cr-diff -R ./r 9
+fg_bad1 "repo part .. (o/..)" cr-diff -R o/.. 9
+fg_bad1 "repo part . (o/.)" cr-diff -R o/. 9
+fg_bad1 "label list with an empty element (--add a,,b)" issue-labels -R o/r 7 --add a,,b
+fg_bad1 "label list with a trailing comma (--remove a,)" issue-labels -R o/r 7 --remove a,
+fg_bad1 "comma-only label value (--with ,)" issue-next -R o/r --with , --without factory:in-progress
+fg_bad1 "label with a tab (--any 'a<TAB>b')" issue-count -R o/r --with x --any $'a\tb'
+fg_bad1 "the verb must come first (-R o/r cr-diff 9)" -R o/r cr-diff 9
+fg_bad1 "an option without its value (--method last)" cr-merge -R o/r 9 --method
+
 # --- AC5: the forge comes from the config, never guessed --------------------------------------
 fg_home "$FG/badcfg" '{"type": "gitlab", "url": "https://gitlab.com"}'
 fg ac5usage "$FG/badcfg" cr-diff -R o 9
