@@ -23,3 +23,5 @@ from its first release.
 - An avatar for each bot (`squad/bots/<bot>/avatar.png`), to use as its picture in Orca.
 - A docs page for each bot: what wakes it up, what it may change, who it hands over to and
   when it asks for you.
+- Trusted comments: bots read comments and reviews only through `squad/comments.py`, which
+  hides every comment whose author is not `OWNER`, `MEMBER` or `COLLABORATOR` on the repo.

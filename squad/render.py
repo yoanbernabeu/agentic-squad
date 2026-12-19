@@ -7,6 +7,7 @@ everything the foreman installs into an output directory:
 
     <out>/project.yaml   <out>/policy.yaml   <out>/FLOW.md
     <out>/labels.yaml    <out>/automations.yaml
+    <out>/comments.py    (the trusted-comments helper, copied as is)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
@@ -151,6 +152,8 @@ def main():
     yaml.safe_load(policy_text)  # must still parse once filled
     (out / "policy.yaml").write_text(policy_text)
     shutil.copyfile(project_file, out / "project.yaml")
+    shutil.copyfile(here / "comments.py", out / "comments.py")
+    (out / "comments.py").chmod(0o755)
 
     print(f"Rendered {len(roles)} bots for {p['repo']} into {out} (bots write in {p['language']}, model {p['model']}, foreman: {v['foreman']}).")
 
