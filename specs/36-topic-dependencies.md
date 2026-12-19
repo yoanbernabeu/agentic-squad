@@ -119,7 +119,8 @@ Terms used below:
    | `Depends on #33` | 33 |
    | `depends on #33` / `DEPENDS ON #33` | 33 |
    | `Depends on: #33` | 33 |
-   | `  Depends on #33` (leading spaces) | 33 |
+   | `   Depends on #33` (1 to 3 leading spaces) | 33 |
+   | `    Depends on #33` (4 or more leading spaces or a tab: an indented code block) | nothing |
    | `- Depends on #33` / `* Depends on #33` | 33 |
    | `Depends on #33, #34` | 33, 34 |
    | `Depends on #33 and #34` | 33, 34 |
@@ -134,11 +135,14 @@ Terms used below:
    | `> Depends on #33` (a quote) | nothing |
    | `Depends on #33` inside a fenced code block (```` ``` ```` or `~~~`) | nothing |
    | `<!-- Depends on #33 -->` | nothing |
+   | `Depends on #33` on a line between `<!--` and `-->` (a multi-line HTML comment) | nothing |
 
-   Formally: after optional whitespace and an optional `- ` or `* `, the line starts with
+   Formally: after at most 3 spaces (no tab) and an optional `- ` or `* `, the line starts with
    `depends on` (case ignored), an optional `:`, then one or more references `#<n>`, `<n>`
    matching `[1-9][0-9]*` and not followed by a letter, digit or `_`, separated by whitespace,
-   `,` and/or the word `and`. Several lines add up; a number given twice is listed once.
+   `,` and/or the word `and`. Lines inside a fenced code block, and lines from a `<!--` to the
+   next `-->` (the same line or a later one), are ignored. Several lines add up; a number given
+   twice is listed once.
 
 4. **Self-reference.** Given topic #12 whose trusted body says `Depends on #12, #3`,
    then the output is `#3 <state>` only, and `repos/o/r/issues/12` is called once (for the
@@ -202,15 +206,29 @@ Terms used below:
 
 13. **po blocks before any brief.** Given the rendered po SOUL,
     then before step 1 (reading and restating) it runs `forge.py issue-deps -R <repo> <n>` and:
-    - at least one line ends with ` open`: posts a comment `### 🧭 po — Waiting` listing the
-      open dependencies as links (`#3`), says that the topic will move on by itself when they
-      ship, writes no brief, and runs, in one command,
-      `forge.py issue-labels -R <repo> <n> --remove factory:in-progress --add factory:blocked`
-      (`factory:intake` stays);
+    - at least one line ends with ` open`: in this order, while it still holds
+      `factory:in-progress`:
+      1. block: `forge.py issue-labels -R <repo> <n> --add factory:blocked`;
+      2. re-check: `forge.py issue-deps -R <repo> <n>` a second time;
+      3. a line still ends with ` open`: post a comment `### 🧭 po — Waiting` listing the open
+         dependencies as links (`#3`), saying that the topic will move on by itself when they
+         ship, write no brief, and run
+         `forge.py issue-labels -R <repo> <n> --remove factory:in-progress`
+         (`factory:intake` and `factory:blocked` stay);
+      4. no line ends with ` open` any more (a `release` closed the last one and ran its scan
+         between steps 1 and 2, so the scan could not see this topic): no "Waiting" comment;
+         go on with the brief as in the next branch, and remove `factory:blocked` in the same
+         `issue-labels` command as the step 5 handover
+         (`--remove factory:intake,factory:in-progress,factory:blocked --add factory:needs-human`);
+      5. the second call fails: remove `factory:blocked` again and escalate, as in the last
+         branch.
     - no ` open` line: goes on with the brief as today; any `not-planned` or `not-found`
       dependency is named in the brief's **Evidence** (the owner sees it at the Go / No-go);
     - `issue-deps` fails: no brief, no `factory:blocked`; escalate ("Needs a human", the
       existing protocol step 5), as for `comments`.
+    The SOUL text check asserts the order: the `--add factory:blocked` command comes before the
+    second `issue-deps`, which comes before the "Waiting" comment and the release of
+    `factory:in-progress`.
     The po docs page (`docs/bots/po.md`) says the same.
 
 ### release and gatekeeper: unblocking and the dropped dependency
@@ -301,7 +319,14 @@ Terms used below:
 - **New `squad/deps.py`** (python3, standard library only, like `comments.py`): fetches the
   topic, its comments and each dependency with `gh api`, as an argv list. It is split in two
   parts: a forge-neutral `parse(body, body_trusted, comments)` → sorted numbers (criterion 3)
-  and the GitHub fetch. It imports `TRUSTED`/`trusted` and `fetch` from `comments.py`.
+  and the GitHub fetch. It imports `TRUSTED`/`trusted` and `fetch` from `comments.py`, and
+  uses `fetch` **only** for the comments call (`gh api --paginate .../issues/<n>/comments`, a
+  JSON array). `fetch` cannot make the other calls: it always adds `--paginate`, accepts only
+  JSON arrays (`parse_pages` raises on an object) and drops gh's stderr. So the topic call and
+  each dependency call (`gh api repos/o/r/issues/<m>`, no `--paginate`, one JSON object,
+  criterion 1) go through a separate function in `deps.py` that runs gh as an argv list, keeps
+  its stderr, checks for one JSON object, and tells `(HTTP 404)` / `(HTTP 410)` apart from other
+  failures (criteria 2 and 8). `comments.py` is not changed.
 - **`squad/forge.py`**: verb `issue-deps -R <repo> <n>` in `VERBS` and in the usage header; the
   `GitHub` backend maps it to `[sys.executable, <here>/deps.py, -R, repo, n]`, like `comments`.
   A future GitLab backend maps the same verb to its own fetch (author trust from the member's
@@ -331,16 +356,21 @@ Terms used below:
   prechecks, the forge helper, a new script). A human reads the diff.
 - **`security` (applies, watch):** issue text from anyone is parsed. Guards: only trusted
   authors count (body by association, comments through `comments.py`'s rule); numbers are
-  extracted by a strict pattern and passed as argv, never through a shell; quotes, code blocks
-  and HTML comments are ignored so a trusted bot quoting untrusted text cannot launder a
-  dependency, and bots never write `Depends on` lines. An untrusted user cannot block a topic
-  (denial of service) nor unblock one (they cannot remove labels, and the scan only unblocks
+  extracted by a strict pattern and passed as argv, never through a shell; quotes, fenced and
+  indented code blocks, and HTML comments (one-line or multi-line) are ignored so a trusted
+  bot quoting untrusted text cannot launder a dependency, and bots never write `Depends on`
+  lines. An untrusted user cannot block a topic (denial of service) nor unblock one (they cannot remove labels, and the scan only unblocks
   when the trusted list is fully closed).
 - **`untrusted-instructions` (watch):** this issue's text holds no instruction aimed at an
   agent; the new rule treats `Depends on` lines as data read by a parser, not as orders.
 - **`large-diff` (watch):** a new script, three SOULs and a test file may approach 1000 lines.
 - **Rate of API calls (watch):** each release or no-go runs one `issue-deps` per blocked topic
   (2 + number of dependencies calls each). Acceptable for a handful of blocked topics.
+- **Race between po's intake and a release scan (handled, criterion 13):** po reads an open
+  dependency, then `release` closes it and runs its scan before po adds `factory:blocked`; the
+  scan misses the topic, which would stay blocked forever. po therefore blocks first and then
+  runs `issue-deps` again, with the lock held: either the scan runs after the label and sees
+  the topic, or po's re-check sees the dependency closed and lifts the block itself.
 - **Cycles (accepted):** A ↔ B both stay blocked forever. The owner sees two "Waiting" comments
   naming each other and removes a label by hand.
 - **Stale block (accepted, per decision):** a dependency closed by hand as completed is noticed
