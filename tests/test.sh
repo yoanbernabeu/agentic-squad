@@ -63,6 +63,8 @@ printf 'repo: a/b\nproduct: X\nowner: A\nlanguage: English\nagent: claude\nmodel
 check "rejects a missing test command" "! python3 '$KIT/squad/render.py' --project '$TMP/bad' --out '$TMP/o6'"
 check "no profile, clear error" "{ python3 '$KIT/squad/render.py' --project '$TMP/nothing' --out '$TMP/o7' 2>&1 || true; } | grep -q 'templates/.factory/project.yaml'"
 
+source "$KIT/tests/owner_language.sh"
+
 echo "Update the kit"
 U="$TMP/upd"; mkdir -p "$U/home/.squad"
 (cd "$KIT" && git ls-files -z -co --exclude-standard | xargs -0 tar -cf - ) | { mkdir -p "$U/kit" && tar -xf - -C "$U/kit"; }
