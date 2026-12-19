@@ -275,11 +275,15 @@ function stationOf(step: string, history: string[]): { index: number; gateCheck:
   return furthest > GATE_INDEX ? { index: furthest, gateCheck: true } : { index, gateCheck: false }
 }
 
+/** The stations where failing checks are the plan, not a fault: the tests bot pushes tests that
+ *  fail before any code exists, and they fail until dev makes them pass (the red phase). */
+export const RED_PHASE = ['tests', 'dev']
+
 /** The flags of a topic on the line; one waiting for the owner is not stuck, it waits. */
-function flagsOf(c: Card, now: number): Flag[] {
+function flagsOf(c: Card, station: string, now: number): Flag[] {
   const out: Flag[] = []
   if (!c.needsYou && now - c.since > STUCK_MS) out.push('stuck')
-  if (c.pr?.checks === 'fail') out.push('checks')
+  if (c.pr?.checks === 'fail' && !RED_PHASE.includes(station)) out.push('checks')
   if (c.reviewRounds >= 2) out.push('rounds')
   return out
 }
@@ -351,7 +355,7 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
   // The topics waiting for the owner first, then the longest wait: it is the one to look at.
   waiting.sort((a, b) => a.since - b.since)
   for (const s of stations) {
-    for (const c of s.cards) c.flags = flagsOf(c, now)
+    for (const c of s.cards) c.flags = flagsOf(c, s.id, now)
     s.cards.sort((a, b) => rank(a) - rank(b) || a.since - b.since)
   }
 

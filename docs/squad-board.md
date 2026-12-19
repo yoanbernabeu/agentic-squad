@@ -29,7 +29,8 @@ those between two bots:
 - a topic between two bots (one done, the next one not started yet) shows the next bot, faded, in
   a slow dotted ring;
 - a topic that looks wrong shows a red mark: at the same step for more than a day, checks
-  failing, or on its third review round.
+  failing after Dev, or on its third review round. At Tests and Dev, failing checks are the plan
+  (the tests are written before the code): the line says "tests fail, as planned", without red.
 
 Under each topic, a small track of the seven steps, from intake to release: the steps done, the
 one it is at, those to come. Hover a step to see its bots. Beside it, who has the topic and only

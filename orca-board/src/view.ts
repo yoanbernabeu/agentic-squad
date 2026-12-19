@@ -7,7 +7,7 @@
 // topic the squad has in hand, each with a small track of the flow and the face of the bot at work.
 // The look is Orca's own (its theme variables, in src/panel.css): amber only for what waits for the
 // owner, red only for what is wrong.
-import { STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
+import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
 import type { BoardAnswer } from './protocol'
 
 const AMP = /[&<>"']/g
@@ -74,7 +74,7 @@ function moved(card: Card, ui: Ui): string {
 }
 
 /** The one line under a topic's title: who has it, what is wrong, its PR, what changed. */
-function subline(card: Card, now: number, ui: Ui): string {
+function subline(card: Card, now: number, ui: Ui, step: string | null): string {
   const who = card.decided
     ? `You said ${card.decided === 'go' ? 'Go' : 'No-go'}, the gatekeeper relays it`
     : card.needsYou
@@ -87,8 +87,10 @@ function subline(card: Card, now: number, ui: Ui): string {
   const parts = [who]
   if (card.gateCheck && !card.needsYou) parts.push('release check')
   if (card.flags.includes('stuck')) parts.push(`<span class="bad">here for ${duration(now - card.since)}</span>`)
-  // Only what is not as it should be: a PR in draft with checks passing is the normal course.
-  if (card.pr?.checks === 'fail') parts.push('<span class="bad">checks fail</span>')
+  // Only what is not as it should be: a PR in draft with checks passing is the normal course, and
+  // so are failing checks at Tests and Dev (the red phase): said plainly, not in red.
+  if (card.pr?.checks === 'fail')
+    parts.push(step && RED_PHASE.includes(step) ? 'tests fail, as planned' : '<span class="bad">checks fail</span>')
   if (card.flags.includes('rounds')) parts.push(`<span class="bad">review round ${card.reviewRounds + 1}</span>`)
   const m = moved(card, ui)
   if (m) parts.push(`<span class="new">${esc(m)}</span>`)
@@ -157,7 +159,7 @@ function topic(card: Card, now: number, ui: Ui, step: string | null): string {
     ${mark(state, card.bot)}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
   </button>
-  <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui)}</span>${since}</p>
+  <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
   ${card.needsYou ? `<p class="question">${esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
   ${open ? details(card) : ''}
 </li>`

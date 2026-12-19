@@ -11,8 +11,8 @@ An Orca panel that answers two questions at a glance, without leaving Orca:
 - **In progress**: every other topic the squad has in hand. The face of the bot at work turns in
   its ring; a topic between two bots shows the next one, faded, in a slow dotted ring. Under each,
   a small track of the seven steps says where it stands (hover a step to see its bots), and the
-  line of state says only what is not as it should be: checks failing, a day at one step, a third
-  review round.
+  line of state says only what is not as it should be: checks failing after Dev (at Tests
+  and Dev they fail on purpose: the red phase), a day at one step, a third review round.
 - **Shipped this week**, folded at the end, open by itself when something shipped since your last
   look.
 

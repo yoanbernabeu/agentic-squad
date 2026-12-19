@@ -255,10 +255,42 @@ test('flags what looks wrong, and puts it first after what waits for you', () =>
     NOW
   )
   const dev = board.stations[4].cards
-  assert.deepEqual(dev.map((c) => c.number), [22, 23, 21, 20])
+  assert.deepEqual(dev.map((c) => c.number), [22, 21, 20, 23])
   assert.deepEqual(dev[0].flags, ['stuck'])
-  assert.deepEqual(dev[1].flags, ['checks'])
-  assert.deepEqual(dev[2].flags, [])
+  assert.deepEqual(dev[1].flags, [])
+  assert.deepEqual(dev[3].flags, [], 'failing checks at Dev are the red phase, not a fault')
+})
+
+const failing = (n: number) => ({
+  closedByPullRequestsReferences: {
+    nodes: [
+      {
+        number: n + 100,
+        url: `https://github.com/acme/shop/pull/${n + 100}`,
+        state: 'OPEN' as const,
+        isDraft: false,
+        additions: 1,
+        deletions: 0,
+        statusCheckRollup: { state: 'FAILURE' }
+      }
+    ]
+  }
+})
+
+test('flags failing checks only past the red phase: not at Tests or Dev, at Review yes', () => {
+  const board = buildBoard(
+    'acme/shop',
+    answer([
+      issue(24, ['factory:ready-for-tests'], failing(24)),
+      issue(25, ['factory:ready-for-dev'], failing(25)),
+      issue(26, ['factory:in-review'], failing(26))
+    ]),
+    NOW
+  )
+  const at = (id: string) => board.stations.find((s) => s.id === id)!.cards[0]
+  assert.deepEqual(at('tests').flags, [])
+  assert.deepEqual(at('dev').flags, [])
+  assert.deepEqual(at('review').flags, ['checks'])
 })
 
 test('marks what moved since the last read, and what newly waits for the owner', () => {

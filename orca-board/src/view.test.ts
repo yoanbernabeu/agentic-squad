@@ -134,6 +134,30 @@ test('says what looks wrong in the line of a topic', () => {
   assert.ok(html.includes('<span class="bad">here for 3 days</span>'))
 })
 
+const red = {
+  closedByPullRequestsReferences: {
+    nodes: [
+      {
+        number: 9,
+        url: 'https://github.com/acme/shop/pull/9',
+        state: 'OPEN' as const,
+        isDraft: true,
+        additions: 1,
+        deletions: 0,
+        statusCheckRollup: { state: 'FAILURE' }
+      }
+    ]
+  }
+}
+
+test('says failing tests at Tests are the plan, and in red only past Dev', () => {
+  const tests = render(ok([issue(24, ['factory:ready-for-tests'], red)]), NOW)
+  assert.ok(tests.includes('tests fail, as planned'))
+  assert.ok(!tests.includes('class="bad"') && !tests.includes('class="topic wrong"'))
+  const review = render(ok([issue(26, ['factory:in-review'], red)]), NOW)
+  assert.ok(review.includes('<span class="bad">checks fail</span>') && review.includes('class="topic wrong"'))
+})
+
 test('marks a move younger than the last look only', () => {
   const board = ok([issue(1, ['factory:ready-for-dev'])])
   board.stations[4].cards[0].moved = { from: 'review', at: NOW - 1000 }
