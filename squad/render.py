@@ -11,10 +11,14 @@ everything the foreman installs into an output directory:
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
+       render.py --project <repo-clone> --print-home    (the squad's home: $HOME/.squad[-<bot_prefix>])
+       render.py --project <repo-clone> --claim <dir>   (prints "absent" or "same", else refuses)
+Refuses an --out that holds another squad (another repo or bot_prefix in its project.yaml).
 Fails loudly on a missing field or an unknown placeholder: a half-rendered SOUL is
 worse than no SOUL.
 """
 import argparse
+import os
 import pathlib
 import re
 import shutil
@@ -84,6 +88,54 @@ def load_project(path):
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
     check_owner_language(path, data)
     return data
+
+
+def prefix_of(data):
+    """The bot_prefix as the kit reads it: absent, null, false, 0 and "" are all no prefix."""
+    return str(data.get("bot_prefix") or "")
+
+
+def home_of(p):
+    """The squad's own home: $HOME/.squad, or $HOME/.squad-<bot_prefix> for a prefixed squad."""
+    home = os.environ.get("HOME") or fail("HOME is not set")
+    prefix = prefix_of(p)
+    return pathlib.Path(home) / (f".squad-{prefix}" if prefix else ".squad")
+
+
+def identity(out):
+    """The identity of a home: (repo, bot_prefix) of <out>/project.yaml.
+
+    None when there is no project.yaml; ("?", "?") when it cannot be read or has no repo.
+    """
+    f = out / "project.yaml"
+    if not f.exists():
+        return None
+    try:
+        data = yaml.safe_load(f.read_text())
+    except Exception:
+        return ("?", "?")
+    if not isinstance(data, dict) or not str(data.get("repo") or "").strip():
+        return ("?", "?")
+    return (str(data["repo"]), prefix_of(data))
+
+
+def refuse(out, theirs, p):
+    def show(repo, prefix):
+        return f"repo {repo}, bot_prefix {prefix or 'none'}"
+
+    fail(f"{out} holds another squad ({show(*theirs)}; this profile: {show(p['repo'], prefix_of(p))}): nothing written")
+
+
+def guard(out, p, strict=False):
+    """Refuse a home that holds another squad. strict: files with no project.yaml are refused too."""
+    found = identity(out)
+    if found is None:
+        if strict and out.is_dir() and any(out.iterdir()):
+            refuse(out, ("?", "?"), p)
+        return "absent" if not out.is_dir() or not any(out.iterdir()) else "none"
+    if found != (str(p["repo"]), prefix_of(p)):
+        refuse(out, found, p)
+    return "same"
 
 
 def bot_name(p, role):
@@ -158,17 +210,29 @@ def main():
     here = pathlib.Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--project", required=True, type=pathlib.Path, help="clone of the target repo")
-    ap.add_argument("--out", required=True, type=pathlib.Path)
+    ap.add_argument("--out", type=pathlib.Path)
+    ap.add_argument("--print-home", action="store_true", help="check the profile and print the squad's home")
+    ap.add_argument("--claim", type=pathlib.Path, help='print "absent" or "same" for a home, or refuse it')
     ap.add_argument("--kit", default=str(here.parent), help="kit path, as the bots will see it")
     ap.add_argument("--clone", help="clone path, as the bots will see it (default: --project)")
     a = ap.parse_args()
 
     project_file = a.project / ".factory" / "project.yaml"
     p = load_project(project_file)
+    if a.print_home:
+        print(home_of(p))
+        return
+    if a.claim:
+        state = guard(a.claim, p, strict=True)
+        print("same" if state == "same" else "absent")
+        return
+    if a.out is None:
+        ap.error("--out is required")
     clone = a.clone or str(a.project.resolve())
     v = variables(p, clone, str(a.out), a.kit)
 
     out = a.out
+    guard(out, p)
     if (out / "bots").exists():
         shutil.rmtree(out / "bots")
     (out / "bots").mkdir(parents=True, exist_ok=True)
@@ -191,6 +255,8 @@ def main():
                     if auto["bot"] not in roles:
                         fail(f"automations.yaml: unknown bot {auto['bot']!r}")
                     auto["bot"] = bot_name(p, auto["bot"])
+                    if prefix_of(p):
+                        auto["name"] = f"{prefix_of(p)}: {auto['name']}"
                 header = "# Rendered by squad/render.py for " + p["repo"] + ". Edit the kit, not this file.\n"
                 text = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=200)
         (out / name).write_text(text)
