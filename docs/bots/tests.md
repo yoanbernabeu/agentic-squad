@@ -11,6 +11,18 @@ that they fail for the right reason.
 - **Works in:** an Orca worker, on the topic's branch.
 - **May change:** the tests folder only (`tests/` by default).
 - **Commits as:** `Factory-Role: tests`.
+  Put it in the final trailer block of the message, with `Co-Authored-By:` and any other
+  trailer, no blank line between them (git ignores a `Factory-Role:` line anywhere else):
+
+  ```
+  test: add acceptance tests for #12
+
+  Refs #12
+
+  Factory-Role: tests
+  Co-Authored-By: A. Person <a.person@example.com>
+  ```
+
 - **Hands over to:** [dev](dev.md), with `factory:ready-for-dev`.
 - **Asks you:** when a criterion of the spec cannot be tested (rule `disagreement`), or when
   `factory-guard` fails (rule `guard-violation`).

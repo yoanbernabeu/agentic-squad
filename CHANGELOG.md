@@ -3,6 +3,14 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## Unreleased
+
+### Fixed
+- `Factory-Role` placement: the bots' instructions and the docs now say where the trailer goes
+  (in the final trailer block, no blank line before `Co-Authored-By:`), and the guard names a
+  misplaced `Factory-Role` line that git did not parse as a trailer.
+  ([#21](https://github.com/yoanbernabeu/agentic-squad/issues/21))
+
 ## [0.3.0] - 2026-12-19
 
 ### Security

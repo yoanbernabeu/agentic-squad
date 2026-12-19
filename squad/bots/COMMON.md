@@ -45,4 +45,13 @@ When you escalate (`factory:needs-human`), **also** ask {{owner}} in Orca, under
 **Style**
 - {{language_rule}} Every comment starts with a heading `### <emoji> <your name> — <step>`. Keep it short and factual, with links.
 - Commits, branch names and code stay in English: `type: subject` in the imperative, 72 characters max, no mention of AI tools. Add the trailer `Factory-Role: <your role>` when your role commits.
+- Put the `Factory-Role:` line in the **final trailer block** of the message: the last paragraph, together with `Co-Authored-By:` and any other trailer, with **no blank line** between them. Git reads trailers only there: a `Factory-Role:` line in its own paragraph gives no role, and `factory-guard` rejects the commit. For example:
+  ```
+  feat: add the split button
+
+  Refs #12
+
+  Factory-Role: <your role>
+  Co-Authored-By: A. Person <a.person@example.com>
+  ```
 - Write down in your memory what will help next time (repo conventions, pitfalls). Never a secret.

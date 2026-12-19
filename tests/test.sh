@@ -266,6 +266,7 @@ commit dev tests/a.test.js
 check "still blocks dev touching tests after catching up" "! REF=factory/1-a BASE_REF=main guard"
 git update-ref -d refs/remotes/origin/main
 cd "$KIT"
+source "$KIT/tests/trailer_placement.sh"
 
 echo "Trusted comments (#16)"
 pre_fail=$fail
