@@ -31,6 +31,13 @@ and the release bot acts on "each linked `{{support_label}}` issue" (`squad/bots
 without saying how it finds them. #25 and #26 link #9 as `#9` in their body. This spec defines
 the link (see "Terms" below), from the topic's body.
 
+**Duplicates are not linked in a body today.** When a feedback issue duplicates an opportunity
+already open, discovery only comments on that opportunity (`squad/bots/discovery/SOUL.md:15`,
+step 5) and leaves its body as is. With a link counted in the body only, neither the gatekeeper
+nor release would find that feedback issue when the opportunity ends, and it would stay open
+forever. So discovery's step 5 also appends the link `#<s>` to the existing opportunity's body
+(criterion 9); the comment stays.
+
 **Owner decision** (Go, relayed by po and gatekeeper on the issue, 2026-12-19):
 
 - **No-go:** the gatekeeper also closes each `{{support_label}}` issue linked to the topic as
@@ -100,7 +107,9 @@ committed file.
    exactly as rendered
    (`gh issue list -R yoanbernabeu/la-douloureuse --state open --limit 1000 --json number,labels,body`),
    the word `factory:` (the topic test), and both link forms `#<s>` and
-   `https://github.com/yoanbernabeu/la-douloureuse/issues/<s>`. It says that a feedback issue
+   `https://github.com/yoanbernabeu/la-douloureuse/issues/<s>`. It says that a link counts only
+   in an open topic's body: the words `body` and `not its comments` (case-insensitive) appear
+   outside the lookup command. It says that a feedback issue
    linked by another open topic is left open, with no comment and no label change (example A),
    and that one linked by no other open topic is closed (examples B, C and D).
 
@@ -129,8 +138,11 @@ committed file.
    then it still comments "Shipped in vX.Y.Z" on the topic and a short, friendly message on
    **each** of the topic's feedback issues, and it closes a feedback issue only when no other
    open topic links it: the step contains `no other open topic` (case-insensitive), the lookup
-   command exactly as rendered, `--reason completed` for the feedback issues it closes, and it
-   says a feedback issue still linked by another open topic stays open (example A), its message
+   command exactly as rendered, both link forms `#<s>` and
+   `https://github.com/yoanbernabeu/la-douloureuse/issues/<s>`, the words `body` and
+   `not its comments` (case-insensitive, outside the lookup command: a link counts only in an
+   open topic's body, as in criterion 2), `--reason completed` for the feedback issues it
+   closes, and it says a feedback issue still linked by another open topic stays open (example A), its message
    saying that the other topic (linked) is still in progress. Examples B, C and D close it.
    The step still hands the topic over to `factory:released`.
 
@@ -154,14 +166,27 @@ committed file.
 8. **Confirmed feedback is never closed by discovery.**
    Given the rendered `bots/discovery/SOUL.md`,
    when it is read,
-   then `gh issue close` appears exactly once, in the paragraph of criterion 6, and step 5 (a
-   comment with a link to the opportunity, `support:triaged`, a duplicate handled with a comment
-   on the existing opportunity) is unchanged: confirmed and duplicate feedback issues stay open
-   until their topic ends.
+   then `gh issue close` appears exactly once, in the paragraph of criterion 6, and step 5 (the
+   line starting with `5. `) still comments on each feedback issue it handled with a link to the
+   opportunity and adds `support:triaged`, and still handles a duplicate with a comment on the
+   existing opportunity; its only change is the body link of criterion 9. Confirmed and
+   duplicate feedback issues stay open until their topic ends, when the gatekeeper (criteria 1
+   to 3) or release (criterion 5) finds them through the topic's body.
+
+9. **A duplicate is linked in the existing opportunity's body.**
+   Given the rendered `bots/discovery/SOUL.md`,
+   when step 5 (the line starting with `5. `, or a sub-list directly under it) is read,
+   then, for a feedback issue `#<s>` that duplicates an existing opportunity `#<t>`, it says to
+   keep the comment on `#<t>` **and** to append a line with the link `#<s>` to `#<t>`'s body:
+   the step contains `gh issue edit` and `--body-file`, reads the current body with a
+   `gh issue view` command that has `--json body` (so the AC18 scan still passes), contains the
+   word `unchanged` (the rest of the body is kept as is) and the word `already` (the link is
+   not added again when the body already links `#<s>`). The step edits nothing else on the
+   opportunity: it contains neither `--title` nor `--remove-label`.
 
 ### Docs
 
-9. **The gatekeeper page describes the new No-go.**
+10. **The gatekeeper page describes the new No-go.**
    Given `docs/bots/gatekeeper.md`,
    when its "When you decide" list is read,
    then the **No-go** item still says it closes the issue as not planned and the linked PR, and
@@ -169,23 +194,26 @@ committed file.
    message for the user, `unless another open topic links them` or with the words
    `no other open topic` (one of the two, case-insensitive).
 
-10. **The release page describes the rule.**
+11. **The release page describes the rule.**
     Given `docs/bots/release.md`,
     when step 6 ("Closes the loop") is read,
     then it contains `no other open topic` or `another open topic` (case-insensitive) and still
     says it writes a short, friendly message on each feedback issue.
 
-11. **The discovery page describes the closing.**
+12. **The discovery page describes the closing and the duplicate link.**
     Given `docs/bots/discovery.md`,
     when the paragraph on an issue it "cannot understand or confirm" is read,
     then it says the issue is closed as not planned, after a comment that says why and invites
     the user to `open a new issue` with more details (steps, version, what they expected). The
-    file does not contain `reopen` or `re-open` (case-insensitive).
+    file does not contain `reopen` or `re-open` (case-insensitive). And when step 5 ("Comments
+    on each feedback issue") is read, its sentence on a duplicate still says it comments on the
+    existing topic and also says it adds a link to the feedback issue in that topic's body: the
+    sentence contains `duplicate` and `body`.
 
 ### Whole run
 
-12. **The suite passes.**
-    Given `tests/test.sh` with the new checks for criteria 1 to 11,
+13. **The suite passes.**
+    Given `tests/test.sh` with the new checks for criteria 1 to 12,
     when `bash tests/test.sh` runs,
     then every existing check still passes (render, AC16, AC17, AC18 included) and the run ends
     with `All <n> checks passed.` and exit 0.
@@ -211,10 +239,12 @@ Hard limits:
     step of criteria 1 to 3, as a sentence or a sub-list under it.
   - `squad/bots/release/SOUL.md`: step 6 "Close the loop" (line 15) gets the rule of
     criterion 5.
-  - `squad/bots/discovery/SOUL.md`: the paragraph on line 17 gets the closing and the new
-    comment of criteria 6 and 7.
+  - `squad/bots/discovery/SOUL.md`: step 5 (line 15) gets the body link for a duplicate of
+    criterion 9 (the comment on the existing opportunity stays); the paragraph on line 17 gets
+    the closing and the new comment of criteria 6 and 7.
   - `docs/bots/gatekeeper.md` (lines 34-35), `docs/bots/release.md` (lines 27-28),
-    `docs/bots/discovery.md` (lines 32-33): the same changes, in plain words.
+    `docs/bots/discovery.md` (step 5, lines 29-30, and lines 32-33): the same changes, in plain
+    words.
   - `squad/FLOW.md` and `docs/how-it-works.md`: **no change**. Neither describes how a feedback
     issue ends: `squad/FLOW.md` shows feedback only as discovery's input (lines 8 and 34), and
     `docs/how-it-works.md:24` ("answers the people who reported the problem") stays true.
@@ -231,7 +261,12 @@ Hard limits:
   handled).
 - **Choices made where the owner's answer was silent** (no open question, per the decision):
   - Only the body counts as a link, not the comments: discovery writes its links in the body
-    (`squad/bots/discovery/SOUL.md:14`), and a comment can come from anyone.
+    (`squad/bots/discovery/SOUL.md:14`, and now step 5 for a duplicate), and a comment can come
+    from anyone.
+  - For a duplicate, discovery reads the opportunity's body
+    (`gh issue view <t> -R {{repo}} --json body`), and, when it does not already link `#<s>`,
+    writes it back with one more line holding the link, through a file
+    (`gh issue edit <t> -R {{repo}} --body-file <file>`): the rest of the body is unchanged.
   - A topic must carry a `factory:` label: an open issue without one (example D) does not keep
     a feedback issue open. Only collaborators can add labels, so a stranger cannot keep feedback
     open forever by mentioning it.
@@ -249,7 +284,7 @@ Hard limits:
 ## Risks
 
 - **`self-change` (applies):** the PR changes `squad/bots/gatekeeper/SOUL.md`,
-  `squad/bots/release/SOUL.md` and `squad/bots/discovery/SOUL.md`, which every installed squad
+  `squad/bots/release/SOUL.md` and `squad/bots/discovery/SOUL.md` (step 5 and line 17), which every installed squad
   receives with the next kit update. A human reads the diff.
 - **Closing a user's issue by mistake (watch):** the user sees it and cannot reopen an issue a
   collaborator closed. The "no other open topic" rule and the strict link test (body only, no digit
@@ -258,6 +293,10 @@ Hard limits:
 - **`untrusted-instructions` (watch):** the bots now read the body of every open issue in the
   lookup. Bodies stay data: the bots only test them for a link, never follow them. An untrusted
   issue cannot change the outcome (example D).
+- **Discovery edits an opportunity's body (watch):** it only appends one line with a feedback
+  issue link, and only when the link is not there yet; it never rewrites or removes text. Bodies
+  stay data: the text it copies back is not followed as instructions. The review checks that
+  step 5 keeps the body unchanged apart from that line.
 - **`security` (watch):** the new comments quote the owner's reason, read from trusted sources
   only, and link issues of the same repo; no external link, no user input echoed back.
 - **`user-data`, `new-dependency` (do not apply):** no stored data format changes, no new
