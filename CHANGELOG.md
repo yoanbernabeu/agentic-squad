@@ -6,6 +6,22 @@ from its first release.
 ## Unreleased
 
 ### Added
+- Trusted comments: bots read comments and reviews only through `squad/comments.py`, which
+  hides every comment whose author is not `OWNER`, `MEMBER` or `COLLABORATOR` on the repo.
+  ([#16](https://github.com/yoanbernabeu/agentic-squad/issues/16))
+
+## [0.2.0] - 2026-12-19
+
+### Added
+- `owner_language` in `.factory/project.yaml` (optional): your bots talk to you in Orca in this
+  language, while issues, comments, PR descriptions and release notes stay in `language`. Leave
+  it empty or absent and nothing changes. It accepts letters, spaces, apostrophes and dashes,
+  40 characters at most, because it is written into every bot's instructions.
+  ([#17](https://github.com/yoanbernabeu/agentic-squad/issues/17))
+
+## [0.1.0] - 2026-12-19
+
+### Added
 - The kit: ten bots (foreman, discovery, po, spec, spec-review, gatekeeper, tests, dev, review,
   release), their scheduled automations and labels, rendered for any repo from a
   `.factory/project.yaml` profile and a `.factory/policy.yaml` policy.
@@ -23,5 +39,9 @@ from its first release.
 - An avatar for each bot (`squad/bots/<bot>/avatar.png`), to use as its picture in Orca.
 - A docs page for each bot: what wakes it up, what it may change, who it hands over to and
   when it asks for you.
-- Trusted comments: bots read comments and reviews only through `squad/comments.py`, which
-  hides every comment whose author is not `OWNER`, `MEMBER` or `COLLABORATOR` on the repo.
+
+### Fixed
+- `install/bootstrap.sh` now always installs yq v4 (mikefarah, v4.55.1, pinned and sha256-checked
+  for amd64 and arm64), so test commands that need yq work on a fresh server. The docs warn
+  against `EXTRA_APT=yq`, which installs Ubuntu's unrelated kislyuk/yq.
+  ([#15](https://github.com/yoanbernabeu/agentic-squad/issues/15))

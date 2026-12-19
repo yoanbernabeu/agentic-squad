@@ -63,7 +63,8 @@ Every bot follows the same rules, written once in
 - **You decide in Orca.** When a bot needs you, it asks under "Needs you", with its
   recommendation. Only your answer there, or a `human:*` label you add yourself, is a decision.
 - **Your language.** The bots write issues, comments and release notes in the language of
-  your project. Commits and code stay in English.
+  your project. With `owner_language`, they can write to you in Orca in another language.
+  Commits and code stay in English.
 
 Each bot's page says what it watches, what it may change, who it hands over to and when it
 asks for you. The full instructions are in [`squad/bots/`](../squad/bots/).

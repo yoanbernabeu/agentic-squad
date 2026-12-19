@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prepare an Ubuntu 24.04 server to run Orca headless for an agentic squad.
 # Idempotent: run it as many times as you like.
+# Always installs a pinned, checksum-checked yq v4 (mikefarah) at /usr/local/bin/yq.
 #
 # Usage (as root on the server):
 #   bash bootstrap.sh                                  # prints a Tailscale login link, then stops
@@ -17,6 +18,10 @@ set -euo pipefail
 ORCA_VERSION="1.4.308"
 ORCA_SHA256_X64="c26a4e9a168b1d57b18cf6de91e39fe30b6225bca68c266c59e4e8e6e48e55ad"
 ORCA_SHA256_ARM64="81a13ab80d1de43b91ccc1bb713c7da0c431f8d058603a1eb78ebb6e870a23b2"
+YQ_VERSION="4.55.1"
+YQ_SHA256_AMD64="6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
+YQ_SHA256_ARM64="69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9"
+YQ_BIN="/usr/local/bin/yq"
 ORCA_USER="orca"
 ORCA_PORT="6768"
 SQUAD_MODEL="${SQUAD_MODEL:-claude-opus-5-5}"
@@ -26,6 +31,30 @@ TS_HOSTNAME="${TS_HOSTNAME:-agentic-squad}"
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 
+# yq v4 (mikefarah), pinned and checked. Apt's `yq` is kislyuk/yq, a different tool.
+# Skips the download when YQ_BIN already has the pinned sha256; installs nothing on any failure.
+install_yq() {
+  local arch sha tmp
+  case "$(uname -m)" in
+    x86_64)  arch=amd64; sha="$YQ_SHA256_AMD64" ;;
+    aarch64) arch=arm64; sha="$YQ_SHA256_ARM64" ;;
+    *) echo "Unsupported architecture: $(uname -m)" >&2; return 1 ;;
+  esac
+  if [ -f "$YQ_BIN" ] && [ "$(sha256sum "$YQ_BIN" | cut -d' ' -f1)" = "$sha" ]; then
+    return 0
+  fi
+  printf '\n==> yq v%s\n' "$YQ_VERSION"
+  tmp="$(mktemp -d)"
+  if ! curl -fsSL -o "$tmp/yq" "https://github.com/mikefarah/yq/releases/download/v$YQ_VERSION/yq_linux_$arch"; then
+    rm -rf "$tmp"; echo "yq v$YQ_VERSION: download failed" >&2; return 1
+  fi
+  if [ "$(sha256sum "$tmp/yq" | cut -d' ' -f1)" != "$sha" ]; then
+    rm -rf "$tmp"; echo "yq v$YQ_VERSION: checksum mismatch" >&2; return 1
+  fi
+  install -m 0755 "$tmp/yq" "$YQ_BIN"
+  rm -rf "$tmp"
+}
+
 [ "$(id -u)" -eq 0 ] || { echo "Run me as root." >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
@@ -34,6 +63,7 @@ log "System packages"
 apt-get update -qq
 # shellcheck disable=SC2086 # EXTRA_APT is a list of package names
 apt-get install -y -qq ca-certificates curl git jq unzip gnupg build-essential python3 python3-yaml $EXTRA_APT >/dev/null
+install_yq
 
 # --- 2. Node.js (only if the project needs it) -------------------------------
 if [ -n "$NODE_MAJOR" ]; then

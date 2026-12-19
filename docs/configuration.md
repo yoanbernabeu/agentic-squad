@@ -19,7 +19,8 @@ bots' instructions again from the kit and your files, and updates the automation
 | `product` | How the bots call your product. |
 | `context` | A paragraph every bot reads before every task: what the product does, for whom, and the constraints that matter. Worth writing well. |
 | `owner` | How the bots address you. |
-| `language` | The language your bots write in: issues, comments, release notes, and their messages in Orca. Commits, branches and code stay in English. |
+| `language` | The language your bots write in: issues, comments, release notes, and their messages in Orca unless `owner_language` is set. Commits, branches and code stay in English. |
+| `owner_language` | Optional. The language of the bots' messages to you in Orca. Defaults to `language` when empty or absent; GitHub text (issues, comments, PR descriptions, release notes) stays in `language`. Letters, spaces, apostrophes and dashes, 40 characters at most. |
 | `timezone` | For the automation schedules. |
 | `bot_prefix` | Optional. Several squads on one server? With `shop`, the bots are `shop-foreman`, `shop-po`, `shop-dev`… |
 | `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, generated files and lockfiles aside, waits for your decision before release. |

@@ -32,6 +32,8 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 | 3.3 | ✋ | The script stops on a `https://login.tailscale.com/...` link: open it and approve the machine. To skip this, pass `TS_AUTHKEY=tskey-...`. |
 | 3.4 | 🤖 | Run the same command again. It installs the Orca service, bound to the Tailscale IP only, and prints that IP. |
 
+The bootstrap always installs yq v4 (mikefarah), pinned and checksum-checked, at `/usr/local/bin/yq`. Do not add `EXTRA_APT=yq` for it: apt's `yq` is a different tool (kislyuk/yq) that fails with `jq: Unknown option -o=json`.
+
 ## 4. Pair your Orca with the server
 
 | # | | Step |

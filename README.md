@@ -80,7 +80,8 @@ Several projects on one server? Give each profile a `bot_prefix`: the bots becom
 Big PRs wait for you: above `large_diff_lines` (1000 by default, generated files and lockfiles
 aside), the squad asks before it ships.
 
-The bots write to you in the language you choose (issues, comments, Orca, release notes).
+The bots write to you in the language you choose (issues, comments, Orca, release notes), and
+with `owner_language` they can write to you in Orca in another language.
 Commits and code stay in English.
 
 ## What's in the kit
