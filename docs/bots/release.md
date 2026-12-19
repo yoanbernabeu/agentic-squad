@@ -24,8 +24,9 @@ the problem that it is fixed.
 4. Tags the release branch and publishes a GitHub Release, with notes written for your users,
    in your project's language.
 5. Checks the deploy, if your project has one, and that your site answers.
-6. Closes the loop: comments "Shipped in vX.Y.Z" on the topic, writes a short, friendly message
-   on each feedback issue it fixes, and closes them.
+6. Closes the loop: comments "Shipped in vX.Y.Z" on the topic and closes it, writes a short,
+   friendly message on each feedback issue it fixes, and closes each one that no other open
+   topic links. One still linked by another open topic stays open, and its message says so.
 
 ## What it never does
 

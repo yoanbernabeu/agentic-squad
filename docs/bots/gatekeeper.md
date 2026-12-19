@@ -32,7 +32,9 @@ When you decide:
 - **Go:** it removes `factory:needs-human`, adds the label of the next step and comments the
   decision, quoting what you wrote.
 - **No-go:** it comments the decision and closes the issue as not planned, and the linked PR
-  too.
+  too. Then it closes the feedback issues linked to the topic as not planned, with a short
+  message for the user that says the topic will not be done and why, unless another open topic
+  links them.
 
 ## What it never does
 
