@@ -3,6 +3,23 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.7.0] - 2026-12-19
+
+### Added
+- Feedback issues no longer stay open forever. When the owner says No-go on a topic, the
+  gatekeeper now also closes each feedback (`support`) issue linked to it as "not planned", with a
+  short, friendly comment that says the topic will not be done and why. When discovery cannot
+  confirm a reported problem, it closes the issue as "not planned" right after its comment, which
+  invites the user to open a new issue with more details (steps, version, what they expected).
+  ([#31](https://github.com/yoanbernabeu/agentic-squad/issues/31))
+
+### Changed
+- A feedback issue linked by several topics is closed only when no other open topic still links
+  it, both on a No-go and when a topic ships; until then its comment points to the topic still in
+  progress.
+- Note: a No-go on any escalation (not only a product one) closes the topic and, now, its linked
+  feedback issues too.
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed
