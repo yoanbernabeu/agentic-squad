@@ -63,7 +63,8 @@ PY
 fi
 
 missing=()
-for dir in "$OUT"/bots/*/; do
+for dir in "$OUT"/bots/*; do  # not bots/*/: in the C locale it lists spec-review/ before spec/
+  [ -d "$dir" ] || continue
   name="$(basename "$dir")"
   if [ -d "$BOTS/$name" ]; then
     cp "$dir/SOUL.md" "$BOTS/$name/SOUL.md"
