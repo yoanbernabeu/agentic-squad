@@ -16,7 +16,7 @@ The README promises that several squads can share one server if each profile set
 two squads have the same names. Feedback #10 and #11 (one outside reporter, a real install with
 two squads) describe it; their content was read as data only.
 
-How the code works today (checked on `main` at `4ec5e33`, v0.2.0):
+How the code works today (checked on `main` at `24711e1`, v0.3.0):
 
 - `README.md` L77-78: "Several projects on one server? Give each profile a `bot_prefix`: the
   bots become `shop-foreman`, `shop-po`, `shop-dev`… and the squads never mix."
@@ -30,10 +30,11 @@ How the code works today (checked on `main` at `4ec5e33`, v0.2.0):
   `$OUT/clone`. `apply.sh` copies every `$OUT/bots/<name>/SOUL.md` into
   `${ORCA_BOTS_DIR:-$HOME/.orca/bots}/<name>/` and creates the labels with `gh`; it never
   touches automations.
-- `squad/render.py` L171-173: `<out>/bots` is deleted (`shutil.rmtree`) and recreated on every
-  render, whatever squad it held. L188-192: in `automations.yaml`, only `bot` gets the prefix
-  (`bot_name`, L88-91); `name` is kept as written in the kit. L168: `{{squad_home}}` is the
-  `--out` path as given.
+- `squad/render.py` L171-174: `<out>/bots` is deleted (`shutil.rmtree`, L172-173) and recreated
+  on every render, whatever squad it held. L189-193: in `automations.yaml`, only `bot` gets the
+  prefix (`bot_name`, L89-92); `name` is kept as written in the kit. L169: `{{squad_home}}` is
+  the `--out` path as given. L28: `PREFIX = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")`, the pattern a
+  `bot_prefix` must fully match (L80). L205-206: `comments.py` is copied into `<out>`.
 - `squad/automations.yaml`: 10 automations, named `Triage feedback`, `Qualify new topics`,
   `Write or fix specs`, `Review specs`, `Checkpoints`, `Relay human decisions`,
   `Write acceptance tests`, `Implement`, `Code review`, `Ship`.
@@ -50,10 +51,11 @@ How the code works today (checked on `main` at `4ec5e33`, v0.2.0):
   run `render.sh <clone>` then `apply.sh` with no `SQUAD_HOME`.
 - `tests/test.sh` renders with `render.py` into temporary folders and tests `update.sh` with
   `SQUAD_HOME` and `KIT_FROM` (L68-89). `render.sh` and `apply.sh` have no test today. The yq
-  tests (L96-147) show the pattern used to stub commands (`uname`, `curl`) first in `PATH`.
+  tests (L91-211, stubs L110-128) show the pattern used to stub commands (`uname`, `curl`) first in `PATH`.
 
-What the brief got right and wrong: every file and line it cites is still true on `4ec5e33`
-(`render.py:172` is the `rmtree` line of the block L171-173). One thing it does not say, and that
+What the brief got right and wrong: every file and line it cites was true on `4ec5e33`
+(`render.py:172` was the `rmtree` line); on `24711e1` `render.py` has moved by one line and the
+`rmtree` is at L172-173. One thing it does not say, and that
 shapes the migration: during "update", the foreman that runs the sync is the **old** foreman, with
 the instructions of the old kit already in its conversation. It runs `render.sh` with no argument
 and `apply.sh` with no `SQUAD_HOME`, then creates the automations itself, matching them by name.
@@ -70,7 +72,8 @@ erases, drives or steals the first one's.
 
 Terms used below:
 
-- **a prefixed squad `p`**: a profile with `bot_prefix: p` (a valid prefix, `render.py` L27).
+- **a prefixed squad `p`**: a profile with `bot_prefix: p` (a valid prefix: it fully matches
+  `[a-z0-9]+(-[a-z0-9]+)*`, the `PREFIX` pattern of `render.py` L28).
   **An unprefixed squad**: a profile with no `bot_prefix`, or an empty one.
 - **the home of a squad**: `$HOME/.squad` for an unprefixed squad, `$HOME/.squad-<p>` for a
   prefixed squad `p` (for example `$HOME/.squad-shop` for `bot_prefix: shop`). `$HOME` is the
@@ -112,7 +115,7 @@ Orca server.
    Given an unprefixed test clone and an empty `$HOME`,
    when `render.sh <clone>` runs with no `SQUAD_HOME`,
    then it writes `$HOME/.squad` (with `clone`, `bots/`, `automations.yaml`, `policy.yaml`,
-   `FLOW.md`, `labels.yaml`, `project.yaml`) and creates no other folder in `$HOME`.
+   `FLOW.md`, `labels.yaml`, `project.yaml`, `comments.py`) and creates no other folder in `$HOME`.
 
 3. **Two prefixed squads render apart.**
    Given test clone A (`repo: o/alpha`, `bot_prefix: alpha`) and test clone B
@@ -192,8 +195,17 @@ Orca server.
     followed by render.py's error, exits with status 3, and (for `apply`) leaves the installed
     kit unchanged.
     The squads checked are: `$HOME/.squad` when it is a real folder (not a link) with a `clone`
-    file, every real folder `$HOME/.squad-<name>` with a `clone` file, and `SQUAD_HOME` when set
-    and not already in the list (compared by resolved path), in that order, each once.
+    file, every real folder `$HOME/.squad-<p>` with a `clone` file whose `<p>` fully matches
+    `[a-z0-9]+(-[a-z0-9]+)*` (the `PREFIX` pattern of `render.py` L28), and
+    `SQUAD_HOME` when set and not already in the list (compared by resolved path), in that order,
+    each once. Any other folder is not a squad and is never checked: for example
+    `$HOME/.squad-shop.old` (the backup of criterion 20), `$HOME/.squad.bak-*` (criterion 16) or
+    `$HOME/.squad-Shop`.
+    Given the two squads above and also a real folder `$HOME/.squad-beta.old` holding a `clone`
+    file that names a path that does not exist, and a new kit that renders A and B,
+    then `update.sh check` prints `UPDATE AVAILABLE`, no line of its output names
+    `.squad-beta.old`, and `update.sh apply` ends with the line of criterion 11, which names
+    `beta-foreman` once.
     Given a new kit that renders both,
     then `update.sh check` prints `UPDATE AVAILABLE` as today.
 
@@ -202,7 +214,8 @@ Orca server.
     when `update.sh apply` runs,
     then its last line is exactly
     `UPDATED to <ref>. Previous kit kept in <backup>. Next: sync every squad on this server: foreman, beta-foreman.`
-    (the foreman of each checked squad, in the order of criterion 10).
+    (the foreman of each checked squad, in the order of criterion 10; a folder that criterion 10
+    leaves out, such as `$HOME/.squad-beta.old`, adds no name).
     With one squad, the line ends with `Next: sync every squad on this server: <its foreman>.`
 
 12. **The existing update tests keep passing**, with `HOME` set to the test's temporary home
@@ -312,7 +325,8 @@ or edits the automations of `$HOME/.squad/automations.yaml` by name.
     - `docs/troubleshooting.md` has a section on the message of criterion 5, which contains the
       string `holds another squad`, and gives the recovery when the home is the squad's own (for
       example after `repo` changed in `.factory/project.yaml`): move the old home aside (for
-      example `mv <home> <home>.old`, never delete it), then run
+      example `mv <home> <home>.old`, never delete it; `update.sh` ignores that backup,
+      criterion 10), then run
       `SQUAD_HOME=<home> <kit>/squad/render.sh <clone>`, then ask the squad's foreman to "sync".
 
 ### The foreman after an update
