@@ -17,6 +17,7 @@ context: |
 # --- You ----------------------------------------------------------------------
 owner: Yoan
 language: English
+owner_language: French
 timezone: Europe/Paris
 bot_prefix: ""
 # --- The agents ---------------------------------------------------------------
