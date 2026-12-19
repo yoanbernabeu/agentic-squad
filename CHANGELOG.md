@@ -3,7 +3,16 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## Unreleased
+## [0.4.0] - 2026-12-19
+
+### Added
+- Squad board (experimental Orca plugin, `orca-board/`): readable when many topics move at once.
+  Topics waiting for you stay lit at their station, a summary of the stations, filters and search,
+  red marks for stuck or failing topics, what moved since your last look, a status-bar count and a
+  desktop notification when a topic starts waiting. It also lists open issues no bot picks up, with
+  buttons to send them to the squad. **New access:** `notifications:show`, so `orca plugin update`
+  asks for a new approval; it needs Orca `>=1.4.248`.
+  ([#23](https://github.com/yoanbernabeu/agentic-squad/pull/23))
 
 ### Fixed
 - `Factory-Role` placement: the bots' instructions and the docs now say where the trailer goes
