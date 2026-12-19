@@ -18,16 +18,52 @@ import pathlib
 import re
 import shutil
 import sys
+import unicodedata
 
 import yaml
 
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 REQUIRED = ["repo", "product", "owner", "language", "agent", "model"]
 PREFIX = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+LANGUAGE_SHAPE = re.compile(r"L[LM]*(?:SL[LM]*)*")
 
 
 def fail(msg):
     sys.exit(f"render: {msg}")
+
+
+def language_shape(value):
+    """Map each character to L (letter), M (combining mark), S (space, apostrophe, dash) or X."""
+    def kind(c):
+        if c in " '-":
+            return "S"
+        cat = unicodedata.category(c)
+        return cat[0] if cat[0] in "LM" else "X"
+
+    return "".join(kind(c) for c in value)
+
+
+def check_owner_language(path, data):
+    """`owner_language` is optional: null or blank means absent. Otherwise a language name."""
+    value = data.get("owner_language")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return
+    name = value.strip() if isinstance(value, str) else ""
+    if not (1 <= len(name) <= 40 and LANGUAGE_SHAPE.fullmatch(language_shape(name))):
+        fail(f"{path}: owner_language must be a language name (letters, spaces, apostrophes and dashes, "
+             f"40 characters at most), got {value!r}")
+
+
+def owner_language(p):
+    """The language of the bots' messages to the owner in Orca: owner_language, else language."""
+    value = p.get("owner_language")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return p["language"]
+
+
+def is_split(p):
+    return str(owner_language(p)).strip() != str(p["language"]).strip()
 
 
 def load_project(path):
@@ -45,6 +81,7 @@ def load_project(path):
     lines = data.get("large_diff_lines", 1000)
     if isinstance(lines, bool) or not isinstance(lines, int) or lines < 1:
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
+    check_owner_language(path, data)
     return data
 
 
@@ -59,6 +96,17 @@ def variables(p, clone, squad_home, kit):
     cmds = p.get("commands") or {}
     release = p.get("release") or {}
     protected = paths.get("protected") or [".github/", ".factory/"]
+    lang, owner, to_owner = p["language"], p["owner"], owner_language(p)
+    if is_split(p):
+        language_rule = (
+            f"You write **in {lang}**: issues, comments, PR descriptions and release notes. "
+            f"You write to {owner} **in {to_owner}** in Orca. When you relay {owner}'s answer on GitHub, "
+            f"quote it word for word, in the language it was given; the rest of the comment is in {lang}."
+        )
+        owner_language_rule = f"I write to {owner} in {to_owner}, in Orca. Anything I write on GitHub is in {lang}."
+    else:
+        language_rule = f"You write **in {lang}**: issues, comments, PR descriptions, release notes and messages in Orca."
+        owner_language_rule = f"I write to {owner} in {lang}."
     steps = [cmds.get(k) for k in ("install", "check", "test", "build") if (cmds.get(k) or "").strip()]
     return {
         "repo": p["repo"],
@@ -67,6 +115,8 @@ def variables(p, clone, squad_home, kit):
         "context": (p.get("context") or "").strip() or f"{p['product']} (no context given in .factory/project.yaml).",
         "owner": p["owner"],
         "language": p["language"],
+        "language_rule": language_rule,
+        "owner_language_rule": owner_language_rule,
         "timezone": p.get("timezone") or "UTC",
         "agent": p["agent"],
         "model": p["model"],
@@ -152,7 +202,8 @@ def main():
     (out / "policy.yaml").write_text(policy_text)
     shutil.copyfile(project_file, out / "project.yaml")
 
-    print(f"Rendered {len(roles)} bots for {p['repo']} into {out} (bots write in {p['language']}, model {p['model']}, foreman: {v['foreman']}).")
+    to_owner = f", to {p['owner']} in {owner_language(p)}" if is_split(p) else ""
+    print(f"Rendered {len(roles)} bots for {p['repo']} into {out} (bots write in {p['language']}{to_owner}, model {p['model']}, foreman: {v['foreman']}).")
 
 
 if __name__ == "__main__":
