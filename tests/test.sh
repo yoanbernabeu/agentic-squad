@@ -86,6 +86,127 @@ check "apply installs the new kit" "upd apply | grep -q UPDATED && grep -q '# ch
 check "apply keeps a backup" "ls -d '$U'/kit.bak-* && ! grep -q '# changed' '$U'/kit.bak-*/squad/bots/dev/SOUL.md"
 check "up to date after apply" "upd check | grep -q 'UP TO DATE'"
 
+echo "Pinned yq v4 in the bootstrap (#15)"
+BS="$KIT/install/bootstrap.sh"
+YQ_AMD="6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
+YQ_ARM="69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9"
+YQ_URL="https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux"
+Y="$TMP/yq"; mkdir -p "$Y"
+# The function as the spec shapes it: from the line `install_yq() {` to the next line `}`.
+sed -n '/^install_yq() {$/,/^}$/p' "$BS" > "$Y/install_yq.sh"
+printf 'fake mikefarah yq v4.55.1 binary\n' > "$Y/fixture"
+FIXSHA="$(sha256sum "$Y/fixture" | cut -d' ' -f1)"
+OLDSHA="$(printf 'an older yq\n' | sha256sum | cut -d' ' -f1)"
+REAL_UNAME="$(command -v uname)"
+# The script's top-level commands, as bash itself parses them (4 spaces = top level).
+{ echo '__main() {'; cat "$BS"; printf '\n}\ndeclare -f __main\n'; } | bash > "$Y/toplevel.txt" 2>/dev/null || true
+# The header comment: the lines before `set -euo pipefail`.
+sed '/^set -euo pipefail$/,$d' "$BS" > "$Y/header.txt"
+# Section "3. The server" of the manual setup.
+awk '/^## 3\. The server/{on=1; print; next} on && /^## /{on=0} on' "$KIT/docs/manual-setup.md" > "$Y/server.md"
+nbox=0
+yq_box() { # a fresh sandbox S: stub uname, curl and yq first in PATH, an empty TMPDIR, YQ_BIN absent
+  nbox=$((nbox + 1)); S="$Y/box$nbox"; mkdir -p "$S/bin" "$S/tmp" "$S/usr/local/bin"
+  YQB="$S/usr/local/bin/yq"
+  cat > "$S/bin/uname" <<STUB
+#!/bin/sh
+if [ "\$1" = -m ]; then echo "\$STUB_ARCH"; else exec "$REAL_UNAME" "\$@"; fi
+STUB
+  cat > "$S/bin/curl" <<STUB
+#!/bin/sh
+{ echo CALL; for a in "\$@"; do echo "\$a"; done; } >> "$S/curl.log"
+[ -n "\$STUB_CURL_FAIL" ] && exit 22
+out=""; while [ \$# -gt 0 ]; do if [ "\$1" = -o ]; then out="\$2"; shift; fi; shift; done
+if [ -n "\$out" ]; then cp "$Y/fixture" "\$out"; else cat "$Y/fixture"; fi
+STUB
+  cat > "$S/bin/yq" <<STUB
+#!/bin/sh
+echo called >> "$S/pathyq.log"; echo "yq 3.1.0"
+STUB
+  chmod +x "$S/bin/uname" "$S/bin/curl" "$S/bin/yq"
+}
+yq_run() { # arch, YQ_SHA256_AMD64, YQ_SHA256_ARM64 [, curl fails]
+  if env PATH="$S/bin:$PATH" TMPDIR="$S/tmp" STUB_ARCH="$1" STUB_CURL_FAIL="${4:-}" \
+      A="$2" R="$3" B="$YQB" bash -euo pipefail -c \
+      'YQ_VERSION="4.55.1"; YQ_SHA256_AMD64="$A"; YQ_SHA256_ARM64="$R"; YQ_BIN="$B"; . "$0"; install_yq' \
+      "$Y/install_yq.sh" > "$S/out" 2> "$S/err"; then echo 0 > "$S/rc"; else echo $? > "$S/rc"; fi
+}
+has_fn()    { grep -qx 'install_yq() {' "$BS" && [ -s "$Y/install_yq.sh" ]; }
+rc_zero()   { has_fn && [ "$(cat "$S/rc")" = 0 ]; }
+rc_fail()   { has_fn && [ "$(cat "$S/rc")" != 0 ]; }
+curls()     { if [ -f "$S/curl.log" ]; then grep -cx CALL "$S/curl.log" || true; else echo 0; fi; }
+curl_arg()  { grep -qxF -- "$1" "$S/curl.log"; }
+tmp_empty() { [ -z "$(ls -A "$S/tmp")" ]; }
+is_fixture_755() { cmp -s "$Y/fixture" "$YQB" && [ "$(stat -c %a "$YQB")" = 755 ]; }
+old_yq()    { printf 'an older yq\n' > "$YQB"; chmod 755 "$YQB"; touch -d '2020-01-02 03:04:05' "$YQB"; cp -p "$YQB" "$S/before"; stat -c '%a %y' "$YQB" > "$S/before.stat"; }
+unchanged() { cmp -s "$S/before" "$YQB" && [ "$(stat -c '%a %y' "$YQB")" = "$(cat "$S/before.stat")" ]; }
+pinned()    { grep -qE "^$1(\$|[[:space:]])" "$BS"; }
+toplevel_call() { grep -qxE '    install_yq;?' "$Y/toplevel.txt"; }
+step1_apt() { grep -m1 '^apt-get install' "$BS"; }
+
+check "AC1 — YQ_VERSION is pinned to 4.55.1" "pinned 'YQ_VERSION=\"4.55.1\"'"
+check "AC1 — YQ_SHA256_AMD64 is pinned" "pinned 'YQ_SHA256_AMD64=\"$YQ_AMD\"'"
+check "AC1 — YQ_SHA256_ARM64 is pinned" "pinned 'YQ_SHA256_ARM64=\"$YQ_ARM\"'"
+check "AC1 — YQ_BIN is pinned to /usr/local/bin/yq" "pinned 'YQ_BIN=\"/usr/local/bin/yq\"'"
+check "AC1 — the yq values cannot be overridden from the environment" "grep -q '^YQ_VERSION=' '$BS' && ! grep -qE '\\\$\\{YQ_[A-Z0-9_]*:?[-=]' '$BS'"
+check "AC1 — both hashes are 64 lowercase hex and differ" "[ \"\$(grep -oE '^YQ_SHA256_(AMD|ARM)64=\"[0-9a-f]{64}\"' '$BS' | cut -d'\"' -f2 | sort -u | wc -l)\" -eq 2 ]"
+
+check "AC2 — install_yq is called at top level, unconditionally" "grep -qx 'install_yq' '$BS' && toplevel_call"
+check "AC2 — install_yq runs after the step 1 apt-get install" "a=\$(grep -n -m1 '^apt-get install' '$BS' | cut -d: -f1) && c=\$(grep -nx 'install_yq' '$BS' | head -1 | cut -d: -f1) && [ -n \"\$c\" ] && [ \"\$c\" -gt \"\$a\" ]"
+check "AC2 — the Options block lists no yq option" "grep -q '^# Options' '$Y/header.txt' && ! sed -n '/^# Options/,\$p' '$Y/header.txt' | grep -qiE '^#[[:space:]]+[A-Z_]*YQ'"
+check "AC2 — no YQ environment variable to skip the step" "has_fn && [ -z \"\$(grep -oE '[A-Z_]*YQ[A-Z0-9_]*' '$BS' | sort -u | grep -vxE 'YQ_VERSION|YQ_SHA256_AMD64|YQ_SHA256_ARM64|YQ_BIN')\" ]"
+
+yq_box; yq_run x86_64 "$FIXSHA" "$YQ_ARM"
+check "AC3 — amd64: install_yq exits 0" "rc_zero"
+check "AC3 — amd64: curl called once with -fsSL and the amd64 URL" "[ \"\$(curls)\" = 1 ] && curl_arg -fsSL && curl_arg '${YQ_URL}_amd64'"
+check "AC3 — amd64: YQ_BIN is the fixture, mode 755" "has_fn && is_fixture_755"
+check "AC3 — amd64: TMPDIR is empty again" "rc_zero && tmp_empty"
+
+yq_box; yq_run aarch64 "$YQ_AMD" "$FIXSHA"
+check "AC4 — arm64: install_yq exits 0" "rc_zero"
+check "AC4 — arm64: curl called with the arm64 URL" "has_fn && curl_arg '${YQ_URL}_arm64'"
+check "AC4 — arm64: YQ_BIN is the fixture, mode 755" "has_fn && is_fixture_755"
+yq_box; yq_run aarch64 "$FIXSHA" "$YQ_AMD"
+check "AC4 — arm64 with the hashes swapped fails as a checksum mismatch" "rc_fail && grep -q 'checksum mismatch' '$S/err' && [ ! -e '$YQB' ] && tmp_empty"
+
+for arch in riscv64 armv7l; do
+  yq_box; yq_run "$arch" "$FIXSHA" "$FIXSHA"
+  check "AC5 — $arch: unsupported architecture, exits non-zero" "rc_fail && grep -q 'Unsupported architecture: $arch' '$S/err'"
+  check "AC5 — $arch: curl never called, YQ_BIN not created" "has_fn && [ \"\$(curls)\" = 0 ] && [ ! -e '$YQB' ]"
+done
+
+yq_box; yq_run x86_64 "$OLDSHA" "$YQ_ARM"
+check "AC6 — a checksum mismatch exits non-zero with 'checksum mismatch'" "rc_fail && grep -q 'checksum mismatch' '$S/err'"
+check "AC6 — a checksum mismatch installs nothing and cleans TMPDIR" "rc_fail && [ \"\$(curls)\" -ge 1 ] && [ ! -e '$YQB' ] && tmp_empty"
+yq_box; old_yq; yq_run x86_64 "$YQ_AMD" "$YQ_ARM"
+check "AC6 — a checksum mismatch leaves an earlier YQ_BIN unchanged" "rc_fail && grep -q 'checksum mismatch' '$S/err' && unchanged && tmp_empty"
+check "AC6 — a checksum mismatch stops the bootstrap (set -e, no || true)" "grep -qx 'set -euo pipefail' '$BS' && toplevel_call && ! grep -qE '^install_yq[[:space:]]*(\\|\\||;|&)' '$BS'"
+
+yq_box; yq_run x86_64 "$FIXSHA" "$YQ_ARM" fail
+check "AC7 — a failed download exits non-zero" "rc_fail && [ \"\$(curls)\" -ge 1 ]"
+check "AC7 — a failed download installs nothing and cleans TMPDIR" "rc_fail && [ ! -e '$YQB' ] && tmp_empty"
+
+yq_box; old_yq; yq_run x86_64 "$OLDSHA" "$YQ_ARM"
+check "AC8 — re-run on amd64 with the pinned yq in place: no download, YQ_BIN unchanged" "rc_zero && [ \"\$(curls)\" = 0 ] && unchanged"
+check "AC8 — the re-run check is the sha256, not yq --version" "rc_zero && [ ! -e '$S/pathyq.log' ] && ! grep -qE 'yq[\"}]?[[:space:]]+(--version|-V)' '$Y/install_yq.sh'"
+yq_box; old_yq; yq_run aarch64 "$YQ_AMD" "$OLDSHA"
+check "AC8 — re-run on arm64 with the pinned yq in place: no download, YQ_BIN unchanged" "rc_zero && [ \"\$(curls)\" = 0 ] && unchanged"
+
+yq_box; old_yq; yq_run x86_64 "$FIXSHA" "$YQ_ARM"
+check "AC9 — a different yq at YQ_BIN is replaced by the pinned one" "rc_zero && [ \"\$(curls)\" = 1 ] && is_fixture_755"
+
+check "AC10 — step 1 apt-get install has no yq, nothing removes or purges yq" "step1_apt | grep -q 'apt-get install' && ! step1_apt | grep -qw yq && ! grep -qE 'apt-get.*(remove|purge).*yq' '$BS'"
+check "AC10 — as_orca PATH puts /usr/local/bin before /usr/bin" "grep -oE 'PATH=\"[^\"]*\"' '$BS' | grep -qE '(^|:|\")/usr/local/bin:(.*:)?/usr/bin(:|\")'"
+yq_box; yq_run x86_64 "$FIXSHA" "$YQ_ARM"
+check "AC10 — an apt yq 3.1.0 earlier in PATH does not stop the install" "rc_zero && [ \"\$(curls)\" = 1 ] && is_fixture_755 && [ ! -e '$S/pathyq.log' ] && ! grep -qE 'command -v yq|which yq|type -P yq|hash yq' '$Y/install_yq.sh'"
+
+check "AC11 — the bootstrap header mentions yq v4" "grep -q 'yq v4' '$Y/header.txt'"
+
+check "AC12 — section 3 says the bootstrap installs yq v4" "awk -v RS= '/yq v4/ && /bootstrap/' '$Y/server.md' | grep -q ."
+check "AC12 — section 3 warns against EXTRA_APT=yq (kislyuk/yq, jq: Unknown option -o=json)" "awk -v RS= 'index(\$0, \"EXTRA_APT=yq\") && index(\$0, \"kislyuk/yq\") && index(\$0, \"jq: Unknown option -o=json\")' '$Y/server.md' | grep -qiE \"not|n't|never|avoid\""
+
+check "AC13 — bash -n passes on install/bootstrap.sh" "bash -n '$BS'"
+
 echo "factory-guard"
 yq '.jobs.guard.steps[1].run' "$KIT/templates/.github/workflows/factory-guard.yml" > "$TMP/guard.sh"
 G="$TMP/repo"; git init -q -b main "$G"; cd "$G"
