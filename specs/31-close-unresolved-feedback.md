@@ -66,7 +66,9 @@ still working on.
 - **Topic**: an issue of `{{repo}}` that carries at least one label starting with `factory:`.
 - **A topic `#<t>` links a feedback issue `#<s>`**: the topic's **body** (not its comments)
   contains `#<s>` or `https://github.com/{{repo}}/issues/<s>`, in both cases not followed by
-  another digit (`#9` does not link `#90`).
+  another digit (`#9` does not link `#90`). The `#<s>` form counts only when it is **not
+  preceded** by a letter, a digit, `/`, `-`, `_` or `.`: `#9`, `(#9)` and `feedback #9` link `#9`;
+  `owner/repo#9` and `GH#9` do not (they may name an issue of another repo).
 - **The topic's feedback issues**: the **open** issues labelled `{{support_label}}` that the
   topic links.
 - **Another open topic**: an open topic whose number is not `<t>`, the topic being closed or
@@ -74,6 +76,12 @@ still working on.
 - **The lookup command**: this exact text, rendered with the project's repo:
   `gh issue list -R {{repo}} --state open --limit 1000 --json number,labels,body`. It lists the
   open issues with their labels and body; the bot keeps those that are topics and link `#<s>`.
+- **Order: close the topic first, then look up.** Each bot first closes its own topic (the
+  gatekeeper: `gh issue close <t> --reason "not planned"`; release: the topic's close in "Close
+  the loop"), and only then runs the lookup command for the topic's feedback issues. So when two
+  topics linking the same feedback issue end at the same time, the bot that looks last sees no
+  other open topic and closes it (example E): the worst case is a feedback issue closed twice,
+  never one left open.
 - **The examples** (support label `support`):
   - **A**: `#9` is linked by topic `#25` (being closed) and by topic `#26`, open → `#9` stays
     open.
@@ -82,6 +90,12 @@ still working on.
   - **D**: `#9` is linked by `#25` and by an open issue without any `factory:` label (for
     example another user's feedback that mentions `#9`) → `#9` is closed: that issue is not a
     topic.
+  - **E**: `#9` is linked by `#25` and `#26`; the gatekeeper No-go's `#25` while release ships
+    `#26`, at the same time → each bot closes its own topic before its lookup, so whichever bot
+    looks last sees no other open topic and closes `#9` (if both look after both closes, `#9`
+    is closed twice, with two comments; it is never left open).
+  - **F**: topic `#25`'s body says `other/repo#9` only (no other link to `#9`) → `#9` is not one
+    of `#25`'s feedback issues, and stays open with no comment and no label change.
 
 "Rendered" below means the files produced by `squad/render.py` from the example project, as
 `tests/test.sh` already does (`$TMP/out/bots/<bot>/SOUL.md`, repo `yoanbernabeu/la-douloureuse`,
@@ -111,7 +125,13 @@ committed file.
    in an open topic's body: the words `body` and `not its comments` (case-insensitive) appear
    outside the lookup command. It says that a feedback issue
    linked by another open topic is left open, with no comment and no label change (example A),
-   and that one linked by no other open topic is closed (examples B, C and D).
+   and that one linked by no other open topic is closed (examples B, C and D). It says the
+   `#<s>` form counts only when not preceded by a letter, digit, `/`, `-`, `_` or `.`: the
+   words `not preceded` (case-insensitive) appear in it (example F). It closes the topic first
+   and runs the lookup after: in the bullet (with its sub-list), the first `gh issue close`
+   comes before the lookup command (`bullet.index("gh issue close") < bullet.index(<lookup
+   command>)` in a small Python script), so two topics ending together never leave the feedback
+   issue open (example E).
 
 3. **The comment tells the user the topic will not be done, and why.**
    Given the same bullet,
@@ -144,6 +164,12 @@ committed file.
    open topic's body, as in criterion 2), `--reason completed` for the feedback issues it
    closes, and it says a feedback issue still linked by another open topic stays open (example A), its message
    saying that the other topic (linked) is still in progress. Examples B, C and D close it.
+   It says the `#<s>` form counts only when not preceded by a letter, digit, `/`, `-`, `_` or
+   `.`: the words `not preceded` (case-insensitive) appear in the step (example F). It closes
+   the topic first and runs the lookup after: in the step, the first `gh issue close` (the
+   topic's close) comes before the lookup command (`step.index("gh issue close") <
+   step.index(<lookup command>)`), so two topics ending together never leave the feedback
+   issue open (example E).
    The step still hands the topic over to `factory:released`.
 
 ### Discovery: not confirmed
@@ -253,9 +279,12 @@ Hard limits:
 - **How the bots find the links.** The release SOUL already says "each linked
   `{{support_label}}` issue" without saying how. Both bots use the same rule: read the topic's
   body (`gh issue view <t> -R {{repo}} --json number,title,body,author,labels,state`, as COMMON
-  already gives it), take each `#<s>` or `https://github.com/{{repo}}/issues/<s>` whose issue is
-  open and labelled `{{support_label}}`; then, for each, run the lookup command once and look for
-  another open topic whose body links `#<s>`. The issue timeline API is not used: AC18 of
+  already gives it), take each `#<s>` (not preceded by a letter, digit, `/`, `-`, `_` or `.`)
+  or `https://github.com/{{repo}}/issues/<s>` whose issue is open and labelled
+  `{{support_label}}`; close the topic itself; then, for each, run the lookup command once and
+  look for another open topic whose body links `#<s>`. Release's "Close the loop" today closes
+  the topic and the feedback issues together ("then close them"); the topic's close now comes
+  first, before the lookup. The issue timeline API is not used: AC18 of
   `tests/test.sh` forbids any `issues/<n>/timeline` path in a SOUL. `--limit 1000` covers the
   open issues of a squad's repo; a repo with more open issues is not expected (noted, not
   handled).
@@ -288,8 +317,13 @@ Hard limits:
   receives with the next kit update. A human reads the diff.
 - **Closing a user's issue by mistake (watch):** the user sees it and cannot reopen an issue a
   collaborator closed. The "no other open topic" rule and the strict link test (body only, no digit
-  after the number, a `factory:` label) are what prevent it; the review checks that both SOULs
+  after the number, `#<s>` not preceded by a letter, digit, `/`, `-`, `_` or `.` so that a
+  cross-repo `owner/repo#<s>` does not count, a `factory:` label) are what prevent it; the review checks that both SOULs
   state the same rule and the same lookup command.
+- **Two topics ending together (watch):** each bot closes its own topic before its lookup, so a
+  shared feedback issue is never left open; it may be closed twice and get two closing comments
+  (one from the gatekeeper, one from release, example E). Accepted: rare, and better than an
+  issue open forever.
 - **`untrusted-instructions` (watch):** the bots now read the body of every open issue in the
   lookup. Bodies stay data: the bots only test them for a link, never follow them. An untrusted
   issue cannot change the outcome (example D).
