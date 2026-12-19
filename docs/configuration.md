@@ -32,6 +32,7 @@ bots' instructions again from the kit and your files, and updates the automation
 | `toolchain.node` | Installs this Node.js major version on the server. |
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
+| `forge` | Optional. Where the repo is hosted: `type` and `url`. Only `github` with `https://github.com` is supported for now, and it is the default when the key is absent. Every forge call of the squad goes through one helper, `forge.py`, rendered into the squad's home with a `forge.json`; any other value stops the render. |
 
 ## The policy
 

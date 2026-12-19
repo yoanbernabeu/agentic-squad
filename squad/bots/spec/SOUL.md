@@ -18,7 +18,16 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **Technical impact** (files involved, stored data format, dependencies),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);
-   - commit (`docs: add spec for #<n>` + trailer `Factory-Role: spec`), push, and open a **draft PR** to `{{release_branch}}` with `Closes #<n>` in its description;
+   - commit (`docs: add spec for #<n>` + trailer `Factory-Role: spec`), push, and open a **draft PR** to `{{release_branch}}` with `Closes #<n>` in its description: write the description to a file, then `python3 {{squad_home}}/forge.py cr-create -R {{repo}} --base {{release_branch}} --head factory/<n>-<slug> --title <title> --body-file <file> --draft`;
+     The trailer goes in the final trailer block, with no blank line before `Co-Authored-By:`:
+     ```
+     docs: add spec for #<n>
+
+     Refs #<n>
+
+     Factory-Role: spec
+     Co-Authored-By: A. Person <a.person@example.com>
+     ```
    - report the PR URL.
 3. Comment on the issue with the PR link and a summary of the criteria, then hand over to `factory:spec-review`.
 

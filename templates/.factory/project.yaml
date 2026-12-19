@@ -52,3 +52,10 @@ release:
 
 # --- Inputs -------------------------------------------------------------------
 support_label: support            # issues with this label are user feedback, triaged by the discovery bot
+
+# --- The forge ----------------------------------------------------------------
+# Optional: where the repo is hosted. Every forge call of the squad goes through one helper
+# (forge.py, rendered into the squad's home). Only GitHub is supported for now.
+# forge:
+#   type: github                  # the only supported type for now
+#   url: https://github.com       # the instance URL; for github, only https://github.com

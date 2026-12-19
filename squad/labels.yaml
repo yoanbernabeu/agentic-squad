@@ -1,4 +1,4 @@
-# The labels of the squad. Created on the repo by apply.sh (`gh label create --force`).
+# The labels of the squad. Created or updated on the repo by apply.sh (`forge.py label-create`).
 labels:
   # Inputs
   - { name: "{{support_label}}",          color: "d73a4a", description: "User feedback" }
