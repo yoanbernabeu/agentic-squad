@@ -6,6 +6,10 @@
 # On a squad branch (factory/*), a commit with no role, or an unknown one, is held to the dev
 # lane: leaving the trailer out is not a way around the guard. On any other branch, commits
 # without a role are yours and are never checked.
+# Git reads the trailer only in the message's final trailer block: put `Factory-Role:` there,
+# with `Co-Authored-By:` and any other trailer, no blank line between them. A Factory-Role line
+# anywhere else gives no role; on a squad branch the guard names it, and still checks the commit
+# as roleless.
 # Folders come from .factory/project.yaml (paths.specs, paths.tests, paths.protected).
 name: factory-guard
 
@@ -63,12 +67,22 @@ jobs:
               tests) bad=$(echo "$files" | grep -Ev "^$t" || true) ;;
               dev)   bad=$(echo "$files" | grep -E "^($s|$t|$p)" || true) ;;
             esac
+            # A Factory-Role line git did not parse as a trailer: name it, never use it as a role.
+            hint=""
+            if [ -z "$role" ]; then
+              body=$(git log -1 --format=%b "$sha")
+              if grep -qiE '^Factory-Role[[:space:]]*:' <<<"$body"; then
+                hint="Factory-Role line found but not parsed as a trailer: move it into the final trailer block"
+              fi
+            fi
             if [ -n "$bad" ]; then
               echo "::error::Commit ${sha:0:7} ($who) \"$subject\" leaves its lane:"
               echo "$bad" | sed 's/^/  - /'
+              [ -z "$hint" ] || echo "::error::$hint"
               status=1
             else
               echo "✅ ${sha:0:7} ($who) \"$subject\""
+              [ -z "$hint" ] || echo "::warning::$hint"
             fi
           done
           exit $status

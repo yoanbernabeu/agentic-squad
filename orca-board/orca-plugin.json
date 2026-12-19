@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "squad-board",
   "name": "Squad board (experimental)",
-  "version": "0.1.0",
-  "description": "Very experimental. A board of your agentic-squad topics, station by station, with those waiting for you first. Reads the repo with the GitHub CLI signed in on this computer; changes nothing.",
+  "version": "0.3.0",
+  "description": "Very experimental. A board of your agentic-squad topics, station by station, with those waiting for you lit where they stopped, and the issues no bot picks up. Reads the repo with the GitHub CLI signed in on this computer; on a click, adds the label that brings an issue in. Says in the status bar, and in a notification, when a topic waits for you.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.248"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -19,11 +19,29 @@
         "entry": "src/panel.html",
         "ui": "html"
       }
+    ],
+    "commands": [
+      {
+        "id": "squad-board.refresh",
+        "title": "Squad board: read the repo again"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "squad-board-status",
+        "text": "Squad board",
+        "icon": "blocks",
+        "tooltip": "Squad board: open it in the right sidebar. Click to refresh.",
+        "command": "squad-board.refresh"
+      }
     ]
   },
   "capabilities": [
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "notifications:show"
     }
   ]
 }
