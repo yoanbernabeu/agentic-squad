@@ -73,6 +73,22 @@ Terms used below:
   is set and not blank; otherwise `language`.
 - **split**: the owner language differs from `language` (exact, case-sensitive comparison of the
   two values, each with leading and trailing whitespace removed).
+- **the same output**: render.py writes `bots/<bot>/SOUL.md`, `FLOW.md`, `labels.yaml`,
+  `automations.yaml`, `policy.yaml` and `project.yaml` into `--out`, and prints one summary line
+  on stdout. `project.yaml` is a byte copy of the input profile (render.py L153), and the
+  rendered files and stdout contain the `--out` path (`{{squad_home}}`, render.py L118, and the
+  summary line), the `--clone` path (`{{clone}}`, which defaults to the resolved `--project`
+  path, L117) and the `--kit` path. So two renders are compared like this:
+  - both renders pass `--clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
+    (the values of `tests/test.sh` L19), the same `--project` directory path (its
+    `.factory/project.yaml` replaced between the two renders when the profiles differ), and the
+    same `--out` path;
+  - `--out` does not exist before each render: the first result is moved away
+    (`mv <out> <first>`) before the second render;
+  - the two renders give the same output when `diff -r --exclude=project.yaml <first> <out>`
+    finds nothing (so `bots/`, `FLOW.md`, `labels.yaml`, `automations.yaml` and `policy.yaml`
+    are byte-identical) and the two stdout summary lines are byte-identical. `project.yaml` is
+    left out of the comparison: it differs whenever the profiles differ, by design.
 
 Every criterion is checked by rendering into a temporary directory with
 `python3 squad/render.py --project <dir> --out <dir>`, with no network access.
@@ -86,21 +102,25 @@ Every criterion is checked by rendering into a temporary directory with
    `I write to Yoan in French. I touch neither the code, nor the issues, nor the PRs. I don't edit `<out>/` by hand: it is rendered from the kit and from the repo's `.factory/` files.`
    (`<out>` being the `--out` directory), as today.
 
-2. **Absent key: byte-identical output.**
-   Given the example and the blank template (`templates/.factory/project.yaml`), neither with an
-   `owner_language` key,
-   when each is rendered by the kit before this change and by the kit after it, with the same
-   arguments,
-   then the two output directories are identical (`diff -r` finds nothing), and the summary
-   line printed on stdout is identical.
+2. **Absent or blank key: the same output as before this change.**
+   Given the example (no `owner_language` key),
+   when it is rendered by the kit before this change (`main` at `b3c82a6`) and by the kit after
+   it,
+   then the two renders give the same output (see "the same output" above).
+   Given the blank template, rendered by the kit before this change as it is on `main` at
+   `b3c82a6` (no `owner_language` key), and rendered by the kit after this change as shipped by
+   this change (with its `owner_language: ""` line, criterion 11),
+   then the two renders give the same output: everything except `project.yaml` matches, stdout
+   included.
    *Test without network:* the only source lines this change may touch in rendered files are
-   COMMON.md L38 and foreman SOUL.md L14, so `tests/test.sh` pins them: their rendered text
-   without the key must be exactly the text of criterion 1, for the example (French, Yoan) and
-   for the template (`- You write **in English**: ... messages in Orca. ...`,
-   `I write to Alex in English. ...`), and the summary line must be exactly
+   COMMON.md L38 and foreman SOUL.md L14, so `tests/test.sh` pins them, with the kit after this
+   change: their rendered text must be exactly the text of criterion 1 for the example
+   (French, Yoan), and for the template as shipped, with its `owner_language: ""` line
+   (`- You write **in English**: ... messages in Orca. ...`, `I write to Alex in English. ...`),
+   and the summary line of each must be exactly
    `Rendered 10 bots for <repo> into <out> (bots write in <language>, model <model>, foreman: <foreman>).`
-   The full `diff -r` against a render by the kit before this change is checked in the PR
-   review, not in `tests/test.sh` (CI clones may not have that commit).
+   The comparison with a render by the kit before this change is checked in the PR review, not
+   in `tests/test.sh` (CI clones may not have that commit).
 
 3. **Split profile: COMMON.md.**
    Given a split profile,
@@ -126,15 +146,16 @@ Every criterion is checked by rendering into a temporary directory with
    Given the example with `owner_language: ""`, then again with `owner_language: "   "`, then
    with `owner_language:` (YAML null), then with `owner_language: ~`,
    when each is rendered,
-   then each render succeeds and its output directory is identical (`diff -r`) to the render of
-   the example without the key. A blank value is never rejected.
+   then each render succeeds and gives the same output (see "the same output" above, stdout
+   included) as the render of the example without the key, both by the kit after this change.
+   A blank value is never rejected.
 
 7. **Same value as `language` means absent.**
    Given the example with `owner_language: French` (equal to its `language`), and the example
    with `owner_language: "  French  "`,
    when each is rendered,
-   then each output directory is identical (`diff -r`) to the render of the example without the
-   key, and stdout is identical too.
+   then each render gives the same output (see "the same output" above, stdout included) as the
+   render of the example without the key, both by the kit after this change.
    Given the example with `owner_language: french` (different case),
    when it is rendered,
    then it is treated as split: the COMMON line contains `You write to Yoan **in french** in Orca.`
@@ -151,11 +172,21 @@ Every criterion is checked by rendering into a temporary directory with
    then render.py exits with a non-zero status, prints on stderr a message that starts with
    `render: ` and contains `owner_language must be a language name` and the rejected value as
    Python's `repr` shows it, and creates no `bots/` directory in `--out`.
-   A valid value, after leading and trailing whitespace is removed, is 1 to 40 characters long
-   and fully matches `[^\W\d_]+(?:[ '-][^\W\d_]+)*` (Unicode letters, words joined by a single
-   space, apostrophe or dash). These are accepted, and each appears as given in the COMMON line
-   of a profile with `language: English`: `French`, `Brazilian Portuguese`, `Français`,
-   `中文`, `Serbo-Croatian`.
+   The same holds for a value that starts with a combining mark
+   (`owner_language: "\u0301French"`) and for a mark right after a space, apostrophe or dash
+   (`owner_language: "French-\u0301a"`).
+   A valid value, after leading and trailing whitespace is removed, is 1 to 40 characters
+   (code points) long and is made of words joined by a single space, apostrophe or dash
+   (`' '`, `'`, `-`). A word is one Unicode letter (`unicodedata.category(c)` starts with `L`)
+   followed by any number of letters or combining marks (category starts with `M`), so native
+   names in scripts that use combining marks are accepted. Nothing else is allowed: no digit,
+   no underscore, no other punctuation or symbol, no newline or other whitespace inside the
+   value. In Python, this is: map each character to `L` (category `L*`), `M` (category `M*`),
+   `S` (one of `' '`, `'`, `-`) or `X` (anything else), and the mapped string fully matches
+   `L[LM]*(?:SL[LM]*)*`.
+   These are accepted, and each appears as given in the COMMON line of a profile with
+   `language: English`: `French`, `Brazilian Portuguese`, `Français`, `Serbo-Croatian`,
+   `中文`, `Tiếng Việt`, `हिन्दी` (Hindi), `தமிழ்` (Tamil).
 
 9. **"Decision relayed" comment.**
    Given a split profile,
@@ -178,8 +209,10 @@ Every criterion is checked by rendering into a temporary directory with
     `language` lines, whose comment says that it is optional, that it is the language of the
     bots' messages to you in Orca, and that it defaults to `language`; and the comment of the
     `language` line no longer lists Orca without that exception.
-    When the template is rendered as-is, it succeeds and gives the same output as without the
-    line (criterion 6).
+    When the template is rendered as shipped, by the kit after this change, it succeeds and gives
+    the same output (see "the same output" above, stdout included) as the same template with the
+    `owner_language` line removed (criterion 6), and as the template before this change rendered
+    by the kit before this change (criterion 2).
 
 12. **The docs document the key.**
     Given `docs/configuration.md`,
@@ -208,9 +241,9 @@ Every criterion is checked by rendering into a temporary directory with
 **Files**
 
 - `squad/render.py`:
-  - `load_project`: validate `owner_language` when present and not blank (a string that matches
-    the pattern of criterion 8, 40 characters at most after removing leading and trailing
-    whitespace); fail through `fail()` with
+  - `load_project`: validate `owner_language` when present and not blank (a string that
+    follows the rule of criterion 8, letters and combining marks checked with `unicodedata`,
+    40 characters at most after removing leading and trailing whitespace); fail through `fail()` with
     `{path}: owner_language must be a language name (letters, spaces, apostrophes and dashes, 40 characters at most), got {value!r}`.
     A non-string value (number, boolean, list, mapping) fails with the same message.
     `null` and blank strings count as absent. `owner_language` is not added to `REQUIRED`.
@@ -235,7 +268,7 @@ the same. `render.py` copies `project.yaml` to `<out>/project.yaml` as today.
 
 **Dependencies**
 
-None. Python's `re` and PyYAML, already used.
+None. Python's `re` and `unicodedata` (standard library) and PyYAML, already used.
 
 ## Risks
 
@@ -245,8 +278,8 @@ None. Python's `re` and PyYAML, already used.
 - **Injection into bot instructions** (related to `untrusted-instructions` and `security`): the
   value is rendered as-is into every bot's SOUL.md. It comes from `.factory/project.yaml`, a
   protected path only the owner edits, but the instructions are the most sensitive text the
-  squad has. The pattern of criterion 8 allows only letters joined by single spaces, apostrophes
-  or dashes, 40 characters at most: no newline, no Markdown, no punctuation that could close a
+  squad has. The rule of criterion 8 allows only letters (with combining marks after a letter)
+  joined by single spaces, apostrophes or dashes, 40 characters at most: no newline, no Markdown, no punctuation that could close a
   sentence and start an instruction. `language` stays free text (out of scope); a follow-up
   issue could give it the same constraint.
 - **Wrong wording reaching the bots:** the split sentences are new instructions every bot
