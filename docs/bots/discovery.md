@@ -27,10 +27,12 @@ squad's work starts.
    feedback issue, how many there are, short quotes, the file and line involved, the estimated
    impact.
 5. Comments on each feedback issue it handled, with a link to the topic, and labels it
-   `support:triaged`. A duplicate gets a comment on the existing topic instead of a new one.
+   `support:triaged`. A duplicate gets a comment on the existing topic instead of a new one, and
+   a link to the feedback issue in that topic's body.
 
-An issue it cannot understand or confirm is still marked as triaged, with a comment that says
-why. Discovery never opens a topic without evidence.
+An issue it cannot understand or confirm is still marked as triaged and closed as not planned,
+after a comment that says why and invites the user to open a new issue with more details: the
+steps, the version, what they expected. Discovery never opens a topic without evidence.
 
 ## What it never does
 

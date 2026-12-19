@@ -71,20 +71,6 @@ check "AC2 — template: foreman line says I write to Alex in English" \
   "grep -Fxq -- \"I write to Alex in English.\$(printf \"\$OL_FOREMAN_TAIL\" '$OL/tpl-out')\" '$OL/tpl-out/bots/foreman/SOUL.md'"
 check "AC2 — template: summary line unchanged" \
   "[ \"\$(cat '$OL/tpl.stdout')\" = 'Rendered 10 bots for your-org/your-repo into $OL/tpl-out (bots write in English, model claude-opus-5-5, foreman: foreman).' ]"
-# The kit before this change: the merge-base with main, when this clone has it (CI clones may not).
-OL_BASE=""
-for ref in origin/main main; do
-  OL_BASE="$(git -C "$KIT" merge-base HEAD "$ref" 2>/dev/null)" && [ -n "$OL_BASE" ] && break
-  OL_BASE=""
-done
-if [ -n "$OL_BASE" ] && mkdir -p "$OL/oldkit" && git -C "$KIT" archive "$OL_BASE" squad templates | tar -xf - -C "$OL/oldkit"; then
-  check "AC2 — example: same output as the kit before this change (${OL_BASE:0:7})" \
-    "ol_same '$OL/oldkit' '$KIT/examples/la-douloureuse/.factory/project.yaml' '$KIT' '$KIT/examples/la-douloureuse/.factory/project.yaml' noforeman"
-  check "AC2/AC11 — template: same output as the old template rendered by the kit before this change (${OL_BASE:0:7})" \
-    "ol_same '$OL/oldkit' '$OL/oldkit/templates/.factory/project.yaml' '$KIT' '$KIT/templates/.factory/project.yaml' noforeman"
-else
-  echo "  - AC2 — comparison with the kit before this change skipped: no merge-base with main in this clone"
-fi
 
 # --- 3, 4, 5, 9, 10. Split profile ---------------------------------------------
 ol_profile split 's/^language: French$/language: English/' 'owner_language: French'
