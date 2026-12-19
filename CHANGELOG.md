@@ -3,7 +3,32 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## Unreleased
+## [0.4.0] - 2026-12-19
+
+### Added
+- Squad board (experimental Orca plugin, `orca-board/`): readable when many topics move at once.
+  Topics waiting for you stay lit at their station, a summary of the stations, filters and search,
+  red marks for stuck or failing topics, what moved since your last look, a status-bar count and a
+  desktop notification when a topic starts waiting. It also lists open issues no bot picks up, with
+  buttons to send them to the squad. **New access:** `notifications:show`, so `orca plugin update`
+  asks for a new approval; it needs Orca `>=1.4.248`.
+  ([#23](https://github.com/yoanbernabeu/agentic-squad/pull/23))
+
+### Fixed
+- `Factory-Role` placement: the bots' instructions and the docs now say where the trailer goes
+  (in the final trailer block, no blank line before `Co-Authored-By:`), and the guard names a
+  misplaced `Factory-Role` line that git did not parse as a trailer.
+  ([#21](https://github.com/yoanbernabeu/agentic-squad/issues/21))
+
+## [0.3.0] - 2026-12-19
+
+### Security
+- Trusted comments: bots read issue and PR comments and reviews only through
+  `squad/comments.py`, which hides every comment whose author is not `OWNER`, `MEMBER` or
+  `COLLABORATOR` on the repo (`CONTRIBUTOR` included). A stranger's comment on a public repo can
+  no longer reach your bots. Your own comments, and the squad's, work as before. If the helper
+  cannot read the comments, it shows none.
+  ([#16](https://github.com/yoanbernabeu/agentic-squad/issues/16))
 
 ## [0.2.0] - 2026-12-19
 
@@ -26,8 +51,11 @@ from its first release.
   a `Factory-Role` trailer is held to the dev's lane.
 - Updates: ask the foreman to "update". `squad/update.sh` compares the installed kit with the
   latest version, and installs it after your Go, keeping the old one as a backup.
-- Very experimental: `orca-board/`, an Orca panel that shows the squad's topics station by
-  station, the bot on each one, and the topics waiting for you. Not part of the install.
+- Very experimental: `orca-board/`, an Orca panel that shows at a glance what waits for you and
+  why, and every topic the squad has in hand: the face of the bot at work, a small track of the
+  steps, and only what is stuck or failing. With what moved since your last look, the issues no
+  bot picks up and a button that brings them in, the topics shipped this week, a status bar
+  count and a notification when a topic starts waiting. Not part of the install.
 - Bot name prefixes, for several squads on one server (`bot_prefix`).
 - A configurable size above which a PR waits for a human (`large_diff_lines`, 1000 by default).
 - The website and docs, at https://agentic-squad.yoandev.co.

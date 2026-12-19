@@ -98,3 +98,66 @@ test('tells open panels when a refresh finds the board changed', async () => {
   assert.equal(worker.posts[0].event, 'board.changed')
   await worker.deactivate()
 })
+
+test('says in the status bar what waits, and notifies a topic newly waiting', async () => {
+  let labels = ['factory:ready-for-dev']
+  fakeGh(() => answer([issue(1, labels)]))
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  await worker.request('repo.set', { repo: 'acme/shop' })
+  const last = () => host.callsOf('statusBar.update').at(-1) as { text?: string; tone?: string }
+  assert.equal(last().text, '1 on the line')
+  assert.equal(host.callsOf('notifications.show').length, 0)
+
+  labels = ['factory:needs-human', 'factory:ready-for-dev']
+  await main.poll()
+  assert.equal(last().text, '1 waiting for you')
+  assert.equal(last().tone, 'warning')
+  assert.equal(host.callsOf('notifications.show').length, 1)
+  await main.poll()
+  assert.equal(host.callsOf('notifications.show').length, 1, 'once per topic')
+  await worker.deactivate()
+})
+
+test('marks what moved between two reads', async () => {
+  let labels = ['factory:intake']
+  fakeGh(() => answer([issue(1, labels)]))
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.request('repo.set', { repo: 'acme/shop' })
+  labels = ['factory:ready-for-spec']
+  const board = await worker.request('board.get', { force: true })
+  if (board.state === 'ok') assert.equal(board.stations[1].cards[0].moved?.from, 'intake')
+  else assert.fail('no board')
+  await worker.deactivate()
+})
+
+const openIssue = (number: number, labels: string[]) => ({
+  number,
+  title: `Issue ${number}`,
+  url: `https://github.com/acme/shop/issues/${number}`,
+  createdAt: '2026-12-12T10:00:00Z',
+  author: { login: 'someone' },
+  labels: { nodes: labels.map((name) => ({ name })) }
+})
+
+test('brings an issue outside the squad in with a label, and only such an issue', async () => {
+  const calls: string[][] = []
+  fakeGh(() => answer([], { everything: { nodes: [openIssue(9, ['idea']), openIssue(2, ['factory:intake'])] } }), calls)
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.request('repo.set', { repo: 'acme/shop' })
+
+  await worker.request('issues.bringIn', { numbers: [9], to: 'discovery' })
+  assert.deepEqual(calls.find((c) => c[0] === 'issue'), ['issue', 'edit', '9', '--repo', 'acme/shop', '--add-label', 'support'])
+  await worker.request('issues.bringIn', { numbers: [9], to: 'po' })
+  assert.deepEqual(calls.filter((c) => c[0] === 'issue').at(-1)?.at(-1), 'factory:intake')
+
+  let code = ''
+  try {
+    await worker.request('issues.bringIn', { numbers: [2, 42], to: 'discovery' })
+  } catch (error) {
+    code = (error as { code?: string }).code ?? ''
+  }
+  assert.equal(code, 'invalid_params', 'never a label on an issue the board does not show outside')
+  assert.equal(calls.filter((c) => c[0] === 'issue').length, 2)
+  await worker.deactivate()
+})

@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { answer, issue, labeled, NOW } from './fixtures'
-import { duration, render } from './view'
+import { DEFAULT_UI, duration, render } from './view'
 
 const ok = (topics: Parameters<typeof answer>[0]) => ({
   state: 'ok' as const,
@@ -36,32 +36,87 @@ test('only links to GitHub', () => {
   assert.ok(!html.includes('javascript:'))
 })
 
-test('shows who asks, where to answer, and the avatar of the bot', () => {
-  const html = render(
-    ok([
-      issue(1, ['factory:needs-human'], {
-        timelineItems: { nodes: [labeled('factory:ready-for-dev', '2026-12-13T09:00:00Z')] }
-      })
-    ]),
-    NOW
-  )
-  assert.ok(html.includes('Waiting for you'))
-  assert.ok(html.includes('<strong>dev</strong> asks'))
-  assert.ok(html.includes('Answer <strong>dev</strong> in Orca, under Needs you'))
-  assert.ok(html.includes('assets/bots/dev.png'))
+const asking = () =>
+  ok([
+    issue(1, ['factory:needs-human'], {
+      timelineItems: { nodes: [labeled('factory:ready-for-dev', '2026-12-13T09:00:00Z')] },
+      comments: { nodes: [{ body: '### 🛡️ Needs a human\n**Rule:** deps  ·  **Question:** May I add it?', createdAt: '2026-12-13T09:00:00Z' }] }
+    }),
+    issue(2, ['factory:in-review', 'factory:in-progress'], { title: 'Coupons' }),
+    issue(3, ['factory:intake'], { title: 'Queued one' })
+  ])
+
+test('shows by default only what waits for you, and why, and what is in progress', () => {
+  const html = render(asking(), NOW)
+  const needs = html.slice(html.indexOf('Waiting for you'), html.indexOf('In progress'))
+  assert.ok(needs.includes('<span class="step-name" title="Step 5 of 7: Dev">Dev</span>') && needs.includes('dev asks you, rule deps'))
+  assert.ok(needs.includes('title="Step 5 of 7: Dev"'))
+  assert.ok(needs.includes('<p class="question">May I add it?</p>'))
+  const work = html.slice(html.indexOf('In progress'))
+  assert.ok(work.includes('<span class="step-name" title="Step 6 of 7: Review">Review</span>') && work.includes('<span class="doing">review is working on it</span>'))
+  assert.ok(work.includes('Queued one') && work.includes('next: po'), 'a topic between two bots is in progress too')
+  assert.ok(work.indexOf('Coupons') < work.indexOf('Queued one'), 'at work first')
+  assert.ok(work.includes('In progress<span class="count">2, 1 at work</span>'))
+  assert.ok(html.includes('<p class="status">Updated just now.</p>'), 'no counts twice')
+  assert.ok(!html.includes('Show everything') && !html.includes('id="station-'), 'nothing else')
+  assert.ok(html.includes('class="topic working" id="topic-2"'))
 })
 
-test('lights the robot that works on a topic', () => {
-  const html = render(ok([issue(3, ['factory:ready-for-dev', 'factory:in-progress'])]), NOW)
-  assert.ok(html.includes('avatar sm lit'))
-  assert.ok(html.includes('<strong>dev</strong> is working on it, for 2 h'))
-  assert.ok(html.includes('Nothing waits for you'))
+test('draws where a topic stands as a small track: steps done, this one, those to come', () => {
+  const html = render(ok([issue(2, ['factory:ready-for-dev'])]), NOW)
+  const pips = html.slice(html.indexOf('<span class="pips"'), html.indexOf('<span class="step-name"'))
+  assert.equal((pips.match(/class="done"/g) ?? []).length, 4)
+  assert.equal((pips.match(/class="here"/g) ?? []).length, 1)
+  assert.equal((pips.match(/<i class="">/g) ?? []).length, 2)
+  assert.ok(html.includes('<span class="tip-step">Spec</span><span class="tip-bot"><img class="avatar" src="../assets/bots/spec.png"'), 'a step shows its bots')
+  assert.ok(html.includes('alt="" width="20" height="20">spec-review</span>'))
+})
+
+const item = (number: number) => ({ number, title: 'X', url: `https://github.com/acme/shop/issues/${number}`, at: NOW - 3600_000, author: 'vv7r', labels: ['idea'] })
+
+test('puts the issues no bot picks up among what waits for you', () => {
+  const html = render({ ...ok([]), outside: [item(9), item(10)] }, NOW)
+  const needs = html.slice(html.indexOf('Waiting for you'), html.indexOf('In progress'))
+  assert.ok(needs.includes('Waiting for you<span class="count">1</span>'))
+  assert.ok(needs.includes('2 issues no bot picks up'))
+  assert.ok(needs.includes('data-bring="9,10" data-to="discovery">Send all 2 to discovery'))
+  assert.ok(needs.includes('data-outside aria-expanded="false"'))
+  assert.ok(!needs.includes('data-to="po"'), 'one by one only once unfolded')
+  assert.ok(!html.includes('Nothing waits for you.'))
+})
+
+test('says so when nothing waits and nothing is in the flow', () => {
+  const html = render(ok([]), NOW)
+  assert.ok(html.includes('Nothing waits for you.'))
+  assert.ok(html.includes('Nothing in the flow.'))
+})
+
+test('says where to answer in the details of a waiting topic', () => {
+  const board = ok([issue(1, ['factory:needs-human', 'factory:gate'])])
+  assert.ok(!render(board, NOW).includes('Needs you, or add'))
+  const open = render(board, NOW, '', { ...DEFAULT_UI, open: [1] })
+  assert.ok(open.includes('Answer gatekeeper in Orca, under Needs you, or add <code>human:go</code>'))
+  assert.ok(open.includes('data-toggle="1" aria-expanded="true"'))
+})
+
+test('says when a waiting topic has no step', () => {
+  const html = render(ok([issue(2, ['factory:needs-human'])]), NOW)
+  assert.ok(html.includes('<span class="step-name" title="Without a step">Without a step</span>') && html.includes('The squad asks you'))
+})
+
+test('says what a bot does in plain words', () => {
+  const html = render(ok([issue(3, ['factory:ready-for-dev', 'factory:in-progress']), issue(4, ['factory:ready-for-dev'])]), NOW)
+  assert.ok(html.includes('class="topic working" id="topic-3"'))
+  assert.ok(html.includes('<span class="doing">dev is working on it</span>'))
+  assert.ok(html.includes('In progress<span class="count">2, 1 at work</span>'))
+  assert.ok(html.includes('next: dev'))
+  assert.ok(html.includes('Nothing waits for you.'))
 })
 
 test('asks for the repo first, and explains a GitHub problem', () => {
-  assert.ok(render({ state: 'no-repo' }, NOW).includes('The GitHub repo your squad works on'))
+  assert.ok(render({ state: 'no-repo' }, NOW).includes('GitHub repository'))
   const html = render({ state: 'error', repo: 'acme/shop', message: 'Run `gh auth login`.' }, NOW)
-  assert.ok(html.includes('GitHub cannot be read'))
+  assert.ok(html.includes('Cannot read GitHub.'))
   assert.ok(html.includes('Run `gh auth login`.'))
 })
 
@@ -71,4 +126,73 @@ test('says durations the way people do', () => {
   assert.equal(duration(3 * 3600_000), '3 h')
   assert.equal(duration(26 * 3600_000), '1 day')
   assert.equal(duration(-5000), 'less than a minute')
+})
+
+test('says what looks wrong in the line of a topic', () => {
+  const html = render(ok([issue(3, ['factory:in-review'], { updatedAt: '2026-12-10T10:00:00Z' })]), NOW)
+  assert.ok(html.includes('class="topic wrong"'))
+  assert.ok(html.includes('<span class="bad">here for 3 days</span>'))
+})
+
+const red = {
+  closedByPullRequestsReferences: {
+    nodes: [
+      {
+        number: 9,
+        url: 'https://github.com/acme/shop/pull/9',
+        state: 'OPEN' as const,
+        isDraft: true,
+        additions: 1,
+        deletions: 0,
+        statusCheckRollup: { state: 'FAILURE' }
+      }
+    ]
+  }
+}
+
+test('says failing tests at Tests are the plan, and in red only past Dev', () => {
+  const tests = render(ok([issue(24, ['factory:ready-for-tests'], red)]), NOW)
+  assert.ok(tests.includes('tests fail, as planned'))
+  assert.ok(!tests.includes('class="bad"') && !tests.includes('class="topic wrong"'))
+  const review = render(ok([issue(26, ['factory:in-review'], red)]), NOW)
+  assert.ok(review.includes('<span class="bad">checks fail</span>') && review.includes('class="topic wrong"'))
+})
+
+test('marks a move younger than the last look only', () => {
+  const board = ok([issue(1, ['factory:ready-for-dev'])])
+  board.stations[4].cards[0].moved = { from: 'review', at: NOW - 1000 }
+  const fresh = render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 5000 })
+  assert.ok(fresh.includes('<span class="new">from Review</span>'))
+  assert.ok(fresh.includes('1 changed since your last look'))
+  const seen = render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW })
+  assert.ok(!seen.includes('from Review'))
+})
+
+test('an answered topic no longer waits for you: it waits for the gatekeeper', () => {
+  const html = render(ok([issue(4, ['factory:needs-human', 'factory:gate', 'human:go'])]), NOW)
+  assert.ok(html.includes('You said Go, the gatekeeper relays it'))
+  assert.ok(html.includes('Nothing waits for you.'))
+  assert.ok(!html.includes('class="topic needs"'))
+})
+
+test('keeps what shipped this week at the end, folded unless something shipped since the last look', () => {
+  const board = {
+    ...ok([]),
+    shipped: [{ number: 15, title: 'Pin yq', url: 'https://github.com/acme/shop/issues/15', at: NOW - 600_000, version: 'v0.1.0' }]
+  }
+  const html = render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW })
+  assert.ok(html.includes('Shipped this week<span class="count">1</span>'))
+  assert.ok(html.includes('shipped in v0.1.0'))
+  assert.ok(!html.includes('data-shipped open'))
+  assert.ok(render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 3600_000 }).includes('data-shipped open'), 'opens on news')
+})
+
+test('unfolds the issues no bot picks up, each with its buttons', () => {
+  const html = render({ ...ok([]), outside: [item(9), item(10)] }, NOW, '', { ...DEFAULT_UI, outsideOpen: true })
+  assert.ok(html.includes('data-outside aria-expanded="true"'))
+  assert.ok(html.includes('by vv7r, labelled idea'))
+  assert.ok(html.includes('label <code>support</code>'))
+  assert.ok(html.includes('data-bring="9" data-to="discovery"'))
+  assert.ok(html.includes('data-bring="10" data-to="po"'))
+  assert.ok(html.includes('data-bring="9,10" data-to="discovery">Send all 2 to discovery'))
 })

@@ -11,7 +11,7 @@ I look at where the topic stands:
 
 **Input 2: human decisions.**
 Issues labelled `factory:needs-human` **and** `human:go` or `human:no-go`.
-- `human:go`: read the `<!-- factory:next=... -->` marker of the last escalation, remove `factory:needs-human` and `human:go`, then add the `next` label. Comment: "Human decision: Go ✅, starting <step>". Quote any comment the human left.
+- `human:go`: read the `<!-- factory:next=... -->` marker of the last escalation (trusted authors only, see "Comments" below), remove `factory:needs-human` and `human:go`, then add the `next` label. Comment: "Human decision: Go ✅, starting <step>". Quote any comment the human left (trusted authors only, see "Comments" below).
 - `human:no-go`: comment the decision, remove `factory:needs-human` and `human:no-go`, and **close** the issue (`gh issue close --reason "not planned"`). Close the linked PR too, with a comment.
 
 **My escalations** follow the policy's format strictly. Each one names the rule applied (`id`) and the decision expected, in one sentence. {{owner}} must be able to decide in 30 seconds, from a phone.
