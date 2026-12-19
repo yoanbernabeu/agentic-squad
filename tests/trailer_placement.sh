@@ -114,11 +114,9 @@ for gf in "$TPL_GUARD" "$GH_GUARD"; do
 done
 
 # --- The guard: behaviour, on both copies -----------------------------------------------------
-# Today's guard, for the "output as today" comparisons: the one on origin/main.
-TP_TODAY=""
-if tp_main && git -C "$KIT" show origin/main:templates/.github/workflows/factory-guard.yml > "$TP/today.yml" 2>/dev/null; then
-  yq '.jobs.guard.steps[1].run' "$TP/today.yml" > "$TP/today.sh" && TP_TODAY="$TP/today.sh"
-fi
+# Today's guard, for the "output as today" comparisons: the guard's script as it was before #21,
+# frozen in tests/fixtures. Not origin/main: once #21 is merged, main prints the hint too.
+TP_TODAY="$KIT/tests/fixtures/factory-guard.before-21.sh"
 
 R="$TP/repo"; git init -q -b main "$R"
 git -C "$R" config user.email t@t; git -C "$R" config user.name t
@@ -159,7 +157,6 @@ as_today() {
   cmp -s "$TP/stripped" "$TP/today.out" && [ "$(cat "$O.rc")" = "$(cat "$TP/today.out.rc")" ]
 }
 exactly_today() { [ -n "$TP_TODAY" ] || return 0; tp_run "$TP_TODAY" "$1" "$TP/today.out"; cmp -s "$O" "$TP/today.out" && [ "$(cat "$O.rc")" = "$(cat "$TP/today.out.rc")" ]; }
-[ -n "$TP_TODAY" ] || echo "  - origin/main not available: the comparisons with today's guard are skipped"
 
 SHAPE18=$(printf 'test: add acceptance tests for #18\n\nFactory-Role: tests\n\n%s\n' "$CAB")
 GOOD=$(printf 'test: add acceptance tests for #18\n\nFactory-Role: tests\n%s\n' "$CAB")
@@ -216,23 +213,21 @@ for gf in "$TPL_GUARD" "$GH_GUARD"; do
 done
 
 # --- Tests and changelog ----------------------------------------------------------------------
-# AC12: every check of today's factory-guard section is still in tests/test.sh, unchanged.
-if tp_main && git -C "$KIT" show origin/main:tests/test.sh > "$TP/test.main.sh" 2>/dev/null; then
-  tp_fg() { awk '/^echo "factory-guard"$/{on=1} on && /^cd "\$KIT"$/{on=0} on' "$1"; }
-  tp_fg "$TP/test.main.sh" > "$TP/fg.main"
-  check "AC12 — every factory-guard line of origin/main's tests/test.sh is still there, unchanged" \
-    "[ -s '$TP/fg.main' ] && tp_fg '$KIT/tests/test.sh' | cmp -s - '$TP/fg.main'"
-else
-  echo "  - AC12 — comparison with origin/main's factory-guard section: skipped (origin/main not available)"
-fi
+# AC12: every check of the factory-guard section as it was before #21 (frozen in tests/fixtures)
+# is still in tests/test.sh, in order and unchanged; checks added after it are allowed.
+FG_BEFORE="$KIT/tests/fixtures/test-factory-guard.before-21.sh"
+awk '/^echo "factory-guard"$/{on=1} on && /^cd "\$KIT"$/{on=0} on' "$KIT/tests/test.sh" > "$TP/fg.now"
+check "AC12 — every factory-guard line from before #21 is still in tests/test.sh, unchanged" \
+  "[ -s '$FG_BEFORE' ] && head -n \"\$(wc -l < '$FG_BEFORE')\" '$TP/fg.now' | cmp -s - '$FG_BEFORE'"
 check "AC12 — the new #18-shape, correct-shape and cmp cases are in the suite" \
   "grep -q 'AC5 — ' '$KIT/tests/trailer_placement.sh' && grep -q 'AC6 — ' '$KIT/tests/trailer_placement.sh' && grep -q 'AC11 — the two guard copies are byte-identical' '$KIT/tests/trailer_placement.sh' && grep -q 'tests/trailer_placement.sh' '$KIT/tests/test.sh'"
 
-awk '/^## Unreleased/{on=1; next} on && /^## /{on=0} on' "$KIT/CHANGELOG.md" > "$TP/unreleased.md"
+# Unreleased or any released version: a release moves the entry out of Unreleased.
+awk '/^## /{on=1; next} on' "$KIT/CHANGELOG.md" > "$TP/unreleased.md"
 # Each entry ("- ..." plus its continuation lines) under ### Added / Changed / Fixed, on one line.
 awk '/^### /{h=$0; next} /^- /{if (e) print e; e=($0 ~ /./ && h ~ /^### (Added|Changed|Fixed)$/) ? $0 : ""; next} /^  /{if (e) e=e " " $0; next} {if (e) print e; e=""} END{if (e) print e}' \
   "$TP/unreleased.md" > "$TP/entries.txt"
-check "AC13 — CHANGELOG Unreleased has a Factory-Role line: where the trailer goes, and the guard names a misplaced line" \
+check "AC13 — CHANGELOG (Unreleased or a release) has a Factory-Role line: where the trailer goes, and the guard names a misplaced line" \
   "grep -F 'Factory-Role' '$TP/entries.txt' | grep -i 'misplaced' | grep -i 'guard' | grep -qiE 'where|placement|trailer block'"
 
 cd "$KIT"
