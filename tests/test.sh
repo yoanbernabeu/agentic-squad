@@ -734,5 +734,7 @@ done
 check "AC21 — pages printed as [...][...] are parsed as one list" "rc ac21tight 0 && same ac21tight"
 check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21spaced 0 && same ac21spaced"
 
+source "$KIT/tests/close_feedback.sh"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi
