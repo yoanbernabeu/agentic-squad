@@ -3,6 +3,23 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- Optional dedicated bot account: you can now sign your squad in to GitHub with its own account
+  (invited as a collaborator with the **Write** role) instead of your own, so on a public repo
+  readers can tell your words from your bots'. The docs (manual setup, quick start, how it works,
+  README) and the install skill explain how to create it and which token to use. Your current
+  owner-token setup keeps working unchanged. `install/gh-login.sh` now names both kinds of token
+  and warns, without stopping, when the signed-in account cannot push to the repo (for example,
+  an invitation not yet accepted). ([#26](https://github.com/yoanbernabeu/agentic-squad/issues/26))
+
+### Fixed
+- Squad board: failing checks at the Tests and Dev stations are expected (the tests come before
+  the code), so they no longer show the topic in red; they read "tests fail, as planned". From
+  Review on, failing checks are still flagged.
+- Website: a push that changes only the docs or the bot avatars now redeploys the site.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
