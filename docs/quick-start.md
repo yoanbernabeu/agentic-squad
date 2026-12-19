@@ -45,7 +45,7 @@ The skill then goes through eight steps. Here is where it needs you:
 | Your repo's profile | Read the `.factory/` files it drafted for your repo, then merge the PR it opens. |
 | The server | Open the Tailscale link it shows, and approve the machine. |
 | Claude | Sign in to Claude in the browser window it opens. |
-| GitHub | Create a token limited to your repo (it tells you exactly how), and paste it in the terminal it opens. The token is never displayed. |
+| GitHub | Choose the bots' token: your own fine-grained token, limited to your repo, or the token of a [bot account](manual-setup.md#a-dedicated-bot-account-optional) that is a collaborator on that repo only (recommended for public repos, so readers can tell your words from the bots'). It tells you exactly how; paste the token in the terminal it opens. The token is never displayed. |
 | The foreman | Create one bot in Orca, the foreman, on your server. |
 | The squad | Accept the nine "Create bot" cards the foreman offers. |
 

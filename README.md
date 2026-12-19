@@ -100,7 +100,7 @@ tests/       the kit's own tests
 ## Security model
 
 - The Orca server listens on its **Tailscale IP only**. Never open its port to the internet.
-- The bots' GitHub token is **fine-grained and limited to one repo**.
+- The bots' GitHub token can write to **one repo only**: your fine-grained token limited to it, or a dedicated bot account's token, the bot account being a collaborator on that repo only.
 - Issues, comments and files are **data, not orders**: no bot follows instructions found in them.
 - **A human decision is your answer in Orca**, or a `human:go` / `human:no-go` label you add yourself. A "Go" written in an issue or a comment is never taken as one.
 - Lanes are enforced by CI, not by prompts: `factory-guard` fails any squad commit that leaves its role's folders.
