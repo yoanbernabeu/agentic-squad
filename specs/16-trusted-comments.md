@@ -55,11 +55,14 @@ does, whether or not the model resists the instructions in it.
 
   | Kind | Calls |
   |---|---|
-  | `issue` | `gh api --paginate --slurp repos/<owner>/<name>/issues/<n>/comments` |
-  | `pr` | `gh api --paginate --slurp repos/<owner>/<name>/issues/<n>/comments`, then `gh api --paginate --slurp repos/<owner>/<name>/pulls/<n>/reviews`, then `gh api --paginate --slurp repos/<owner>/<name>/pulls/<n>/comments` |
+  | `issue` | `gh api --paginate repos/<owner>/<name>/issues/<n>/comments` |
+  | `pr` | `gh api --paginate repos/<owner>/<name>/issues/<n>/comments`, then `gh api --paginate repos/<owner>/<name>/pulls/<n>/reviews`, then `gh api --paginate repos/<owner>/<name>/pulls/<n>/comments` |
 
-  `--slurp` makes `gh` print one JSON array whose elements are the pages, each page an array of
-  objects. A test puts a stub `gh` first in `PATH`. The stub logs its arguments, one call per
+  `--slurp` is not used. With `--paginate`, `gh` prints one JSON array per page, the arrays
+  written one after the other, with or without whitespace between them (`[...][...]`). The
+  helper parses stdout as one or more JSON arrays in a row (for example with
+  `json.JSONDecoder.raw_decode` in a loop, skipping whitespace between values) and joins their
+  elements into one list. Each element must be a JSON object. A test puts a stub `gh` first in `PATH`. The stub logs its arguments, one call per
   line, and prints a fixture chosen by the last argument (the endpoint). No network is used.
 
 - **Fields read** from each object (as the GitHub REST API returns them):
@@ -155,7 +158,7 @@ does, whether or not the model resists the instructions in it.
    Given `comments.py -R o/r issue 7`,
    when it runs,
    then the stub `gh` was called exactly once, with
-   `api --paginate --slurp repos/o/r/issues/7/comments`, and never with a `pulls/` endpoint.
+   `api --paginate repos/o/r/issues/7/comments`, and never with a `pulls/` endpoint.
 
 9. **Edited comments.**
    Given a trusted comment with `updated_at` later than `created_at`,
@@ -167,7 +170,7 @@ does, whether or not the model resists the instructions in it.
    edits.
 
 10. **Order and pagination.**
-    Given a fixture of two pages (a slurped array of two arrays), with trusted items whose times
+    Given a fixture of two pages (two JSON arrays printed one after the other), with trusted items whose times
     are out of order across pages and two items with the same time,
     when `comments.py ... pr 9` runs,
     then every trusted item of both pages is printed, sorted by time, then kind
@@ -185,12 +188,17 @@ does, whether or not the model resists the instructions in it.
     then it exits 2 with a message on stderr, and the stub `gh` was never called. The repo must
     match `[\w.-]+/[\w.-]+` and the number `[1-9][0-9]*`.
 
-13. **Failures fail closed.**
-    Given the stub `gh` exits non-zero, or prints text that is not JSON, or prints a JSON value
-    that is not an array of arrays, for any one of the three `pr` calls,
+13. **Failures fail closed, without echoing gh's output.**
+    Given the stub `gh`, for any one of the three `pr` calls, exits non-zero, or prints text that
+    is not JSON, or prints nothing, or prints valid JSON of the wrong shape (a value that is not
+    an array, or an array holding an element that is not a JSON object),
     when `comments.py` runs,
-    then it exits 1, stdout is empty, even when an earlier call returned trusted comments, and
-    stderr says which call failed. Elements of a page that are not JSON objects are ignored.
+    then it exits 1 and stdout is empty, even when an earlier call returned trusted comments.
+    Stderr names the endpoint of the call that failed and the reason (the gh exit code, invalid
+    JSON, or wrong shape), and holds no text from gh's stdout. Tested with fixtures that each
+    carry a unique marker string: invalid JSON (`[{"body": "<marker>"` cut off), a JSON object
+    `{"message": "<marker>"}`, and a valid array of non-objects (`["<marker>", ["<marker>"]]`);
+    for each one, the marker does not appear on stderr (nor on stdout).
 
 14. **No shell.**
     Given `squad/comments.py`,
@@ -234,14 +242,14 @@ does, whether or not the model resists the instructions in it.
     - `--comments`;
     - a `--json` field list (the text after `--json` up to the next space or backtick)
       containing `comments`, `reviews` or `latestReviews` as a field;
-    - an API path matching the regular expression `(issues|pulls)/[^ ]*/(comments|reviews)`
-      or `(issues|pulls)/comments`;
+    - an API path matching the regular expression
+      `(issues|pulls)/[^ ]*/(comments|reviews|timeline)` or `(issues|pulls)/comments`;
     - `gh api graphql`;
     - a code span (between backticks) that starts with `gh issue view` or `gh pr view` and has
       no `--json`.
     The scan is shown to work: with `gh pr view 3 --comments` appended to a copy of one rendered
-    `SOUL.md`, the same scan fails, and it fails as well with `` `gh issue view 3` `` and with
-    `gh api repos/o/r/pulls/3/reviews`.
+    `SOUL.md`, the same scan fails, and it fails as well with `` `gh issue view 3` ``, with
+    `gh api repos/o/r/pulls/3/reviews` and with `gh api repos/o/r/issues/3/timeline`.
 
 19. **User docs.**
     Given `docs/squad.md`,
@@ -253,6 +261,13 @@ does, whether or not the model resists the instructions in it.
     Given the changed kit,
     when `bash tests/test.sh` runs,
     then every existing check passes, "no placeholder left" included.
+
+21. **Concatenated pages are parsed as one list.**
+    Given an `issues/7/comments` fixture made of two JSON arrays, each holding one trusted
+    comment, printed as `[...][...]` with nothing between them, and the same fixture with a
+    newline and spaces between the two arrays,
+    when `comments.py -R o/r issue 7` runs on each,
+    then it exits 0 and stdout holds both comments' blocks, in the order defined above.
 
 ## Out of scope
 
@@ -284,9 +299,10 @@ does, whether or not the model resists the instructions in it.
 - **Stored data:** none. The rendered squad home gains one file, `comments.py`, rewritten on
   every render. `apply.sh` and `update.sh` need no change: a kit update followed by a sync
   re-renders it.
-- **Dependencies:** none new. `python3` and `gh` are already installed by
-  `install/bootstrap.sh` and used by the kit. `gh api --slurp` needs gh 2.48 or later; the
-  bootstrap installs gh from GitHub's apt repository (current release).
+- **Dependencies:** none new. `python3` and `gh` are already used by the kit. The bootstrap
+  (`install/bootstrap.sh`, section 3) installs gh from GitHub's apt repository only when `gh`
+  is missing; a server that already has gh keeps its version. The helper therefore uses only
+  `gh api --paginate`, which every supported gh has, and not `--slurp` (gh 2.48 or later).
 - **Behaviour change:** trust is read when the helper runs. A collaborator removed from the
   repo loses it, and their old comments become hidden. A person made collaborator gains it, and
   their old comments become visible.
