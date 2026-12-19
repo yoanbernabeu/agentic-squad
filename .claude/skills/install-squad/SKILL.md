@@ -34,7 +34,8 @@ Ask in one message, with defaults:
 - the GitHub repo the squad will work on (`owner/name`);
 - the name of the server in Orca and in their tailnet (default `agentic-squad`);
 - whether this server will host other squads later. If so, set `bot_prefix` in the profile
-  (step 2): the bots become `<prefix>-foreman`, `<prefix>-po`... and never clash between projects.
+  (step 2): the bots become `<prefix>-foreman`, `<prefix>-po`..., with their own folder and automations, and never
+  clash between projects. If it already hosts one, this squad needs a prefix of its own.
 
 Then check the client side yourself and report:
 - `orca --version`: the Orca app must be the version pinned in `install/bootstrap.sh`
@@ -125,15 +126,16 @@ ssh -p <port> <user@host> "sudo -iu orca bash -lc 'mkdir -p ~/projects && { [ -d
 ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>"
 ```
 
-The last command must print "Rendered 10 bots…" and the foreman's name: `foreman`, or
-`<prefix>-foreman` with a `bot_prefix`. Use that name below. It fails if `.factory/project.yaml` is not on
+The last command must print "Rendered 10 bots…", the squad's folder (`/home/orca/.squad`, or
+`/home/orca/.squad-<prefix>` with a `bot_prefix`) and the foreman's name: `foreman`, or
+`<prefix>-foreman` with a `bot_prefix`. Use that folder and that name below. It fails if `.factory/project.yaml` is not on
 the default branch yet: go back to step 2.
 
 ## 7. The foreman, then the squad
 
 1. Ask the user to create the first bot in Orca: **Bots → + → New bot**, named exactly as the foreman's name from step 6,
    computer **`<name>`** (the server, not this computer), agent Claude → Create.
-2. Install its instructions: `ssh ... "sudo -iu orca /home/orca/agentic-squad/squad/apply.sh"`.
+2. Install its instructions: `ssh ... "sudo -iu orca env SQUAD_HOME=<squad-folder> /home/orca/agentic-squad/squad/apply.sh"`.
    It installs the foreman's SOUL and creates the labels. It ends with "bots to create first:"
    and exit code 2: that is expected, the foreman creates them next.
 3. Hand over:

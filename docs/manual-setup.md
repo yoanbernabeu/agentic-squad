@@ -54,14 +54,14 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 |---|---|---|
 | 6.1 | 🤖 | From the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
 | 6.2 | 🤖 | `sudo -iu orca bash -lc 'mkdir -p ~/projects && git clone https://github.com/<repo>.git ~/projects/<repo-name> && orca-ide repo add --path ~/projects/<repo-name>'` |
-| 6.3 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>`: renders the squad into `~/.squad/` and prints the foreman's name (`foreman`, or `<bot_prefix>-foreman`). |
+| 6.3 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>`: renders the squad into `~/.squad/` (`~/.squad-<bot_prefix>/` with a prefix) and prints that folder and the foreman's name (`foreman`, or `<bot_prefix>-foreman`). |
 
 ## 7. The squad
 
 | # | | Step |
 |---|---|---|
 | 7.1 | ✋ | In Orca: Bots → + → New bot, named as the foreman's name from 6.3, computer **`<name>`**, agent Claude → Create. |
-| 7.2 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/apply.sh`: installs the foreman's instructions and the labels. Exit code 2 and "bots to create first" are expected here. |
+| 7.2 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/apply.sh`: installs the foreman's instructions and the labels. Exit code 2 and "bots to create first" are expected here. Several squads on the server? Say which one: `sudo -iu orca env SQUAD_HOME=<folder from 6.3> /home/orca/agentic-squad/squad/apply.sh`. |
 | 7.3 | ✋ | Tell the foreman "build the squad", in its chat or with `orca orchestration send --on <name> --to bot:<foreman-name> --type handoff --subject "Build the squad" --body "Build the squad, as your SOUL.md says."` |
 | 7.4 | ✋ | Accept the 9 "Create bot" cards. The foreman then installs every bot's instructions and creates the automations, and reports. |
 

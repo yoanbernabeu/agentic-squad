@@ -68,7 +68,7 @@ U="$TMP/upd"; mkdir -p "$U/home/.squad"
 (cd "$KIT" && git ls-files -z -co --exclude-standard | xargs -0 tar -cf - ) | { mkdir -p "$U/kit" && tar -xf - -C "$U/kit"; }
 cp -R "$U/kit" "$U/new"
 echo "$TMP/ld" > "$U/home/.squad/clone"
-upd() { SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/new" bash "$U/kit/squad/update.sh" "$@"; }
+upd() { HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/new" bash "$U/kit/squad/update.sh" "$@"; }
 check "up to date when nothing changed" "upd check | grep -q 'UP TO DATE'"
 echo "# changed" >> "$U/new/squad/bots/dev/SOUL.md"
 echo "# changed" >> "$U/new/templates/.github/workflows/factory-guard.yml"
@@ -79,12 +79,43 @@ check "check lists the repo file to copy" "grep -A1 'Your repo' '$U/report.txt' 
 check "check shows the changelog" "grep -q 'A new thing' '$U/report.txt'"
 check "check changes nothing" "upd check >/dev/null && ! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 cp -R "$U/new" "$U/broken"; sed -i.bak 's/^REQUIRED = \[/REQUIRED = ["a_new_field", /' "$U/broken/squad/render.py"
-{ SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/broken" bash "$U/kit/squad/update.sh" apply || true; } > "$U/blocked.txt" 2>&1
+{ HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/broken" bash "$U/kit/squad/update.sh" apply || true; } > "$U/blocked.txt" 2>&1
 check "blocks a kit that cannot render the profile" "grep -q 'BLOCKED' '$U/blocked.txt' && grep -q 'a_new_field' '$U/blocked.txt'"
 check "a blocked update changes nothing" "! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 check "apply installs the new kit" "upd apply | grep -q UPDATED && grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 check "apply keeps a backup" "ls -d '$U'/kit.bak-* && ! grep -q '# changed' '$U'/kit.bak-*/squad/bots/dev/SOUL.md"
 check "up to date after apply" "upd check | grep -q 'UP TO DATE'"
+
+echo "Several squads on one server"
+S="$TMP/srv"; mkdir -p "$S/home"
+repo() { # name, prefix: a clone that can be pulled, with its own profile
+  git init -q -b main "$S/$1.src"; cp -R "$KIT/examples/la-douloureuse/.factory" "$S/$1.src/"
+  sed -i.bak "s|^repo: .*|repo: me/$1|" "$S/$1.src/.factory/project.yaml"; rm "$S/$1.src/.factory/project.yaml.bak"
+  if [ -n "$2" ]; then echo "bot_prefix: $2" >> "$S/$1.src/.factory/project.yaml"; fi
+  git -C "$S/$1.src" add -A; git -C "$S/$1.src" -c user.email=t@t -c user.name=t commit -qm init
+  git clone -q "$S/$1.src" "$S/$1"
+}
+srv() { local script="$1"; shift; env -u SQUAD_HOME HOME="$S/home" "$@" bash "$KIT/squad/$script.sh"; }
+render() { env -u SQUAD_HOME HOME="$S/home" bash "$KIT/squad/render.sh" "$@"; }
+names() { python3 -c 'import yaml,sys; print("\n".join(a["name"] for a in yaml.safe_load(open(sys.argv[1]))["automations"]))' "$1/automations.yaml"; }
+repo alpha alpha; repo beta beta; repo plain ""; repo plain2 ""
+A="$S/home/.squad-alpha"; B="$S/home/.squad-beta"
+# alpha was installed by an older kit: its folder is ~/.squad, whatever its prefix.
+mkdir -p "$S/home/.squad"; echo "$S/alpha" > "$S/home/.squad/clone"
+check "a prefixed squad moves out of ~/.squad" "srv render && [ -d '$A/bots/alpha-dev' ] && [ ! -e '$S/home/.squad' ]"
+check "a lone squad needs no SQUAD_HOME" "srv render"
+check "a second squad gets its own folder" "render '$S/beta' && [ -d '$B/bots/beta-dev' ] && [ -d '$A/bots/alpha-dev' ]"
+check "automation names are never shared" "[ -z \"\$({ names '$A'; names '$B'; } | sort | uniq -d)\" ] && names '$A' | grep -qx 'alpha: Implement'"
+check "each foreman works on its own folder" "grep -q 'SQUAD_HOME=$A .*/render.sh' '$A/bots/alpha-foreman/SOUL.md' && ! grep -E '\`[^ \`]*/squad/(render|apply|update)\.sh' '$A/bots/alpha-foreman/SOUL.md'"
+check "SQUAD_HOME picks the squad to render" "srv render SQUAD_HOME='$A' | grep -q 'me/alpha'"
+check "render never guesses between squads" "! srv render"
+check "apply never guesses between squads" "! srv apply && { srv apply 2>&1 || true; } | grep -q 'Several squads'"
+check "a squad without a prefix keeps ~/.squad and plain names" "render '$S/plain' && names '$S/home/.squad' | grep -qx 'Implement'"
+check "refuses to render over another squad" "! render '$S/plain2' && grep -qx '$S/plain' '$S/home/.squad/clone'"
+echo 'bot_prefix: "Bad Prefix"' >> "$S/beta/.factory/project.yaml"
+mkdir "$S/new"; cp -R "$KIT/squad" "$KIT/templates" "$S/new/"
+srv update SQUAD_HOME="$A" KIT_FROM="$S/new" > "$S/blocked.txt" 2>&1 || true
+check "an update must fit every squad of the server" "grep -q 'BLOCKED.*$S/beta' '$S/blocked.txt'"
 
 echo "factory-guard"
 yq '.jobs.guard.steps[1].run' "$KIT/templates/.github/workflows/factory-guard.yml" > "$TMP/guard.sh"

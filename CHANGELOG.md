@@ -18,6 +18,10 @@ from its first release.
 - Very experimental: `orca-board/`, an Orca panel that shows the squad's topics station by
   station, the bot on each one, and the topics waiting for you. Not part of the install.
 - Bot name prefixes, for several squads on one server (`bot_prefix`).
+  Each squad has its own folder, `~/.squad-<bot_prefix>`, and its own automation names,
+  `<bot_prefix>: <name>`. A squad without a prefix keeps `~/.squad` and the plain names.
+  Already running a prefixed squad? After the update, tell its foreman to "sync": its folder is
+  moved and its automations are renamed. If it stops halfway, "sync" once more.
 - A configurable size above which a PR waits for a human (`large_diff_lines`, 1000 by default).
 - The website and docs, at https://agentic-squad.yoandev.co.
 - An avatar for each bot (`squad/bots/<bot>/avatar.png`), to use as its picture in Orca.

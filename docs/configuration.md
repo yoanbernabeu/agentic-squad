@@ -21,7 +21,7 @@ bots' instructions again from the kit and your files, and updates the automation
 | `owner` | How the bots address you. |
 | `language` | The language your bots write in: issues, comments, release notes, and their messages in Orca. Commits, branches and code stay in English. |
 | `timezone` | For the automation schedules. |
-| `bot_prefix` | Optional. Several squads on one server? With `shop`, the bots are `shop-foreman`, `shop-po`, `shop-dev`… |
+| `bot_prefix` | Optional. Several squads on one server? With `shop`, the bots are `shop-foreman`, `shop-po`, `shop-dev`…, the automations `shop: Implement`…, and the squad is rendered into `~/.squad-shop/` instead of `~/.squad/`. Each squad needs a different prefix; one of them may have none. |
 | `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, generated files and lockfiles aside, waits for your decision before release. |
 | `agent`, `model` | The agent CLI and the model every bot and worker runs. |
 | `paths.specs`, `paths.tests` | Where specs and tests live. Each has one owner: only the spec bot writes specs, only the tests bot writes tests. |

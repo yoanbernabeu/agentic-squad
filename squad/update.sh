@@ -3,13 +3,14 @@
 #   update.sh check   compare the installed kit with the latest version; changes nothing
 #   update.sh apply   replace the installed kit with it, keeping a backup next to it
 # After `apply`, the foreman renders and applies the squad again ("sync").
+# The kit is shared: with several squads on the server, it must fit them all, and each one syncs.
 #
 # KIT_SOURCE  the kit's GitHub repo (default yoanbernabeu/agentic-squad): its latest release,
 #             or its main branch if it has none yet.
 # KIT_FROM    a folder holding the new kit, instead of downloading it (tests, forks offline).
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${SQUAD_HOME:-$HOME/.squad}"
+. "$KIT/squad/home.sh"
 SRC="${KIT_SOURCE:-yoanbernabeu/agentic-squad}"
 mode="${1:-check}"
 case "$mode" in check|apply) ;; *) echo "usage: update.sh check|apply" >&2; exit 1 ;; esac
@@ -61,14 +62,16 @@ if [ -f "$NEW/CHANGELOG.md" ]; then
   [ -n "$news" ] && { echo; echo "## What's new (changelog)"; echo "$news"; }
 fi
 
-# 3. The new kit must render this repo's profile, or the squad would break on the next sync.
-CLONE="$(cat "$OUT/clone" 2>/dev/null || true)"
-if [ -n "$CLONE" ]; then
+# 3. The new kit must render every squad's profile, or that squad would break on its next sync.
+{ [ -z "${SQUAD_HOME:-}" ] || echo "$SQUAD_HOME"; squad_homes; } | sort -u > "$TMP/homes.txt"
+while IFS= read -r home; do
+  CLONE="$(cat "$home/clone" 2>/dev/null || true)"
+  [ -n "$CLONE" ] || continue
   if ! err=$(python3 "$NEW/squad/render.py" --project "$CLONE" --out "$TMP/render" --kit "$KIT" 2>&1 >/dev/null); then
-    echo; echo "BLOCKED: the new kit cannot render your profile. Fix .factory/ first:"; echo "$err"
+    echo; echo "BLOCKED: the new kit cannot render the profile of $CLONE. Fix its .factory/ first:"; echo "$err"
     exit 3
   fi
-fi
+done < "$TMP/homes.txt"
 
 if [ "$mode" = check ]; then
   echo; echo "UPDATE AVAILABLE: run 'update.sh apply' to install it."
@@ -81,4 +84,4 @@ rm -rf "$KIT.new"; cp -R "$NEW" "$KIT.new"
 mv "$KIT" "$backup"
 mv "$KIT.new" "$KIT"
 echo "$ref" > "$KIT/.kit-version"
-echo; echo "UPDATED to $ref. Previous kit kept in $backup. Next: sync the squad."
+echo; echo "UPDATED to $ref. Previous kit kept in $backup. Next: sync every squad of this server."
