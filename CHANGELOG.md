@@ -5,6 +5,11 @@ from its first release.
 
 ## Unreleased
 
+### Added
+- Trusted comments: bots read comments and reviews only through `squad/comments.py`, which
+  hides every comment whose author is not `OWNER`, `MEMBER` or `COLLABORATOR` on the repo.
+  ([#16](https://github.com/yoanbernabeu/agentic-squad/issues/16))
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
