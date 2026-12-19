@@ -651,10 +651,9 @@ for soul in sorted(out.glob("bots/*/SOUL.md")):
     if what == "heading":
         continue
     need = {
-        "commands": [f"python3 {out}/comments.py -R {repo} issue <n>", f"python3 {out}/comments.py -R {repo} pr <n>"],
+        "commands": [f"python3 {out}/forge.py comments -R {repo} issue <n>", f"python3 {out}/forge.py comments -R {repo} pr <n>"],
         "words": ["OWNER", "MEMBER", "COLLABORATOR", "hidden"],
-        "views": [f"gh issue view <n> -R {repo} --json number,title,body,author,labels,state",
-                  f"gh pr view <n> -R {repo} --json number,title,body,author,labels,state,headRefName,isDraft"],
+        "views": [f"python3 {out}/forge.py issue-view -R {repo} <n>", f"python3 {out}/forge.py cr-view -R {repo} <n>"],
         "only": [],
     }[what]
     for s in need:
@@ -665,10 +664,10 @@ for soul in sorted(out.glob("bots/*/SOUL.md")):
 EOF
 R=yoanbernabeu/la-douloureuse
 check "AC16 — the Comments heading appears exactly once in every SOUL but the foreman's" "python3 '$C/common.py' '$TMP/out' $R heading"
-check "AC16 — the section gives the comments.py issue and pr commands, rendered" "python3 '$C/common.py' '$TMP/out' $R commands"
+check "AC16 — the section gives the forge.py comments issue and pr commands, rendered (#33 AC3, AC11)" "python3 '$C/common.py' '$TMP/out' $R commands"
 check "AC16 — the section names OWNER, MEMBER, COLLABORATOR and says the rest is hidden" "python3 '$C/common.py' '$TMP/out' $R words"
 check "AC16 — the section says comments and reviews are read only this way" "python3 '$C/common.py' '$TMP/out' $R only"
-check "AC16 — the section gives the gh issue view / gh pr view --json commands" "python3 '$C/common.py' '$TMP/out' $R views"
+check "AC16 — the section gives the forge.py issue-view / cr-view commands (#33 AC3, AC11)" "python3 '$C/common.py' '$TMP/out' $R views"
 
 # AC17
 ptr='(trusted authors only, see "Comments" below)'
@@ -736,6 +735,7 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 
 source "$KIT/tests/close_feedback.sh"
 source "$KIT/tests/squads_apart.sh"
+source "$KIT/tests/forge_helper.sh"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi
