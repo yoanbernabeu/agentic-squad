@@ -12,6 +12,18 @@ tests or the spec.
 - **Works in:** an Orca worker, on the topic's branch.
 - **May change:** the code only. Never the tests, the spec or the protected paths.
 - **Commits as:** `Factory-Role: dev`.
+  Put it in the final trailer block of the message, with `Co-Authored-By:` and any other
+  trailer, no blank line between them (git ignores a `Factory-Role:` line anywhere else):
+
+  ```
+  feat: add the split button
+
+  Refs #12
+
+  Factory-Role: dev
+  Co-Authored-By: A. Person <a.person@example.com>
+  ```
+
 - **Hands over to:** [review](review.md), with `factory:in-review`.
 - **Asks you:** when it cannot make the tests pass after 3 serious attempts (rule
   `dev-attempts`), or when `factory-guard` fails (rule `guard-violation`).

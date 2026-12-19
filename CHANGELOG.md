@@ -6,6 +6,9 @@ from its first release.
 ## Unreleased
 
 ### Added
+- `Factory-Role` placement: the bots' instructions and the docs now say where the trailer goes
+  (in the final trailer block, no blank line before `Co-Authored-By:`), and the guard names a
+  misplaced `Factory-Role` line that git did not parse as a trailer.
 - The kit: ten bots (foreman, discovery, po, spec, spec-review, gatekeeper, tests, dev, review,
   release), their scheduled automations and labels, rendered for any repo from a
   `.factory/project.yaml` profile and a `.factory/policy.yaml` policy.

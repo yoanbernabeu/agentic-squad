@@ -60,5 +60,18 @@ On the squad's branches (`factory/*`), a commit without a trailer is held to the
 it may change the code, never the tests, the specs or the protected paths. A bot cannot get
 around the guard by leaving its trailer out. If you fix a test or a spec yourself on a squad
 branch, add the matching trailer (`Factory-Role: tests` or `Factory-Role: spec`) to your commit.
+Put it in the **final trailer block** of the message, with `Co-Authored-By:` and any other
+trailer, and no blank line between them: git reads trailers only in the last paragraph. A
+`Factory-Role:` line in its own paragraph gives no role, so the commit is held to the dev's lane;
+the guard then adds `Factory-Role line found but not parsed as a trailer` to its error.
+
+```
+test: fix the rounding test
+
+Refs #12
+
+Factory-Role: tests
+Co-Authored-By: A. Person <a.person@example.com>
+```
 
 On every other branch, commits without a trailer are ignored: your own PRs are never blocked.
