@@ -24,11 +24,14 @@ git -C "$CLONE" pull --ff-only --quiet
 if [ -z "$OUT" ]; then
   # The profile is checked by render.py before any path is built, created or moved.
   OUT="$("${RENDER[@]}" --project "$CLONE" --print-home)" || exit 1
-  OLD="$HOME/.squad"
+  # Built like render.py builds OUT (pathlib), so a HOME with a trailing slash compares equal.
+  OLD="$(python3 -c 'import os, pathlib; print(pathlib.Path(os.environ["HOME"]) / ".squad")')"
+  # Never migrate a folder onto itself (OUT may not exist yet: realpath resolves what does).
+  same_folder() { python3 -c 'import os, sys; sys.exit(os.path.realpath(sys.argv[1]) != os.path.realpath(sys.argv[2]))' "$1" "$2"; }
   if [ "$OUT" = "$OLD" ]; then
     # An unprefixed squad needs the folder itself: a link left by a migration goes (never its target).
     if [ -L "$OLD" ]; then rm "$OLD"; fi
-  elif [ -d "$OLD" ] && [ ! -L "$OLD" ] \
+  elif [ -d "$OLD" ] && [ ! -L "$OLD" ] && ! same_folder "$OUT" "$OLD" \
       && [ "$("${RENDER[@]}" --project "$CLONE" --claim "$OLD" 2>/dev/null || true)" = same ]; then
     # This prefixed squad still lives in ~/.squad: move it to its own home.
     target="$("${RENDER[@]}" --project "$CLONE" --claim "$OUT")" || exit 1
