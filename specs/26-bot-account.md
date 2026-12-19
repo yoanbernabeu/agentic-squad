@@ -29,6 +29,12 @@ The issue body names two blockers. Checked on `origin/main` at `4ec5e33`, neithe
   comments stay trusted. Spec #16's L25 says the squad's comments "come as `OWNER`": true for
   the owner-token path only, harmless for this spec.
 
+Two texts the bots and the owner read say the same, and they are not harmless: on
+`origin/main` at `a5c3eb5`, `squad/bots/COMMON.md` L28 (appended to every role's instructions)
+says "The squad's own comments come as `OWNER` and are shown.", and `docs/squad.md` L62 says
+"Your squad's own comments come as `OWNER`." With a bot account the squad's comments come as
+`COLLABORATOR` (or `MEMBER`), and `OWNER` is the human. Criterion 20 rewords both.
+
 How the token is handled today (`origin/main` at `4ec5e33`):
 
 - `install/gh-login.sh` L6: `read -rsp "Paste the GitHub fine-grained token (limited to $repo), then Enter: " token`,
@@ -272,6 +278,25 @@ Terms used below:
     bots act with the owner's fine-grained token limited to the repo, or with a bot account
     that is a collaborator on that repo only (contains `collaborator on that repo only`).
 
+### The squad's own instructions and docs
+
+20. **The squad's own comments: both authors.**
+    Given `squad/bots/COMMON.md` and `docs/squad.md`,
+    when the sentence about the squad's own comments is read,
+    then in both files it covers both paths, for example
+    ``The squad's own comments come as `OWNER` (owner's token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account), and are shown.``
+    in `COMMON.md`, and
+    ``Your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).``
+    in `docs/squad.md`. In each file, the text from `own comments come as` to
+    `` `COLLABORATOR`/`MEMBER` `` stays on one line. Checked, for each of the two files, by:
+    - `` grep -E 'own comments come as `OWNER`( and are shown)?\.' FILE `` finds nothing (the
+      `OWNER`-only wording of `origin/main`, L28 and L62, is gone);
+    - `grep -F 'own comments come as' FILE` finds at least one line;
+    - `` grep -F 'own comments come as' FILE | grep -vF '`COLLABORATOR`/`MEMBER`' `` finds
+      nothing (every such line names both).
+    On the `origin/main` files the first and third checks fail; on the example sentences above
+    all three pass. The rest of both files is unchanged.
+
 ## Out of scope
 
 - GitHub Apps (installation tokens, refresh).
@@ -306,9 +331,11 @@ Terms used below:
 - `.claude/skills/install-squad/SKILL.md`: section 5's **GitHub.** paragraph, including its
   opening sentence (L108, "fine-grained token limited to the one repo"), reworded like
   criterion 18 (criterion 19).
+- `squad/bots/COMMON.md` L28: the sentence on the squad's own comments (criterion 20).
+- `docs/squad.md` L62: the same sentence (criterion 20).
 - `tests/`: the tests bot adds a file (for example `tests/bot_account.sh`) sourced by
   `tests/test.sh`, like `tests/owner_language.sh`, with the `gh` stub.
-- `squad/`, `templates/`: no change; criterion 9 guards them.
+- The rest of `squad/`, and `templates/`: no change; criterion 9 guards them.
 
 **Stored data**
 
@@ -321,9 +348,10 @@ None. `gh` and `bash`, already used.
 
 ## Risks
 
-- **`self-change`** (policy): the PR changes `install/` and `.claude/skills/`, so a human reads
-  the diff before merge. `install/gh-login.sh` runs on every new server; criteria 1-4 pin the
-  owner-token path.
+- **`self-change`** (policy): the PR changes `install/`, `.claude/skills/` and
+  `squad/bots/COMMON.md` (appended to every role's instructions, so it changes how every bot
+  behaves), so a human reads the diff before merge. `install/gh-login.sh` runs on every new
+  server; criteria 1-4 pin the owner-token path.
 - **`security`** (policy): this spec touches authentication, permissions and a secret (the
   token). The human reviewing should check that: the token is still read with `read -rsp` and
   never printed (criterion 1); the docs never present a classic token as limited to one repo
