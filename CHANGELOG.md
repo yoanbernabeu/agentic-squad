@@ -3,11 +3,14 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## Unreleased
+## [0.3.0] - 2026-12-19
 
-### Added
-- Trusted comments: bots read comments and reviews only through `squad/comments.py`, which
-  hides every comment whose author is not `OWNER`, `MEMBER` or `COLLABORATOR` on the repo.
+### Security
+- Trusted comments: bots read issue and PR comments and reviews only through
+  `squad/comments.py`, which hides every comment whose author is not `OWNER`, `MEMBER` or
+  `COLLABORATOR` on the repo (`CONTRIBUTOR` included). A stranger's comment on a public repo can
+  no longer reach your bots. Your own comments, and the squad's, work as before. If the helper
+  cannot read the comments, it shows none.
   ([#16](https://github.com/yoanbernabeu/agentic-squad/issues/16))
 
 ## [0.2.0] - 2026-12-19
