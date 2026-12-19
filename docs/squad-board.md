@@ -4,32 +4,57 @@ A panel in Orca that shows where each topic stands, which bot has it, and what w
 **Very experimental:** it may break with any release of Orca or of the kit, and it is not part of
 the install.
 
-<p align="center"><img src="img/squad-board.webp" width="380" alt="The squad board in Orca: a topic waiting for you on top, with the bot that asked and its question, then the line of numbered stations, with a topic at dev and one at review, each carried by its bot"></p>
+<p align="center"><img src="img/squad-board.webp" width="380" alt="The squad board in Orca: a topic waiting for you on top, with the bot that asked and its question, then the topics in progress, each with the face of its bot and a small track of the seven steps"></p>
 
 ## What it shows
 
-**Waiting for you.** Each topic the squad stopped on, as a lit sheet: the bot that asked, its
-question, the policy rule behind it, how long it has waited, and where to answer (that bot in
-Orca, under "Needs you", or the `human:go` and `human:no-go` labels on GitHub).
+Two things, and nothing else: what waits for you, and what the squad has in hand.
 
-**The line.** One numbered station per step, from intake to release. Each topic is a box carried
-by the bot whose turn it is, and the bot's light is on while it works on it. A box shows:
+**Waiting for you.** Each topic the squad stopped on, with the bot that asked, the policy rule
+behind it and its question. A click shows where to answer: that bot in Orca, under "Needs you",
+or the `human:go` and `human:no-go` labels on the topic, on GitHub. When nothing waits, one grey
+line says so.
 
-- how long the topic has been at this station;
-- its pull request: draft or ready, the checks, the size of the change;
-- the review round, from the second one on;
-- the last step a bot wrote on the issue.
+The issues no bot will ever pick up are there too, as one line: no `factory:*` label, and not the
+feedback label (`support_label`, `support` by default), as when a user opens one with `bug` or
+`idea`. **Send all to discovery** adds the feedback label: discovery groups them with the rest of
+the feedback and opens an opportunity for the PO, and the release bot answers the user once it
+ships. **Look at them** lists them one by one, each with who opened it, **Send to discovery** and
+**Send to the PO** (`factory:intake`).
 
-**Shipped this week.** The topics released in the last seven days, with their version.
+**In progress.** Every other topic, those a bot works on first, then those that look wrong, then
+those between two bots:
 
-It reads the repo every minute, and at once with the refresh button. Widen the panel and the line
-runs from left to right.
+- a bot at work shows its face, with an arc turning around it;
+- a topic between two bots (one done, the next one not started yet) shows the next bot, faded, in
+  a slow dotted ring;
+- a topic that looks wrong shows a red mark: at the same step for more than a day, checks
+  failing, or on its third review round.
+
+Under each topic, a small track of the seven steps, from intake to release: the steps done, the
+one it is at, those to come. Hover a step to see its bots. Beside it, who has the topic and only
+what is not as it should be. A click shows the last step a bot wrote and the links to the issue
+and its pull request.
+
+**What moved.** A topic that changed step since your last look says where it came from ("from
+Review", "new question", "you answered"), for a day or until you press **Mark as seen**.
+
+**Shipped this week.** The topics released in the last seven days, with their version, folded at
+the end. It opens by itself when something shipped since your last look.
+
+It reads the repo every minute, and at once with the refresh button.
+
+**Without opening it.** Orca's status bar says how many topics wait for you, or how many are on
+the line; a click on it reads the repo again. When a topic starts waiting for you, a desktop
+notification says which bot asks and its question. Both work while the panel is closed, as long
+as the plugin is enabled.
 
 ## Install it
 
 You need the GitHub CLI on your computer, signed in with an account that can see the repo
 (`gh auth login`). The board reads the repo with it, on your computer: it does not use the bots'
-token, and it changes nothing on GitHub.
+token. It changes one thing on GitHub, and only when you press a button: the label that brings
+an issue outside the squad in, with your account.
 
 From your clone of the kit:
 
@@ -38,7 +63,8 @@ orca plugin install "$PWD/orca-board"
 ```
 
 Orca lists what the plugin may do (run its own code on your computer, keep the repo name in its
-storage) and prints the same command with `--approve <fingerprint>`: run it to install.
+storage, show notifications) and prints the same command with `--approve <fingerprint>`: run it
+to install.
 
 Then open **Squad board (experimental)** in Orca's right sidebar, and type the repo your squad
 works on, as `owner/name`.
@@ -53,8 +79,8 @@ On another computer, clone the kit there first: the plugin is installed from the
 
 ## What it cannot do
 
-- **Open the bot's conversation.** An Orca plugin cannot open a bot or the "Needs you" list, so the
-  sheet tells you which bot to answer.
+- **Open the bot's conversation.** An Orca plugin sees only the workspaces of the computer it runs
+  on, not the bots of the squad's paired server, so the board tells you which bot to answer.
 - **Read a topic whose step labels were renamed.** It knows the labels of
   [the flow](how-it-works.md#the-flow), as the kit creates them.
 - **Follow several repos at once.** One repo per panel; "Follow another repo" switches.
