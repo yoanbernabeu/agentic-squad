@@ -35,9 +35,9 @@ foreman), so a rule written in `COMMON.md` reaches the dev, spec and tests bots 
 changing their SOULs.
 
 Yoan decided (relayed on the issue): **Go**, and the scope covers the instructions **and** the
-guard's error message. The guard change is made or approved by a human. Whether this repo's own
-`.github/workflows/factory-guard.yml` changes at the same time as the template is still open
-(see Open questions).
+guard's error message. The guard change is made or approved by a human. On 2026-12-19 Yoan
+also decided, in Orca ("Oui, même PR"), that this repo's own
+`.github/workflows/factory-guard.yml` gets the same change in the same PR as the template.
 
 ## User story
 
@@ -79,7 +79,9 @@ alone.
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-The guard criteria (4 to 10) are checked the way `tests/test.sh` already checks the guard: its
+The guard criteria (4 to 10) apply to both copies of the guard,
+`templates/.github/workflows/factory-guard.yml` and `.github/workflows/factory-guard.yml`, which
+criterion 11 keeps identical. They are checked the way `tests/test.sh` already checks the guard: its
 script is pulled from `templates/.github/workflows/factory-guard.yml` with
 `yq '.jobs.guard.steps[1].run'` and run in the throwaway repo with `BASE`, `HEAD` and `REF`
 set. The new cases commit their message with `git commit -F <file>` (so blank lines are exact)
@@ -126,7 +128,7 @@ and capture the guard's standard output and exit status.
 ### The guard
 
 4. **The role still comes only from a real trailer.**
-   Given `templates/.github/workflows/factory-guard.yml`,
+   Given `templates/.github/workflows/factory-guard.yml` and `.github/workflows/factory-guard.yml`,
    when it is read,
    then the role is still read with `%(trailers:key=Factory-Role,valueonly)`, and no other
    command assigns `role` (no `grep`, `sed` or `awk` on the message body feeds `role`, `lane` or
@@ -184,16 +186,25 @@ and capture the guard's standard output and exit status.
     "misplaced"). An unknown role in a real trailer (`Factory-Role: qa`) keeps today's
     `::warning::Unknown role 'qa'` and gets no hint.
 
+11. **Both copies of the guard carry the same change.**
+    Given `templates/.github/workflows/factory-guard.yml` and `.github/workflows/factory-guard.yml`
+    after the change,
+    when they are compared,
+    then they are byte-identical (`cmp` of the two files succeeds, as it does today), so this
+    repo's guard has the same detection, the same hint text and the same `::error::` /
+    `::warning::` rule as the template. Each of them contains the hint text exactly once and
+    still contains `%(trailers:key=Factory-Role,valueonly)`.
+
 ### Tests and changelog
 
-11. **The existing guard checks still pass.**
+12. **The existing guard checks still pass.**
     Given `tests/test.sh`,
     when `bash tests/test.sh` runs,
     then every check of its "factory-guard" section that exists today still passes, unchanged,
-    and the new cases of criteria 5 to 10 (at least the #18 shape and the correct shape) are
-    there and pass. The whole run ends with `All <n> checks passed.` and exit 0.
+    and the new cases of criteria 5 to 10 (at least the #18 shape and the correct shape), plus
+    the comparison of criterion 11, are there and pass. The whole run ends with `All <n> checks passed.` and exit 0.
 
-12. **Changelog.**
+13. **Changelog.**
     Given `CHANGELOG.md`,
     when its `## Unreleased` section is read,
     then it has one line (under `### Added`, or a `### Changed` / `### Fixed` heading under
@@ -223,7 +234,9 @@ Hard limits, from Yoan's decision and the brief:
     output for that commit: `::error::<hint>` when the commit leaves its lane, `::warning::<hint>`
     when it passes. Only for commits that are checked (on a squad branch). `status` is set only
     by the lane check, as today.
-  - `.github/workflows/factory-guard.yml`: only if the open question is answered that way.
+  - `.github/workflows/factory-guard.yml`: the same change, in the same PR, so the file stays
+    identical to the template (decided by Yoan on 2026-12-19, "Oui, même PR"). It is a protected
+    path: a human makes this change, or makes and approves it in this PR; the dev bot cannot.
   - `tests/test.sh`: new cases in the "factory-guard" section, written by the tests bot.
   - `CHANGELOG.md`: one line.
 - **How the tests plug in:** the "factory-guard" section of `tests/test.sh` already pulls the
@@ -234,8 +247,10 @@ Hard limits, from Yoan's decision and the brief:
   The new cases add a helper that writes the message to a file and commits it with
   `git commit -F`, and capture `guard` output (for example `guard > "$TMP/guard.out"`) to grep
   for the hint and the `::error::` / `::warning::` prefix. Because the tests read the template,
-  the template is the file under test; this repo's `.github/` copy is not exercised by
-  `tests/test.sh`.
+  the template is the file under test. This repo's `.github/` copy is covered by criterion 11: a
+  check such as `cmp "$KIT/templates/.github/workflows/factory-guard.yml"
+  "$KIT/.github/workflows/factory-guard.yml"` in the same section proves it behaves the same.
+  Until a human brings the `.github/` copy in line, that check fails, which is expected.
 - **Commit message format:** unchanged. A `Factory-Role: <role>` trailer, in the final trailer
   block, with `Co-Authored-By:` and any other trailers, no blank line between them. This is
   what git already requires; the change makes it explicit.
@@ -249,7 +264,15 @@ Hard limits, from Yoan's decision and the brief:
   next kit update. A human reads the diff.
 - **Protected paths (applies to `.github/`):** this repo's `.factory/project.yaml` protects
   `.github/` and `.factory/`, so the dev bot cannot change `.github/workflows/factory-guard.yml`:
-  the guard rejects that commit. `templates/.github/` is **not** a protected path in this repo
+  the guard rejects that commit. Per Yoan's decision of 2026-12-19, that file changes in this
+  same PR, so a human makes that part (or makes and approves it); the PR cannot be ready until
+  it is done. Note that on a `factory/*` branch **any** commit that touches `.github/` fails
+  `factory-guard`, whatever its trailer (no lane allows protected paths, and a roleless commit
+  is held to the dev lane). So once the human's commit is pushed, the PR's `guard` check is
+  expected to fail on that one commit, which brings in a human under `guard-violation`. The
+  human checks that the only commit flagged is their own `.github/workflows/factory-guard.yml`
+  change, and that every other commit passes, before merging. Making the guard accept that
+  commit is out of scope. `templates/.github/` is **not** a protected path in this repo
   (the guard anchors the protected paths at the root, so `templates/.github/...` does not match
   `.github/`). The dev bot could technically change the template, but per Yoan's decision the
   guard change is made or approved by a human: the PR waits for a human under `self-change`, and
@@ -266,11 +289,4 @@ Hard limits, from Yoan's decision and the brief:
 
 ## Open questions
 
-1. **Does this repo's own `.github/workflows/factory-guard.yml` change at the same time as the
-   template, or only through the normal kit update?** Yoan has not answered.
-   - **A. Same PR, by a human (recommended).** A human copies the template's change into
-     `.github/workflows/factory-guard.yml` in the same PR (the dev bot cannot), so the guard
-     that protects this repo gives the new message at once, and both files stay identical as
-     they are today. Then one more criterion applies: `cmp` of the two files is empty.
-   - **B. Normal kit update.** Only the template changes here; this repo's copy follows later.
-     Until then the two files differ and this repo's PRs still show `(no role)` only.
+None.
