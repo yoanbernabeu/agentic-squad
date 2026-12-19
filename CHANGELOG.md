@@ -3,6 +3,25 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.8.0] - 2026-12-19
+
+### Changed
+- Every forge call of the squad now goes through one helper, `forge.py`, rendered into the
+  squad's home next to `comments.py`. The prechecks, the shared rules, the bots' instructions and
+  `apply.sh` call it by its full path instead of writing `gh` commands by hand. Only GitHub is
+  behind it, and nothing changes on GitHub: the helper makes exactly the same `gh` calls as
+  before, with the same guardrails, and the comment trust rule is unchanged. This prepares the
+  ground for other forges (GitLab first). A few forge actions with no verb yet (posting comments,
+  opening issues, closing a pull request, listing runs) still use `gh` directly.
+  ([#33](https://github.com/yoanbernabeu/agentic-squad/issues/33))
+
+### Added
+- Optional `forge` key in `.factory/project.yaml` (`type` and `url`). The default, and the only
+  supported value for now, is `github` with `https://github.com`; any other value stops the
+  render, and the squad never falls back to GitHub silently. You don't need to add it.
+- Upgrading: run "update" then "sync" as usual; the render writes `forge.py` and `forge.json`,
+  and `apply.sh` now stops with a clear message if `forge.py` is missing.
+
 ## [0.7.0] - 2026-12-19
 
 ### Added
