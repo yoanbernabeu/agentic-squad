@@ -5,6 +5,8 @@ from its first release.
 
 ## Unreleased
 
+## [0.1.0] - 2026-12-19
+
 ### Added
 - The kit: ten bots (foreman, discovery, po, spec, spec-review, gatekeeper, tests, dev, review,
   release), their scheduled automations and labels, rendered for any repo from a
@@ -23,3 +25,9 @@ from its first release.
 - An avatar for each bot (`squad/bots/<bot>/avatar.png`), to use as its picture in Orca.
 - A docs page for each bot: what wakes it up, what it may change, who it hands over to and
   when it asks for you.
+
+### Fixed
+- `install/bootstrap.sh` now always installs yq v4 (mikefarah, v4.55.1, pinned and sha256-checked
+  for amd64 and arm64), so test commands that need yq work on a fresh server. The docs warn
+  against `EXTRA_APT=yq`, which installs Ubuntu's unrelated kislyuk/yq.
+  ([#15](https://github.com/yoanbernabeu/agentic-squad/issues/15))
