@@ -5,6 +5,15 @@ from its first release.
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-19
+
+### Added
+- `owner_language` in `.factory/project.yaml` (optional): your bots talk to you in Orca in this
+  language, while issues, comments, PR descriptions and release notes stay in `language`. Leave
+  it empty or absent and nothing changes. It accepts letters, spaces, apostrophes and dashes,
+  40 characters at most, because it is written into every bot's instructions.
+  ([#17](https://github.com/yoanbernabeu/agentic-squad/issues/17))
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
