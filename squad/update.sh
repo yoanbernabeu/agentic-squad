@@ -2,14 +2,14 @@
 # Update the kit on the server from its source repo (run on the server, as orca).
 #   update.sh check   compare the installed kit with the latest version; changes nothing
 #   update.sh apply   replace the installed kit with it, keeping a backup next to it
-# After `apply`, the foreman renders and applies the squad again ("sync").
+# After `apply`, the foreman of every squad on this server renders and applies it again ("sync").
+# The squads: ~/.squad (a real folder), every ~/.squad-<bot_prefix>, and SQUAD_HOME when set.
 #
 # KIT_SOURCE  the kit's GitHub repo (default yoanbernabeu/agentic-squad): its latest release,
 #             or its main branch if it has none yet.
 # KIT_FROM    a folder holding the new kit, instead of downloading it (tests, forks offline).
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${SQUAD_HOME:-$HOME/.squad}"
 SRC="${KIT_SOURCE:-yoanbernabeu/agentic-squad}"
 mode="${1:-check}"
 case "$mode" in check|apply) ;; *) echo "usage: update.sh check|apply" >&2; exit 1 ;; esac
@@ -61,14 +61,46 @@ if [ -f "$NEW/CHANGELOG.md" ]; then
   [ -n "$news" ] && { echo; echo "## What's new (changelog)"; echo "$news"; }
 fi
 
-# 3. The new kit must render this repo's profile, or the squad would break on the next sync.
-CLONE="$(cat "$OUT/clone" 2>/dev/null || true)"
-if [ -n "$CLONE" ]; then
-  if ! err=$(python3 "$NEW/squad/render.py" --project "$CLONE" --out "$TMP/render" --kit "$KIT" 2>&1 >/dev/null); then
-    echo; echo "BLOCKED: the new kit cannot render your profile. Fix .factory/ first:"; echo "$err"
-    exit 3
+# 3. The new kit must render the profile of every squad on this server, or one would break on
+#    its next sync. A squad: ~/.squad when it is a real folder with a clone file, every real
+#    folder ~/.squad-<bot_prefix> with a clone file, then SQUAD_HOME, each once.
+squads=()
+seen=()
+add_squad() {
+  local real s; real="$(cd -P "$1" 2>/dev/null && pwd || echo "$1")"
+  for s in ${seen[@]+"${seen[@]}"}; do [ "$s" = "$real" ] && return 0; done
+  squads+=("$1"); seen+=("$real")
+}
+if [ -d "$HOME/.squad" ] && [ ! -L "$HOME/.squad" ] && [ -f "$HOME/.squad/clone" ]; then add_squad "$HOME/.squad"; fi
+while IFS= read -r home; do
+  [ -d "$home" ] && [ ! -L "$home" ] && [ -f "$home/clone" ] \
+    && [[ "${home#"$HOME/.squad-"}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] && add_squad "$home"
+done < <(for h in "$HOME"/.squad-*; do [ -e "$h" ] && echo "$h"; done | LC_ALL=C sort)
+if [ -n "${SQUAD_HOME:-}" ]; then add_squad "$SQUAD_HOME"; fi
+
+# The repo and foreman of a squad, from its rendered project.yaml ("?" when it cannot be read).
+squad_info() {
+  python3 - "$1/project.yaml" "$2" <<'PY' 2>/dev/null || { [ "$2" = repo ] && echo "?" || echo "the foreman of $1"; }
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+prefix = str(d.get("bot_prefix") or "")
+print(d["repo"] if sys.argv[2] == "repo" else (f"{prefix}-foreman" if prefix else "foreman"))
+PY
+}
+
+blocked=0; i=0; foremen=""
+for home in ${squads[@]+"${squads[@]}"}; do
+  i=$((i + 1))
+  foremen="${foremen:+$foremen, }$(squad_info "$home" foreman)"
+  CLONE="$(cat "$home/clone" 2>/dev/null || true)"
+  [ -n "$CLONE" ] || continue
+  if ! err=$(python3 "$NEW/squad/render.py" --project "$CLONE" --out "$TMP/render-$i" --kit "$KIT" 2>&1 >/dev/null); then
+    echo; echo "BLOCKED: the new kit cannot render the squad in $home ($(squad_info "$home" repo)). Fix its .factory/ first:"
+    echo "$err"
+    blocked=1
   fi
-fi
+done
+[ "$blocked" = 0 ] || exit 3
 
 if [ "$mode" = check ]; then
   echo; echo "UPDATE AVAILABLE: run 'update.sh apply' to install it."
@@ -81,4 +113,4 @@ rm -rf "$KIT.new"; cp -R "$NEW" "$KIT.new"
 mv "$KIT" "$backup"
 mv "$KIT.new" "$KIT"
 echo "$ref" > "$KIT/.kit-version"
-echo; echo "UPDATED to $ref. Previous kit kept in $backup. Next: sync the squad."
+echo; echo "UPDATED to $ref. Previous kit kept in $backup. Next: sync every squad on this server: ${foremen:-every foreman}."

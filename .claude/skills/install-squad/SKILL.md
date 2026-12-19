@@ -134,14 +134,17 @@ ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.s
 ```
 
 The last command must print "Rendered 10 bots…" and the foreman's name: `foreman`, or
-`<prefix>-foreman` with a `bot_prefix`. Use that name below. It fails if `.factory/project.yaml` is not on
+`<prefix>-foreman` with a `bot_prefix`. Use that name below. Its last line names the squad's home
+(`Next: SQUAD_HOME=<home> .../squad/apply.sh`): `/home/orca/.squad`, or
+`/home/orca/.squad-<prefix>` with a `bot_prefix`. Keep that `SQUAD_HOME` for step 7. It fails if `.factory/project.yaml` is not on
 the default branch yet: go back to step 2.
 
 ## 7. The foreman, then the squad
 
 1. Ask the user to create the first bot in Orca: **Bots → + → New bot**, named exactly as the foreman's name from step 6,
    computer **`<name>`** (the server, not this computer), agent Claude → Create.
-2. Install its instructions: `ssh ... "sudo -iu orca /home/orca/agentic-squad/squad/apply.sh"`.
+2. Install its instructions, with the `SQUAD_HOME` that `render.sh` printed in step 6:
+   `ssh ... "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/apply.sh"`.
    It installs the foreman's SOUL and creates the labels. It ends with "bots to create first:"
    and exit code 2: that is expected, the foreman creates them next.
 3. Hand over:
