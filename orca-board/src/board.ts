@@ -1,6 +1,6 @@
-// Turns what GitHub answers about the squad's issues into the board: the topics waiting for the
-// owner, one station per step of the flow (squad/FLOW.md), and what shipped lately. Pure, so the
-// tests can feed it GitHub answers.
+// Turns what GitHub answers about the squad's issues into the board: one station per step of the
+// flow (squad/FLOW.md), each topic at the station where it stands, those waiting for the owner
+// included, and what shipped lately. Pure, so the tests can feed it GitHub answers.
 
 /** The step labels, in the order of the flow. */
 export const STEP_LABELS = [
@@ -90,8 +90,20 @@ export type GhAnswer = {
     repository: {
       profile: { text: string } | null
       topics: { nodes: GhIssue[] }
+      /** Closed topics the release bot may still be shipping (see `RELEASING_LABELS`). */
+      releasing?: { nodes: GhIssue[] }
       shipped: { nodes: GhShipped[] }
       inbox: { nodes: { labels: { nodes: { name: string }[] } }[] }
+      everything?: {
+        nodes: {
+          number: number
+          title: string
+          url: string
+          createdAt: string
+          author: { login: string } | null
+          labels: { nodes: { name: string }[] }
+        }[]
+      }
     } | null
   }
 }
@@ -110,6 +122,10 @@ export type PullRequest = {
 
 export type Card = {
   number: number
+  /** Stopped on `factory:needs-human`, and the owner has not answered yet (no `human:go` or
+   *  `human:no-go`): the line waits for them. Once they answered, the topic only waits for the
+   *  gatekeeper to relay it, and shows as a box with `decided`. */
+  needsYou: boolean
   title: string
   url: string
   /** The bot whose turn it is, for its avatar. On a waiting topic, the bot that asked; null
@@ -131,20 +147,47 @@ export type Card = {
   rule: string | null
   /** The owner already answered; the gatekeeper has not relayed it yet. */
   decided: 'go' | 'no-go' | null
+  /** At `factory:gate` again, after it got past the Gate station (the check before release):
+   *  it stays at the furthest station it reached, with the gatekeeper, and never goes back. */
+  gateCheck: boolean
+  /** What looks wrong: at this station for too long, failing checks, a third review round. */
+  flags: Flag[]
+  /** Where it was before it moved here, when it moved lately (`trackMoves`): a station id,
+   *  `you` (it waited for the owner), `asked` (it stayed, and now waits for the owner), or `new`. */
+  moved: { from: string; at: number } | null
 }
 
-export type Station = { id: string; n: number; title: string; hint: string; cards: Card[] }
+export type Flag = 'stuck' | 'checks' | 'rounds'
+/** A topic at the same station for longer than this looks stuck: the bots move every few minutes. */
+export const STUCK_MS = 24 * 3600 * 1000
+
+export type Station = {
+  id: string
+  n: number
+  title: string
+  hint: string
+  /** The topics standing here, those waiting for the owner first. */
+  cards: Card[]
+  /** How many of them wait for the owner. */
+  waiting: number
+}
 
 export type Shipped = { number: number; title: string; url: string; at: number; version: string | null }
+
+export type Outside = { number: number; title: string; url: string; at: number; author: string | null; labels: string[] }
 
 export type Board = {
   repo: string
   fetchedAt: number
-  waiting: Card[]
+  /** Every topic waiting for the owner, the longest wait first. Each also stands at its station,
+   *  except one whose history names no step (`stationOf` null). */
+  waiting: (Card & { stationOf: string | null })[]
   stations: Station[]
   shipped: Shipped[]
   /** User feedback not triaged yet: discovery's queue. */
   inbox: number
+  /** Open issues no bot will ever pick up: no `factory:*` label, and not the feedback label. */
+  outside: Outside[]
   /** The feedback label the profile names (`support_label`), read for the next refresh. */
   supportLabel: string
 }
@@ -200,6 +243,7 @@ function card(issue: GhIssue, bot: Role | null, sinceLabels: string[], now: numb
   const { question, rule } = labels.has(NEEDS_HUMAN) ? escalation(comments) : { question: null, rule: null }
   return {
     number: issue.number,
+    needsYou: labels.has(NEEDS_HUMAN) && !labels.has('human:go') && !labels.has('human:no-go'),
     title: issue.title,
     url: issue.url,
     bot,
@@ -211,9 +255,38 @@ function card(issue: GhIssue, bot: Role | null, sinceLabels: string[], now: numb
     lastStep: last ? { text: heading(last.body) as string, at: time(last.createdAt, now) } : null,
     question,
     rule,
-    decided: labels.has('human:go') ? 'go' : labels.has('human:no-go') ? 'no-go' : null
+    decided: labels.has('human:go') ? 'go' : labels.has('human:no-go') ? 'no-go' : null,
+    gateCheck: false,
+    flags: [],
+    moved: null
   }
 }
+
+const GATE = 'factory:gate'
+const GATE_INDEX = STATIONS.findIndex((s) => GATE in s.labels)
+
+/** The station of a step label. The gatekeeper checks twice, after the spec and before the
+ *  release (squad/FLOW.md): a topic at the gate that already got further stays at the furthest
+ *  station it reached, so the line never seems to go back. */
+function stationOf(step: string, history: string[]): { index: number; gateCheck: boolean } {
+  const index = STATIONS.findIndex((s) => step in s.labels)
+  if (step !== GATE) return { index, gateCheck: false }
+  const furthest = Math.max(-1, ...history.map((l) => STATIONS.findIndex((s) => l in s.labels)))
+  return furthest > GATE_INDEX ? { index: furthest, gateCheck: true } : { index, gateCheck: false }
+}
+
+/** The flags of a topic on the line; one waiting for the owner is not stuck, it waits. */
+function flagsOf(c: Card, now: number): Flag[] {
+  const out: Flag[] = []
+  if (!c.needsYou && now - c.since > STUCK_MS) out.push('stuck')
+  if (c.pr?.checks === 'fail') out.push('checks')
+  if (c.reviewRounds >= 2) out.push('rounds')
+  return out
+}
+
+/** The order of a station: waiting for the owner, then what looks wrong, then at work, then the
+ *  queue; the longest there first. */
+const rank = (c: Card) => (c.needsYou ? 0 : c.flags.length > 0 ? 1 : c.working ? 2 : 3)
 
 /** The bot behind a label, wherever it sits on the line. */
 function roleOf(label: string): Role | null {
@@ -230,32 +303,57 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
     n: i + 1,
     title: s.title,
     hint: s.hint,
-    cards: []
+    cards: [],
+    waiting: 0
   }))
-  const waiting: Card[] = []
+  const waiting: Board['waiting'] = []
 
   for (const issue of r.topics.nodes) {
     const labels = issue.labels.nodes.map((l) => l.name)
+    // The step labels it got, oldest first.
+    const steps = issue.timelineItems.nodes
+      .map((e) => e?.label?.name)
+      .filter((name): name is string => Boolean(name && roleOf(name)))
     if (labels.includes(NEEDS_HUMAN)) {
-      // Who asked: the bot of the step the topic was at when it stopped. A step label it still
-      // carries says so; otherwise the last step label it got before `factory:needs-human`.
-      const steps = issue.timelineItems.nodes
-        .map((e) => e?.label?.name)
-        .filter((name): name is string => Boolean(name && roleOf(name)))
-      const asker = roleOf(labels.find((l) => roleOf(l)) ?? steps[steps.length - 1] ?? '')
-      waiting.push(card(issue, asker, [NEEDS_HUMAN], now))
+      // Where it stopped, and who asked: the step label it still carries, otherwise the last step
+      // label it got before `factory:needs-human`. It stays at that station, lit.
+      const step = labels.find((l) => roleOf(l)) ?? steps[steps.length - 1] ?? ''
+      const { index, gateCheck } = stationOf(step, steps)
+      const waits = card(issue, roleOf(step), [NEEDS_HUMAN], now)
+      waits.gateCheck = gateCheck
+      if (waits.needsYou) waiting.push({ ...waits, stationOf: index < 0 ? null : STATIONS[index].id })
+      if (index >= 0) {
+        stations[index].cards.push(waits)
+        if (waits.needsYou) stations[index].waiting++
+      }
       continue
     }
-    const index = STATIONS.findIndex((s) => labels.some((l) => l in s.labels))
+    const label = labels.find((l) => roleOf(l))
+    if (!label) continue
+    const { index, gateCheck } = stationOf(label, steps)
     if (index < 0) continue
-    const def = STATIONS[index]
-    const label = labels.find((l) => l in def.labels) as string
-    stations[index].cards.push(card(issue, def.labels[label], Object.keys(def.labels), now))
+    const c = card(issue, roleOf(label), gateCheck ? [GATE] : Object.keys(STATIONS[index].labels), now)
+    c.gateCheck = gateCheck
+    stations[index].cards.push(c)
   }
 
-  // The longest wait first: it is the one to look at.
+  // Merging the PR closes the issue before the release bot is done (tag, notes, `released`):
+  // until then the topic stays at Release. A day without news means it was closed for good.
+  const release = stations.findIndex((s) => s.id === 'release')
+  const open = new Set(r.topics.nodes.map((i) => i.number))
+  for (const issue of r.releasing?.nodes ?? []) {
+    const labels = issue.labels.nodes.map((l) => l.name)
+    if (open.has(issue.number) || labels.includes(RELEASED)) continue
+    if (now - time(issue.updatedAt, 0) > STUCK_MS) continue
+    stations[release].cards.push(card(issue, 'release', ['factory:ready-to-release'], now))
+  }
+
+  // The topics waiting for the owner first, then the longest wait: it is the one to look at.
   waiting.sort((a, b) => a.since - b.since)
-  for (const s of stations) s.cards.sort((a, b) => a.since - b.since)
+  for (const s of stations) {
+    for (const c of s.cards) c.flags = flagsOf(c, now)
+    s.cards.sort((a, b) => rank(a) - rank(b) || a.since - b.since)
+  }
 
   const profile = r.profile?.text ?? ''
   const supportLabel =
@@ -263,6 +361,18 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
   const inbox = r.inbox.nodes.filter(
     (i) => !i.labels.nodes.some((l) => l.name === `${supportLabel}:triaged`)
   ).length
+
+  const outside = (r.everything?.nodes ?? [])
+    .map((i) => ({ ...i, names: i.labels.nodes.map((l) => l.name) }))
+    .filter((i) => !i.names.some((n) => n.startsWith('factory:') || n === supportLabel || n.startsWith(`${supportLabel}:`)))
+    .map((i) => ({
+      number: i.number,
+      title: i.title,
+      url: i.url,
+      at: time(i.createdAt, now),
+      author: i.author?.login ?? null,
+      labels: i.names
+    }))
 
   const weekAgo = now - 7 * 24 * 3600 * 1000
   const shipped = r.shipped.nodes
@@ -275,7 +385,61 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
     }))
     .filter((s) => s.at >= weekAgo)
 
-  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, supportLabel }
+  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, outside, supportLabel }
+}
+
+
+// ---------- what moved: the worker keeps where each topic stood, between two reads ----------
+
+/** Where each topic stands, by number: a station id, `you` while it waits for the owner
+ *  (`you@<station>` at a station), or `off` for a waiting topic with no station. */
+export type Positions = Record<string, string>
+export type Moves = Record<string, { from: string; at: number }>
+/** A move stays marked this long, or until the owner says they saw it. */
+export const MOVE_MS = 24 * 3600 * 1000
+
+const place = (c: Card, station: string | null) => (c.needsYou ? `you@${station ?? 'off'}` : (station ?? 'off'))
+/** What the panel says it came from: the station, or `you`. */
+const from = (position: string) => (position.startsWith('you@') ? 'you' : position)
+
+/** The positions of the board now. */
+export function positionsOf(board: Board): Positions {
+  const out: Positions = {}
+  for (const s of board.stations) for (const c of s.cards) out[c.number] = place(c, s.id)
+  for (const c of board.waiting) if (c.stationOf === null) out[c.number] = place(c, null)
+  return out
+}
+
+/** Marks each card that moved since `before` (null on the first read: nothing is marked), keeps
+ *  the marks of earlier moves younger than MOVE_MS, and answers what to keep for the next read
+ *  and the topics that newly wait for the owner. Changes the cards of `board`. */
+export function trackMoves(
+  board: Board,
+  before: Positions | null,
+  moves: Moves,
+  now: number
+): { positions: Positions; moves: Moves; newlyWaiting: Card[] } {
+  const positions = positionsOf(board)
+  const kept: Moves = {}
+  const newlyWaiting: Card[] = []
+  const cards = [...board.stations.flatMap((s) => s.cards), ...board.waiting.filter((c) => c.stationOf === null)]
+  for (const c of cards) {
+    const key = String(c.number)
+    const was = before?.[key]
+    if (before && was !== positions[key]) {
+      // Only a change of station or of waiting counts: `you@dev` to `dev` is the answer relayed.
+      // At the same station, only its waiting changed: a new question, or the answer relayed.
+      const stayed = was !== undefined && was.replace(/^you@/, '') === positions[key].replace(/^you@/, '')
+      kept[key] = { from: was === undefined ? 'new' : stayed && c.needsYou ? 'asked' : from(was), at: now }
+      if (c.needsYou && !was?.startsWith('you@')) newlyWaiting.push(c)
+    } else if (moves[key] && now - moves[key].at < MOVE_MS) {
+      kept[key] = moves[key]
+    }
+    c.moved = kept[key] ?? null
+  }
+  // The waiting list holds copies of the cards at stations: give them the same mark.
+  for (const w of board.waiting) w.moved = kept[String(w.number)] ?? null
+  return { positions, moves: kept, newlyWaiting }
 }
 
 /** `owner/name`, as GitHub and .factory/project.yaml write it. */
@@ -285,4 +449,6 @@ export function isRepo(value: string): boolean {
 
 /** The labels a squad topic carries: the query asks GitHub for issues with any of them. */
 export const TOPIC_LABELS = [...STEP_LABELS, NEEDS_HUMAN]
+/** The labels of a closed topic the release bot is still shipping. */
+export const RELEASING_LABELS = [IN_PROGRESS, 'factory:ready-to-release']
 export { RELEASED }

@@ -12,6 +12,18 @@ and opened as a draft PR. Every test and every line of code that follows is chec
 - **Works in:** an Orca worker, on the branch `factory/<n>-<slug>`.
 - **May change:** the specs folder only (`specs/` by default).
 - **Commits as:** `Factory-Role: spec`.
+  Put it in the final trailer block of the message, with `Co-Authored-By:` and any other
+  trailer, no blank line between them (git ignores a `Factory-Role:` line anywhere else):
+
+  ```
+  docs: add spec for #12
+
+  Refs #12
+
+  Factory-Role: spec
+  Co-Authored-By: A. Person <a.person@example.com>
+  ```
+
 - **Hands over to:** [spec-review](spec-review.md), with `factory:spec-review`.
 - **Asks you:** after a third round trip with spec-review (rule `spec-rounds`).
 
@@ -19,7 +31,7 @@ and opened as a draft PR. Every test and every line of code that follows is chec
 
 For a new spec:
 
-1. Reads the topic, the PO's brief and your decision, comments included.
+1. Reads the topic, the PO's brief and your decision, comments included (only those from trusted authors).
 2. Starts an Orca worker that creates the topic's branch and writes `specs/<n>-<slug>.md`:
    - **Context**, with a link to the issue;
    - **User story**: "As a…, I want…, so that…";

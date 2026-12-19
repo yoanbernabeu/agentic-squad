@@ -13,6 +13,9 @@ declare module 'orca' {
     'board.get': { input: { force?: boolean }; output: BoardAnswer }
     /** Chooses the repo to follow (`owner/name`) and answers its board. */
     'repo.set': { input: { repo: string }; output: BoardAnswer }
+    /** Brings open issues outside the squad in, with a label: the feedback label for discovery,
+     *  or `factory:intake` for the PO. Answers the board read again. */
+    'issues.bringIn': { input: { numbers: number[]; to: 'discovery' | 'po' }; output: BoardAnswer }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel when a refresh finds the board changed. */

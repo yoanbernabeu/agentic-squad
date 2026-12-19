@@ -4,6 +4,9 @@
   base = "site"
   command = "pnpm build"
   publish = "dist"
+  # The site also reads ../docs (pages, pictures) and ../squad/bots (avatars): by default
+  # Netlify only looks for changes under base and skips a docs-only push.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../docs ../squad/bots ../netlify.toml"
 
 [build.environment]
   NODE_VERSION = "24"
