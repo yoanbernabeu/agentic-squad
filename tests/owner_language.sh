@@ -27,6 +27,8 @@ ol_factory() {
 }
 # ol_same <kitA> <project.yaml A> <kitB> <project.yaml B>: "the same output" of the spec.
 # Same --project, --out, --clone and --kit; the first result is moved away before the second render.
+# A fifth argument "noforeman" leaves bots/foreman/SOUL.md out of the comparison: #24 changes the
+# foreman's commands on purpose (specs/24-squads-apart.md, criterion 2), every other file must match.
 ol_same() {
   local P="$OL/same/proj" O="$OL/same/out" F="$OL/same/first"
   rm -rf "$OL/same"; mkdir -p "$P/.factory"
@@ -35,6 +37,7 @@ ol_same() {
   mv "$O" "$F"
   ol_factory "$4" "$P"
   ol_render "$3" "$P" "$O" "$OL/same/stdout2" || return 1
+  if [ "${5:-}" = noforeman ]; then rm -f "$F/bots/foreman/SOUL.md" "$O/bots/foreman/SOUL.md"; fi
   diff -r --exclude=project.yaml "$F" "$O" && cmp "$OL/same/stdout1" "$OL/same/stdout2"
 }
 # ol_roles_have <out> <fixed line>: every role's SOUL.md except the foreman's contains the exact line.

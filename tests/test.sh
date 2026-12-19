@@ -71,7 +71,7 @@ U="$TMP/upd"; mkdir -p "$U/home/.squad"
 (cd "$KIT" && git ls-files -z -co --exclude-standard | xargs -0 tar -cf - ) | { mkdir -p "$U/kit" && tar -xf - -C "$U/kit"; }
 cp -R "$U/kit" "$U/new"
 echo "$TMP/ld" > "$U/home/.squad/clone"
-upd() { SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/new" bash "$U/kit/squad/update.sh" "$@"; }
+upd() { HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/new" bash "$U/kit/squad/update.sh" "$@"; }
 check "up to date when nothing changed" "upd check | grep -q 'UP TO DATE'"
 echo "# changed" >> "$U/new/squad/bots/dev/SOUL.md"
 echo "# changed" >> "$U/new/templates/.github/workflows/factory-guard.yml"
@@ -82,7 +82,7 @@ check "check lists the repo file to copy" "grep -A1 'Your repo' '$U/report.txt' 
 check "check shows the changelog" "grep -q 'A new thing' '$U/report.txt'"
 check "check changes nothing" "upd check >/dev/null && ! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 cp -R "$U/new" "$U/broken"; sed -i.bak 's/^REQUIRED = \[/REQUIRED = ["a_new_field", /' "$U/broken/squad/render.py"
-{ SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/broken" bash "$U/kit/squad/update.sh" apply || true; } > "$U/blocked.txt" 2>&1
+{ HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/broken" bash "$U/kit/squad/update.sh" apply || true; } > "$U/blocked.txt" 2>&1
 check "blocks a kit that cannot render the profile" "grep -q 'BLOCKED' '$U/blocked.txt' && grep -q 'a_new_field' '$U/blocked.txt'"
 check "a blocked update changes nothing" "! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 check "apply installs the new kit" "upd apply | grep -q UPDATED && grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
@@ -735,6 +735,7 @@ check "AC21 — pages printed as [...][...] are parsed as one list" "rc ac21tigh
 check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21spaced 0 && same ac21spaced"
 
 source "$KIT/tests/close_feedback.sh"
+source "$KIT/tests/squads_apart.sh"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi

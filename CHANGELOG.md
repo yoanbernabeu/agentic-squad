@@ -3,6 +3,25 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.6.0] - 2026-12-19
+
+### Fixed
+- Several squads on one server now stay apart, as the README promised. A squad with a
+  `bot_prefix` is rendered into its own folder (`~/.squad-<prefix>`) instead of the shared
+  `~/.squad`, and its automations are named `<prefix>: <name>` (for example `shop: Implement`),
+  so a second squad no longer overwrites the first one's bots, profile and clone, or takes over
+  its automations. `render.sh` also refuses to write into a folder that holds another squad.
+  Single-squad installs without a prefix are unchanged (`~/.squad`, same automation names).
+  ([#24](https://github.com/yoanbernabeu/agentic-squad/issues/24), reported in
+  [#10](https://github.com/yoanbernabeu/agentic-squad/issues/10) and
+  [#11](https://github.com/yoanbernabeu/agentic-squad/issues/11))
+- Upgrading: a prefixed squad that an older kit rendered into `~/.squad` moves to its own folder
+  by itself on its next "update" + "sync"; its automations are renamed, and `~/.squad` becomes a
+  link to the new folder. Nothing is deleted: a folder already in the way is kept as
+  `~/.squad.bak-<timestamp>`. If two prefixed squads already overwrote each other, see
+  [Troubleshooting](https://github.com/yoanbernabeu/agentic-squad/blob/main/docs/troubleshooting.md)
+  to bring back the lost one.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
