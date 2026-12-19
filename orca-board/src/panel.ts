@@ -1,6 +1,6 @@
 // The panel's page: asks the worker for the board, draws it with src/view.ts, and redraws when
-// the worker posts a change or the person changes what they see (line or bots, filter, search,
-// a topic shown whole). Links open in the browser through Orca, on a click. What the person chose
+// the worker posts a change or the person changes what they see (a topic shown whole, the issues
+// no bot picks up shown one by one). Links open in the browser through Orca, on a click. What the person chose
 // is kept in the plugin's storage, with the time of their last visit, to mark what moved since.
 import type { BoardAnswer } from './protocol'
 import { DEFAULT_UI, render, type Ui } from './view'
@@ -17,34 +17,19 @@ let editing = false
 
 function draw(): void {
   if (editing) return
-  // The search field is drawn again on each key: keep its focus and caret.
-  const active = document.activeElement as HTMLInputElement | null
-  const keep = active?.id === 'search' ? { start: active.selectionStart, end: active.selectionEnd } : null
   root.innerHTML = render(answer, Date.now(), formError, ui)
-  if (keep) {
-    const search = root.querySelector('#search') as HTMLInputElement | null
-    search?.focus()
-    search?.setSelectionRange(keep.start, keep.end)
-  }
+}
+
+function save(): void {
+  const { shippedOpen } = ui
+  void orca.storage.set(UI, { shippedOpen }).catch(() => undefined)
 }
 
 /** Changes what the person sees, draws it, and keeps it for the next visit. */
 function choose(change: Partial<Ui>): void {
   ui = { ...ui, ...change }
   draw()
-  const { view, filter, shippedOpen } = ui
-  void orca.storage.set(UI, { view, filter, shippedOpen }).catch(() => undefined)
-}
-
-/** Brings a topic or a station into view and lights it for a moment. */
-function jump(selector: string): void {
-  const target = root.querySelector(selector) as HTMLElement | null
-  if (!target) return
-  target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
-  target.focus({ preventScroll: true })
-  target.classList.remove('flash')
-  void target.offsetWidth
-  target.classList.add('flash')
+  save()
 }
 
 async function load(force = false): Promise<void> {
@@ -89,20 +74,7 @@ root.addEventListener('click', (event) => {
   const target = event.target as HTMLElement
   const el = (selector: string) => target.closest(selector) as HTMLElement | null
 
-  const topic = el('[data-jump]')
-  if (topic) {
-    event.preventDefault()
-    // A filter may hide it: show everything first.
-    if (ui.filter !== 'all' || ui.query) choose({ filter: 'all', query: '' })
-    jump(`#topic-${CSS.escape(topic.dataset.jump ?? '')}`)
-    return
-  }
-  const station = el('[data-jump-station]')
-  if (station) {
-    if (ui.view !== 'line') choose({ view: 'line' })
-    jump(`#station-${CSS.escape(station.dataset.jumpStation ?? '')}`)
-    return
-  }
+  if (el('[data-outside]')) return choose({ outsideOpen: !ui.outsideOpen })
   const toggle = el('[data-toggle]')
   if (toggle) {
     const n = Number(toggle.dataset.toggle)
@@ -115,10 +87,6 @@ root.addEventListener('click', (event) => {
     void bringIn(bring)
     return
   }
-  const view = el('[data-view]')
-  if (view) return choose({ view: view.dataset.view as Ui['view'] })
-  const filter = el('[data-filter]')
-  if (filter) return choose({ filter: filter.dataset.filter as Ui['filter'] })
   if (el('[data-seen]')) {
     choose({ seenAt: Date.now() })
     void orca.storage.set(SEEN, ui.seenAt).catch(() => undefined)
@@ -141,11 +109,6 @@ root.addEventListener('click', (event) => {
   }
 })
 
-root.addEventListener('input', (event) => {
-  const input = event.target as HTMLInputElement
-  if (input.id === 'search') choose({ query: input.value })
-})
-
 // <details> opens by itself: remember it, without a redraw that would fight the click.
 root.addEventListener(
   'toggle',
@@ -153,8 +116,7 @@ root.addEventListener(
     const details = event.target as HTMLDetailsElement
     if (details.matches('[data-shipped]') && details.open !== ui.shippedOpen) {
       ui = { ...ui, shippedOpen: details.open }
-      const { view, filter, shippedOpen } = ui
-      void orca.storage.set(UI, { view, filter, shippedOpen }).catch(() => undefined)
+      save()
     }
   },
   true
@@ -191,8 +153,6 @@ async function restore(): Promise<void> {
     const seenAt = await orca.storage.get(SEEN)
     ui = {
       ...ui,
-      view: saved?.view === 'bots' ? 'bots' : 'line',
-      filter: ['all', 'you', 'wrong', 'working'].includes(saved?.filter as string) ? (saved?.filter as Ui['filter']) : 'all',
       shippedOpen: saved?.shippedOpen === true,
       seenAt: typeof seenAt === 'number' ? seenAt : Date.now()
     }

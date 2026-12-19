@@ -4,56 +4,45 @@ A panel in Orca that shows where each topic stands, which bot has it, and what w
 **Very experimental:** it may break with any release of Orca or of the kit, and it is not part of
 the install.
 
-<p align="center"><img src="img/squad-board.webp" width="380" alt="The squad board in Orca: a topic waiting for you on top, with the bot that asked and its question, then the line of numbered stations, with a topic at dev and one at review, each carried by its bot"></p>
+<p align="center"><img src="img/squad-board.webp" width="380" alt="The squad board in Orca: a topic waiting for you on top, with the bot that asked and its question, then the topics in progress, each with the face of its bot and a small track of the seven steps"></p>
 
 ## What it shows
 
-**Waiting for you.** The topics the squad stopped on are named on top, each with the station it
-stopped at and how long it has waited. A click brings you to it.
+Two things, and nothing else: what waits for you, and what the squad has in hand.
 
-**The line at a glance.** One stop per station with its count, coloured: yellow where a topic
-waits for you, red where one is stuck or its checks fail. A click brings you to the station.
+**Waiting for you.** Each topic the squad stopped on, with the bot that asked, the policy rule
+behind it and its question. A click shows where to answer: that bot in Orca, under "Needs you",
+or the `human:go` and `human:no-go` labels on the topic, on GitHub. When nothing waits, one grey
+line says so.
 
-**Filters.** Show all topics, only those for you, those stuck or failing, or those a bot is
-working on, and find one by number or title. The board remembers your choice.
+The issues no bot will ever pick up are there too, as one line: no `factory:*` label, and not the
+feedback label (`support_label`, `support` by default), as when a user opens one with `bug` or
+`idea`. **Send all to discovery** adds the feedback label: discovery groups them with the rest of
+the feedback and opens an opportunity for the PO, and the release bot answers the user once it
+ships. **Look at them** lists them one by one, each with who opened it, **Send to discovery** and
+**Send to the PO** (`factory:intake`).
 
-**The line.** One numbered station per step, from intake to release. A topic waiting for you
-stays at the station where it stopped, first there, as a lit sheet: the bot that asked, its
-question, the policy rule behind it, and where to answer: that bot in Orca, under "Needs you", or
-the `human:go` and `human:no-go` labels on the topic, on GitHub.
+**In progress.** Every other topic, those a bot works on first, then those that look wrong, then
+those between two bots:
 
-Every other topic is a box carried by the bot whose turn it is, and the bot's light is on while
-it works on it. A box shows:
+- a bot at work shows its face, with an arc turning around it;
+- a topic between two bots (one done, the next one not started yet) shows the next bot, faded, in
+  a slow dotted ring;
+- a topic that looks wrong shows a red mark: at the same step for more than a day, checks
+  failing, or on its third review round.
 
-- how long the topic has been at this station;
-- its pull request: draft or ready, the checks, the size of the change;
-- the review round, from the second one on;
-- the last step a bot wrote on the issue.
+Under each topic, a small track of the seven steps, from intake to release: the steps done, the
+one it is at, those to come. Hover a step to see its bots. Beside it, who has the topic and only
+what is not as it should be. A click shows the last step a bot wrote and the links to the issue
+and its pull request.
 
-In each station, the topics waiting for you come first, then those that look wrong, then those a
-bot is working on, then the queue. A topic looks wrong when it has been at the same station for
-more than a day (**stuck**), when its checks fail, or from its third review round. Past three
-topics, a station shows one line per topic, with a red dot for what looks wrong; a click shows
-the topic whole. In a narrow panel, the empty stations fit in one line under the line.
+**What moved.** A topic that changed step since your last look says where it came from ("from
+Review", "new question", "you answered"), for a day or until you press **Mark as seen**.
 
-**What moved.** A topic that changed station since your last look carries where it came from
-("from Review", "new", "you answered"), for a day or until you press **Mark as seen**.
+**Shipped this week.** The topics released in the last seven days, with their version, folded at
+the end. It opens by itself when something shipped since your last look.
 
-**The bots.** "Bots" shows each bot with the topics it carries and the one it works on: who is
-loaded, who has nothing to do.
-
-**Outside the squad.** The open issues no bot will ever pick up: no `factory:*` label, and not
-the feedback label (`support_label`, `support` by default), as when a user opens one with `bug`
-or `idea`. Each shows who opened it and when. **Send to discovery** adds the feedback label:
-discovery groups it with the rest of the feedback and opens an opportunity for the PO, and the
-release bot answers the user once it ships. **Straight to the PO** adds `factory:intake`. **Send
-all to discovery** does it for every one.
-
-**Shipped this week.** The topics released in the last seven days, with their version, folded
-until you open it.
-
-It reads the repo every minute, and at once with the refresh button. Widen the panel and the line
-runs from left to right.
+It reads the repo every minute, and at once with the refresh button.
 
 **Without opening it.** Orca's status bar says how many topics wait for you, or how many are on
 the line; a click on it reads the repo again. When a topic starts waiting for you, a desktop
@@ -91,7 +80,7 @@ On another computer, clone the kit there first: the plugin is installed from the
 ## What it cannot do
 
 - **Open the bot's conversation.** An Orca plugin sees only the workspaces of the computer it runs
-  on, not the bots of the squad's paired server, so the sheet tells you which bot to answer.
+  on, not the bots of the squad's paired server, so the board tells you which bot to answer.
 - **Read a topic whose step labels were renamed.** It knows the labels of
   [the flow](how-it-works.md#the-flow), as the kit creates them.
 - **Follow several repos at once.** One repo per panel; "Follow another repo" switches.
