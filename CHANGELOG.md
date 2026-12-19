@@ -16,7 +16,11 @@ from its first release.
 - Updates: ask the foreman to "update". `squad/update.sh` compares the installed kit with the
   latest version, and installs it after your Go, keeping the old one as a backup.
 - Very experimental: `orca-board/`, an Orca panel that shows the squad's topics station by
-  station, the bot on each one, and the topics waiting for you. Not part of the install.
+  station, the bot on each one, and the topics waiting for you, lit where they stopped; with a
+  summary of the line, filters, one line per topic in a busy station, what is stuck or failing,
+  what moved since your last look, a view by bot, a status bar count and a notification when a
+  topic starts waiting; and the open issues outside the squad, with a button that brings them in.
+  Not part of the install.
 - Bot name prefixes, for several squads on one server (`bot_prefix`).
 - A configurable size above which a PR waits for a human (`large_diff_lines`, 1000 by default).
 - The website and docs, at https://agentic-squad.yoandev.co.

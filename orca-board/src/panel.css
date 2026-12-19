@@ -1,5 +1,6 @@
 /* The squad board, in the website's night: topics travel the line as cardboard boxes, carried by
-   the robot whose turn it is; a topic that waits for you is a printed sheet, lit like a window. */
+   the robot whose turn it is; a topic that waits for you stays where it stopped, as a printed
+   sheet lit like a window. */
 
 @font-face {
   font-family: "Archivo Variable";
@@ -96,7 +97,20 @@ section > h2 {
   font-size: 15px; font-weight: 800; margin-bottom: 10px; color: var(--dawn);
 }
 
-/* ---------- waiting for you: printed sheets, lit like a window ---------- */
+/* ---------- waiting for you: named on top, each one a jump to where it stands ---------- */
+.waiting h2 { font-size: 15px; font-weight: 800; color: var(--window); margin-bottom: 8px; }
+.waiting ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+.waiting a {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
+  padding: 6px 10px 6px 6px; border-radius: 999px;
+  background: rgba(255, 201, 92, .1); box-shadow: inset 0 0 0 1px rgba(255, 201, 92, .4);
+}
+.waiting a:hover { text-decoration: none; background: rgba(255, 201, 92, .18); }
+.waiting a > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.waiting .at { color: var(--haze); font-size: 12px; white-space: nowrap; }
+.waiting + section, .waiting + .line { margin-top: 22px; }
+
+/* ---------- a topic waiting for you: a printed sheet, lit like a window ---------- */
 .desk > h2 { color: var(--window); }
 .sheets { list-style: none; padding: 0; display: grid; gap: 12px; }
 .sheet {
@@ -107,6 +121,17 @@ section > h2 {
 .sheet::before { /* the lit edge */
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--window);
   border-radius: 3px 0 0 3px;
+}
+.sheet:focus, .box:focus, .row:focus, .station:focus { outline: none; }
+.flash { animation: flash 1.4s ease-out; border-radius: 4px; }
+@keyframes flash {
+  0%, 30% { box-shadow: 0 0 0 3px var(--window), 0 0 40px rgba(255, 201, 92, .6); }
+}
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+.boxes .sheet { padding: 12px 12px 12px 16px; }
+.needs {
+  flex-basis: 100%; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  color: #8A5A00;
 }
 .sheet-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
 .sheet-asker { font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
@@ -124,12 +149,14 @@ section > h2 {
 .where, .decided { margin-top: 10px; color: #3B4458; font-size: 12.5px; }
 .decided.go { color: #1F6B3D; font-weight: 650; }
 .decided.nogo { color: #A52A21; font-weight: 650; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .button {
-  display: inline-flex; margin-top: 12px; padding: 7px 14px; border-radius: 999px;
-  background: var(--ink); color: var(--paper); font-weight: 700; font-size: 12.5px;
+  display: inline-flex; padding: 7px 14px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--ink); color: var(--paper); font: inherit; font-weight: 700; font-size: 12.5px;
   font-variation-settings: "wdth" 112;
 }
 .button:hover { text-decoration: none; background: #2F384B; }
+
 
 /* ---------- the line: numbered stations on a rail ---------- */
 .stations { list-style: none; padding: 0; position: relative; }
@@ -149,6 +176,11 @@ section > h2 {
 .station .count { color: var(--window); font-weight: 800; font-variant-numeric: tabular-nums; }
 .station.busy .station-n { color: var(--ink); background: var(--window); border-color: var(--window); }
 .station.busy h3 { color: var(--dawn); }
+.station.calls .station-n { box-shadow: 0 0 0 3px rgba(255, 201, 92, .25), 0 0 14px rgba(255, 201, 92, .7); }
+.calls-tag {
+  font-size: 11px; font-weight: 750; color: var(--ink); background: var(--window);
+  padding: 0 7px; border-radius: 999px;
+}
 .station.busy .hint { display: block; }
 
 /* a topic: a cardboard box, with the robot whose turn it is */
@@ -188,6 +220,7 @@ section > h2 {
   background: var(--night);
 }
 .avatar img { display: block; width: 100%; height: 100%; border-radius: 999px; object-fit: cover; }
+.avatar.xs { width: 24px; height: 24px; }
 .avatar.sm { width: 38px; height: 38px; }
 .avatar.lg { width: 44px; height: 44px; }
 .box .avatar img { filter: grayscale(.55) brightness(.85); }
@@ -197,7 +230,133 @@ section > h2 {
   background: var(--window); box-shadow: 0 0 0 2px var(--kraft), 0 0 10px 2px rgba(255, 201, 92, .8);
 }
 
+/* ---------- the line at a glance ---------- */
+.summary { margin-top: 20px; }
+.summary ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.stop {
+  width: 100%; display: grid; gap: 1px; justify-items: center; padding: 6px 2px 5px; cursor: pointer;
+  font: inherit; color: var(--dim); background: rgba(242, 238, 230, .04); border: 0; border-radius: 6px;
+  box-shadow: inset 0 -3px 0 var(--rail);
+}
+.stop:hover { background: rgba(242, 238, 230, .09); color: var(--dawn); }
+.stop-n { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; font-variation-settings: "wdth" 125; line-height: 1.1; }
+.stop-title { font-size: 10.5px; font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop.empty .stop-n { opacity: .45; }
+.stop.busy { color: var(--dawn); box-shadow: inset 0 -3px 0 var(--kraft); }
+.stop.wrong { color: #FFB4AC; box-shadow: inset 0 -3px 0 var(--signal); }
+.stop.calls { color: var(--window); box-shadow: inset 0 -3px 0 var(--window); background: rgba(255, 201, 92, .1); }
+
+/* ---------- line or bots, filters, search ---------- */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; }
+.switch, .filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.switch { padding: 2px; border-radius: 999px; background: rgba(242, 238, 230, .06); }
+.toolbar button {
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; color: var(--haze);
+  padding: 3px 10px; border-radius: 999px; border: 0; background: none;
+}
+.filters button { box-shadow: inset 0 0 0 1px rgba(242, 238, 230, .16); }
+.toolbar button:hover { color: var(--dawn); }
+.toolbar button[aria-pressed="true"] { background: var(--dawn); color: var(--ink); box-shadow: none; }
+.toolbar .n { font-variant-numeric: tabular-nums; opacity: .7; }
+#search {
+  flex: 1 1 140px; min-width: 0; font: inherit; font-size: 12.5px; color: var(--dawn);
+  padding: 4px 12px; border-radius: 999px; background: rgba(242, 238, 230, .06);
+  border: 1px solid rgba(242, 238, 230, .16);
+}
+.hidden-count { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.status .moved-count { color: var(--window); font-weight: 650; }
+
+/* ---------- what moved, what looks wrong ---------- */
+.moved {
+  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; vertical-align: 1px;
+  font-size: 10.5px; font-weight: 750; letter-spacing: .02em; white-space: nowrap;
+  color: var(--ink); background: #9FD8F5;
+}
+.needs .moved { text-transform: none; letter-spacing: 0; }
+.chip.gate { background: rgba(43, 52, 69, .85); color: var(--dawn); }
+.chip.flag { background: rgba(165, 42, 33, .16); color: #8A2019; font-weight: 700; }
+.box.wrong { box-shadow: inset 4px 0 0 var(--signal); padding-left: 12px; }
+.box { position: relative; }
+.fold {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 999px; cursor: pointer;
+  display: grid; place-items: center; border: 0; background: rgba(30, 36, 48, .1); color: var(--ink);
+}
+.box:has(.fold) .box-title { padding-right: 24px; }
+.fold:hover { background: rgba(30, 36, 48, .2); }
+.fold svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* a topic on one line, in a busy station */
+.station, .boxes > li, .bot { min-width: 0; }
+.row button {
+  width: 100%; min-width: 0; display: flex; align-items: center; gap: 7px; cursor: pointer; text-align: left;
+  font: inherit; font-size: 12.5px; color: var(--ink); background: var(--kraft);
+  border: 0; border-radius: 4px; padding: 4px 8px 4px 5px;
+}
+.row button:hover { background: #D4B68A; }
+.row.wrong button { box-shadow: inset 4px 0 0 var(--signal); }
+.row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.row-time { color: #4A3828; font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row .avatar.lit::after { width: 8px; height: 8px; }
+.row .avatar img { filter: grayscale(.55) brightness(.85); }
+.row .avatar.lit img { filter: none; }
+.boxes .row + .row { margin-top: -4px; }
+.dot { width: 8px; height: 8px; border-radius: 999px; flex: none; background: var(--signal); }
+.dot.stuck { background: #C2410C; }
+
+/* empty stations: one line in a narrow panel */
+.empties { color: var(--dim); font-size: 12px; margin: -4px 0 0 34px; }
+@container (max-width: 719px) {
+  .station.empty { display: none; }
+}
+
+/* ---------- the bots ---------- */
+.bot-list { list-style: none; padding: 0; display: grid; gap: 14px; }
+.bot-head { display: flex; align-items: center; gap: 10px; }
+.bot-head p { display: grid; }
+.bot-head span { color: var(--haze); font-size: 12px; }
+.bot.idle { opacity: .55; }
+.bot.calls .bot-head strong { color: var(--window); }
+.bot .boxes { margin-left: 48px; }
+
+/* what left the line lately, under Release */
+.out { list-style: none; padding: 0; margin-top: 8px; display: grid; gap: 4px; }
+.out li {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 5px 9px; border-radius: 4px;
+  color: var(--haze); font-size: 12.5px; background: rgba(63, 181, 106, .1); box-shadow: inset 3px 0 0 var(--go);
+}
+.station:has(.out) .station-n { border-color: var(--go); }
+
+/* ---------- outside the squad ---------- */
+.outside { margin-top: 22px; }
+.outside h2 { font-size: 15px; font-weight: 800; color: var(--haze); }
+.outside h2 .n { color: var(--dim); }
+.outside-hint { color: var(--dim); font-size: 12px; margin: 4px 0 10px; }
+.outside-hint code { background: rgba(242, 238, 230, .08); color: var(--haze); }
+.outside ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+.outside li {
+  display: grid; gap: 2px; padding: 7px 10px; border-radius: 4px;
+  background: rgba(242, 238, 230, .04); box-shadow: inset 0 0 0 1px rgba(242, 238, 230, .1);
+}
+.outside li a { font-weight: 650; }
+.bring { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.button.small { padding: 4px 11px; font-size: 11.5px; background: var(--dawn); color: var(--ink); }
+.button.small:hover { background: #fff; }
+.button.small.ghost { background: none; color: var(--haze); box-shadow: inset 0 0 0 1px rgba(242, 238, 230, .25); }
+.button.small.ghost:hover { color: var(--dawn); background: rgba(242, 238, 230, .06); }
+.button:disabled { opacity: .55; cursor: progress; }
+.outside .actions { margin: 0 0 8px; }
+.outside-meta { color: var(--dim); font-size: 11.5px; }
+.label { display: inline-block; padding: 0 6px; border-radius: 999px; background: rgba(242, 238, 230, .1); color: var(--haze); font-weight: 650; }
+
 /* ---------- shipped ---------- */
+.shipped { margin-top: 22px; }
+.shipped summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.shipped summary::-webkit-details-marker { display: none; }
+.shipped summary::before { content: "▸"; color: var(--dim); font-size: 12px; transition: transform .15s; }
+.shipped[open] summary::before { transform: rotate(90deg); }
+.shipped summary h2 { font-size: 15px; font-weight: 800; }
+.shipped summary .n { color: var(--dim); font-weight: 700; }
+.shipped ul { margin-top: 10px; }
 .shipped ul { list-style: none; padding: 0; display: grid; gap: 6px; }
 .shipped li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--haze); }
 .version { color: var(--go); font-weight: 800; font-variation-settings: "wdth" 112; font-variant-numeric: tabular-nums; }
@@ -243,6 +402,7 @@ section > h2 {
   .station { padding: 34px 0 0; }
   .station-n { left: 0; }
   .station.busy .hint { display: block; }
+  .empties { display: none; }
   .box { grid-template-columns: 1fr; }
   .box .avatar { justify-self: start; }
 }
