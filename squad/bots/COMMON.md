@@ -6,7 +6,7 @@
 **The ground**
 - Repo: `{{repo}}`. Reference clone: `{{clone}}`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `{{squad_home}}/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `python3 {{squad_home}}/forge.py` (every call to the forge goes through it: issues, labels, PRs, releases, runs; its usage is at the head of the file), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `python3 {{squad_home}}/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent {{agent}} --model {{model}}`.
 - Project commands, from the repo root: install `{{cmd_install}}`, check `{{cmd_check}}`, test `{{cmd_test}}`, build `{{cmd_build}}`.
 
