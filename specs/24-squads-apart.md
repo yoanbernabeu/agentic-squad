@@ -347,8 +347,16 @@ or edits the automations of `$HOME/.squad/automations.yaml` by name.
     - `.claude/skills/install-squad/SKILL.md` runs `apply.sh` with the `SQUAD_HOME` that
       `render.sh` printed.
     - `docs/troubleshooting.md` has a section on a server where two prefixed squads already
-      overwrote each other before this change (see Risks): render the lost squad again with
-      `SQUAD_HOME=~/.squad-<prefix> render.sh <its clone>`, then ask its foreman to "sync".
+      overwrote each other before this change (see Risks). The recovery is, in this order:
+      (a) render the lost squad again with
+      `SQUAD_HOME=~/.squad-<prefix> <kit>/squad/render.sh <its clone>`; (b) run
+      `SQUAD_HOME=~/.squad-<prefix> <kit>/squad/apply.sh`, which installs the new SOULs that name
+      `~/.squad-<prefix>` and renames that squad's automations (criterion 15); (c) only then ask
+      its foreman to "sync". The section contains the exact string
+      `SQUAD_HOME=~/.squad-<prefix> <kit>/squad/apply.sh`, placed after the render command and
+      before "sync". It also says why the foreman cannot do (a) and (b) itself: until (b), its
+      SOUL runs `render.sh` and `apply.sh` with no argument and no `SQUAD_HOME`, so a "sync"
+      would reach the other squad's home through the `~/.squad` link.
     - `docs/troubleshooting.md` has a section on the message of criterion 5, which contains the
       string `holds another squad`, and gives the recovery when the home is the squad's own (for
       example after `repo` changed in `.factory/project.yaml`): move the old home aside (for
@@ -373,7 +381,9 @@ or edits the automations of `$HOME/.squad/automations.yaml` by name.
 - Closing or reusing PR #12: left to Yoan.
 - Renaming the bots: their names (`<bot_prefix>-<role>`) do not change.
 - Rebuilding the definitions of a squad that another squad already overwrote before this
-  change (they are gone from the server); criterion 21 documents the one command that does it.
+  change (they are gone from the server), and making its old foreman repair it: criterion 21
+  documents the manual recovery (render with `SQUAD_HOME`, then `apply.sh` with `SQUAD_HOME`,
+  then "sync").
 - Removing the `~/.squad` link after a migration: it stays until an unprefixed squad needs the
   folder (criterion 19).
 - `CHANGELOG.md`: written by the release bot.
@@ -447,9 +457,14 @@ JSON with Python's `json` (standard library). The fields it relies on are `resul
   converges.
 - **Servers already hit by the bug.** When two prefixed squads already shared `~/.squad`, it
   holds only the last one rendered: that one migrates automatically. The other squad's
-  definitions were already overwritten before this change; its old foreman would sync through
-  the link onto the other squad's home, which renders and edits the same values (harmless, but
-  it does not repair it). Criterion 21 documents the command that renders it into its own home.
+  definitions were already overwritten before this change, and its bots, foreman included,
+  keep the old SOULs, which run `render.sh` and `apply.sh` with no argument and no `SQUAD_HOME`
+  (`squad/bots/foreman/SOUL.md` L18, L21 on `main`). Asked to "sync", that foreman would
+  re-sync the other squad through the `~/.squad` link and leave its own automations under their
+  base names. Criterion 21 documents the recovery, run by hand in this order: render with
+  `SQUAD_HOME=~/.squad-<prefix> <kit>/squad/render.sh <its clone>`, then
+  `SQUAD_HOME=~/.squad-<prefix> <kit>/squad/apply.sh` (new SOULs naming its own home, automations
+  renamed, criterion 15), and only then ask its foreman to "sync".
 - **Orca CLI shape.** `apply.sh` depends on the JSON of `orca-ide bot list` and
   `automations list`. Tests use a stub; per the brief's success criterion, the migration is
   checked once on a live Orca server before release.
