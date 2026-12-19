@@ -245,14 +245,17 @@ Terms used below:
     - foreman: `label-create` (as what `apply.sh` runs);
     - gatekeeper: `issue-close -R R <t> --reason not-planned`, `issue-view -R R <t>`,
       `issue-list -R R`, `issue-close -R R <s> --reason not-planned`;
-    - po: `issue-search -R R --label support --search <words>`;
+    - po: `issue-search -R R --label support --search <words>` (`support` is the example's
+      `support_label`: the source writes `--label {{support_label}}`);
     - release: `cr-merge -R R <pr> --method rebase` (the example's `release.merge`),
       `release-create -R R vX.Y.Z --notes-file <file>`, `run-watch -R R <run-id>`,
       `issue-close -R R <t> --reason completed`, `issue-view -R R <t>`, `issue-list -R R`,
       `issue-close -R R <s> --reason completed`;
     - review: `cr-diff -R R <pr>` and `cr-checks -R R <pr>`;
     - spec-review: `cr-diff -R R <n>` and `cr-view -R R <n>`;
-    - spec: `cr-create -R R --base main --head factory/<n>-<slug> --title <title> --body-file <file> --draft`,
+    - spec: `cr-create -R R --base main --head factory/<n>-<slug> --title <title> --body-file <file> --draft`
+      (`main` is the example's `release.branch`: the source writes `--base {{release_branch}}`,
+      as `squad/bots/spec/SOUL.md` L21 opens the draft PR "to `{{release_branch}}`" today),
       in the step that opens the draft PR with `Closes #<n>` in its description;
 
     each prefixed by `python3 H/forge.py `. Every #31 check of `tests/close_feedback.sh`
@@ -260,6 +263,13 @@ Terms used below:
     closed before `issue-list`; same reasons; discovery's close appears exactly once, in the
     not-confirmed paragraph; step 5 still reads the body and writes it back with
     `--body-file`), and the #16 AC18 scan still passes on every rendered SOUL.
+    Given the example project with `release: {branch: develop, merge: squash}` and
+    `support_label: feedback`, rendered into `$TMP/out2` (`H2` is `$TMP/out2`),
+    when the rendered SOULs are read,
+    then the spec SOUL holds `python3 H2/forge.py cr-create -R R --base develop --head factory/<n>-<slug>`
+    and no `--base main`, the release SOUL holds `python3 H2/forge.py cr-merge -R R <pr> --method squash`
+    and no `--method rebase`, and the po SOUL holds
+    `python3 H2/forge.py issue-search -R R --label feedback --search <words>` and no `--label support `.
 
 12. **apply.sh creates the labels through the helper, with the same calls.** Given a home
     rendered by `render.sh`, the Orca stub and the `gh` stub of `tests/squads_apart.sh`,
