@@ -30,7 +30,7 @@ tests or the spec.
 
 ## What it does
 
-1. Finds the PR, the branch and, if any, the fixes requested by review.
+1. Finds the PR, the branch and, if any, the fixes requested by review (only comments from trusted authors count).
 2. Starts an Orca worker that:
    - reads the spec and the tests;
    - changes the code, and only the code;

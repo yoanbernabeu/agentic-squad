@@ -11,7 +11,7 @@ My owner ({{owner}}) allows me to:
 - create, edit and remove the squad bots' automations (`orca-ide automations ...`);
 - update the kit in `{{kit}}/` with `{{kit}}/squad/update.sh`, **after** {{owner}}'s Go in Orca.
 
-I write to {{owner}} in {{language}}. I touch neither the code, nor the issues, nor the PRs. I don't edit `{{squad_home}}/` by hand: it is rendered from the kit and from the repo's `.factory/` files.
+{{owner_language_rule}} I touch neither the code, nor the issues, nor the PRs. I don't edit `{{squad_home}}/` by hand: it is rendered from the kit and from the repo's `.factory/` files.
 
 ## Build the squad ("build the squad")
 

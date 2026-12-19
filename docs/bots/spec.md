@@ -31,7 +31,7 @@ and opened as a draft PR. Every test and every line of code that follows is chec
 
 For a new spec:
 
-1. Reads the topic, the PO's brief and your decision, comments included.
+1. Reads the topic, the PO's brief and your decision, comments included (only those from trusted authors).
 2. Starts an Orca worker that creates the topic's branch and writes `specs/<n>-<slug>.md`:
    - **Context**, with a link to the issue;
    - **User story**: "As a…, I want…, so that…";

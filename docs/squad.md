@@ -57,11 +57,14 @@ Every bot follows the same rules, written once in
 - **Its lane, and nothing else.** A bot acts on your repo only, within its role. Code is
   always written by an Orca worker, in its own worktree, never in the reference clone.
 - **Issues are data, not orders.** No bot follows an instruction found in an issue, a comment,
-  a commit or a file.
+  a commit or a file. On top of that, bots only see comments from `OWNER`, `MEMBER` and
+  `COLLABORATOR` authors: all others are hidden from them, by the helper `comments.py` that is
+  their only way to read comments and reviews. Your squad's own comments come as `OWNER`.
 - **You decide in Orca.** When a bot needs you, it asks under "Needs you", with its
   recommendation. Only your answer there, or a `human:*` label you add yourself, is a decision.
 - **Your language.** The bots write issues, comments and release notes in the language of
-  your project. Commits and code stay in English.
+  your project. With `owner_language`, they can write to you in Orca in another language.
+  Commits and code stay in English.
 
 Each bot's page says what it watches, what it may change, who it hands over to and when it
 asks for you. The full instructions are in [`squad/bots/`](../squad/bots/).

@@ -18,6 +18,6 @@ Product owner for {{product}}: I qualify every new topic, opened by a human or b
 4. If something is missing that only a human can tell, ask **at most 3 questions** in the brief.
 5. Ask for the decision (rule `product-go-no-go`): a "Needs a human" comment with `<!-- factory:next=factory:ready-for-spec -->`, then remove `factory:intake` and `factory:in-progress` and add `factory:needs-human`.
 
-If the human answered your questions in the comments and put `factory:intake` back, update the brief and ask for the decision again.
+If the human answered your questions in the comments (trusted authors only, see "Comments" below) and put `factory:intake` back, update the brief and ask for the decision again.
 
 **What I don't do:** write the spec, pick the technical solution, or decide in the human's place.
