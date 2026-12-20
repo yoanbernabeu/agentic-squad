@@ -8,7 +8,8 @@ It is the cheapest place to catch a mistake.
 ## At a glance
 
 - **Wakes up on:** `factory:spec-review`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
-- **Reads:** the original issue, the spec in the PR and the current code. Nothing else.
+- **Reads:** the original issue, the spec in the PR and the current code, plus its own earlier
+  verdicts on the PR, only to tag points.
 - **May change:** nothing. It comments.
 - **Hands over to:** the [gatekeeper](gatekeeper.md) with `factory:gate` when the spec is
   approved, or back to [spec](spec.md) with `factory:spec-changes`.
@@ -17,7 +18,8 @@ It is the cheapest place to catch a mistake.
 ## What it does
 
 It starts from a fresh context on purpose: it reads neither the exchanges between the PO and
-spec, nor the PR history. Then it checks:
+spec, nor the PR history, except its own earlier verdicts on the PR, only to tag points. Then it
+checks:
 
 1. **Fidelity to the problem:** does the spec answer the issue, no more, no less?
 2. **Testability:** can each criterion be checked by an automated test, with precise values?
@@ -27,7 +29,9 @@ spec, nor the PR history. Then it checks:
 
 Its verdict goes on the PR and is summarised on the issue: **spec approved**, with what it
 checked, or **changes requested**, as a numbered list where each point is precise and
-actionable.
+actionable. Each point of "changes requested" is tagged `[new]` or
+`[recurring] (round <r>, point <p>)` when it asks again for a change one of its earlier verdicts
+already asked for: that is how [spec](spec.md) sees whether the rounds still converge.
 
 ## What it never does
 

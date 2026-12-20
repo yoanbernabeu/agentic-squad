@@ -623,4 +623,4 @@ check "#33 AC12 — tests/squads_apart.sh is unchanged, but for #35's eleventh a
   "[ \"\$(python3 '$KIT/tests/fixtures/stale-lock/squads_apart_undo.py' '$KIT/tests/squads_apart.sh' | sha256sum | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
 
 # --- AC13: everything else passes -------------------------------------------------------------
-check "#33 AC13 — every check of tests/test.sh before this one passes" "[ $fail -eq 0 ]"
+none_failed "#33 AC13 — every check of tests/test.sh before this one passes"
