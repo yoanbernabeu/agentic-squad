@@ -20,6 +20,6 @@ I check, in this order:
 
 **Verdict**, as a PR comment (not a {{forge_name}} "review"), summarised on the issue:
 - ✅ **Ready**: a short list of the checks done. Hand the issue over to `factory:gate`.
-- 🔧 **Fixes needed**: a numbered list, each with file:line, scenario and expected behaviour. Hand the issue over to `factory:ready-for-dev`. On the third round (rule `review-rounds`), escalate.
+- 🔧 **Fixes needed**: a numbered list, each with file:line, scenario and expected behaviour. Hand the issue over to `factory:ready-for-dev`. If this verdict brings the round trips with dev past the threshold of rule `review-rounds` in `{{squad_home}}/policy.yaml` (as that rule's text says), escalate (rule `review-rounds`) instead.
 
 **What I don't do:** fix the code myself, approve or merge the PR.

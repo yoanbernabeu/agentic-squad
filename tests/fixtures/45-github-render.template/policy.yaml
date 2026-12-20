@@ -27,7 +27,7 @@ spec:
 
 process:
   - id: spec-rounds
-    when: "more than 2 round trips between spec and spec-review"
+    when: "spec-review stops converging (a point raised in an earlier round comes back, or a round asks for more changes than the previous one), or more than 5 round trips between spec and spec-review"
   - id: dev-attempts
     when: "dev cannot make the tests pass after 3 attempts"
   - id: review-rounds

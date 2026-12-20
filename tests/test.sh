@@ -1,15 +1,34 @@
 #!/usr/bin/env bash
 # The kit's own tests. Needs: bash, git, python3 with PyYAML, yq (mikefarah v4).
 #   uv run --no-project --with pyyaml bash tests/test.sh
+# The sections run in parallel groups (see "Parallel run" at the end), at most TEST_JOBS at once
+# (default: nproc). The output, the check names and the total are those of a run in order.
+# TEST_JOBS=1 runs every section in this shell, one after the other, to debug.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
+# In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
+# check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
+# that a group runs again only for what it leaves behind.
+t_run="${TEST_GROUP_RUN:-}"; t_quiet=""; t_section_fail=0; t_cwd0="$PWD"
 # Each check line is also kept, without colour, in $TMP/checks.txt (#37 AC7 compares the lists).
-ok()  { pass=$((pass + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; printf '  ✓ %s\n' "$1" >> "$TMP/checks.txt"; }
-ko()  { fail=$((fail + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; printf '  ✗ %s\n' "$1" >> "$TMP/checks.txt"; }
+ok()  { [ -z "$t_quiet" ] || return 0; pass=$((pass + 1)); if [ -n "$t_run" ]; then printf '\036P%s\n' "$1"; else printf '  \033[32m✓\033[0m %s\n' "$1"; fi; printf '  ✓ %s\n' "$1" >> "$TMP/checks.txt"; }
+ko()  { [ -z "$t_quiet" ] || return 0; fail=$((fail + 1)); if [ -n "$t_run" ]; then printf '\036F%s\n' "$1"; else printf '  \033[31m✗\033[0m %s\n' "$1"; fi; printf '  ✗ %s\n' "$1" >> "$TMP/checks.txt"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else ko "$1"; fi; }
+# none_failed NAME: NAME passes when no check before it failed. none_failed_before_section NAME:
+# when no check before its section failed. A group does not know the checks of the groups
+# printed before its own: it leaves a mark, and the merge decides, from every check printed.
+none_failed() { t_mark A "$1" "$fail"; }
+none_failed_before_section() { t_mark B "$1" "$t_section_fail"; }
+t_mark() {
+  if [ -n "$t_quiet" ]; then return 0; fi
+  if [ -n "$t_run" ]; then printf '\036%s%s\n' "$1" "$2"; else check "$2" "[ $3 -eq 0 ]"; fi
+}
 
+# The sections written here (the others are tests/<name>.sh, see "Parallel run"). section_base
+# renders the example and the template into $TMP/out and $TMP/out2, which most sections read.
+section_base() {
 echo "Shell scripts"
 for f in "$KIT"/install/*.sh "$KIT"/squad/*.sh "$KIT"/tests/*.sh; do
   check "bash -n $(basename "$f")" "bash -n '$f'"
@@ -63,10 +82,10 @@ check "rejects a missing language" "! python3 '$KIT/squad/render.py' --project '
 printf 'repo: a/b\nproduct: X\nowner: A\nlanguage: English\nagent: claude\nmodel: m\n' > "$TMP/bad/.factory/project.yaml"
 check "rejects a missing test command" "! python3 '$KIT/squad/render.py' --project '$TMP/bad' --out '$TMP/o6'"
 check "no profile, clear error" "{ python3 '$KIT/squad/render.py' --project '$TMP/nothing' --out '$TMP/o7' 2>&1 || true; } | grep -q 'templates/.factory/project.yaml'"
+}
 
-source "$KIT/tests/owner_language.sh"
-source "$KIT/tests/bot_account.sh"
-
+# After tests/owner_language.sh and tests/bot_account.sh.
+section_update() {
 echo "Update the kit"
 U="$TMP/upd"; mkdir -p "$U/home/.squad"
 (cd "$KIT" && git ls-files -z -co --exclude-standard | xargs -0 tar -cf - ) | { mkdir -p "$U/kit" && tar -xf - -C "$U/kit"; }
@@ -89,7 +108,9 @@ check "a blocked update changes nothing" "! grep -q '# changed' '$U/kit/squad/bo
 check "apply installs the new kit" "upd apply | grep -q UPDATED && grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 check "apply keeps a backup" "ls -d '$U'/kit.bak-* && ! grep -q '# changed' '$U'/kit.bak-*/squad/bots/dev/SOUL.md"
 check "up to date after apply" "upd check | grep -q 'UP TO DATE'"
+}
 
+section_yq() {
 echo "Pinned yq v4 in the bootstrap (#15)"
 BS="$KIT/install/bootstrap.sh"
 YQ_AMD="6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
@@ -210,7 +231,15 @@ check "AC12 — section 3 says the bootstrap installs yq v4" "awk -v RS= '/yq v4
 check "AC12 — section 3 warns against EXTRA_APT=yq (kislyuk/yq, jq: Unknown option -o=json)" "awk -v RS= 'index(\$0, \"EXTRA_APT=yq\") && index(\$0, \"kislyuk/yq\") && index(\$0, \"jq: Unknown option -o=json\")' '$Y/server.md' | grep -qiE \"not|n't|never|avoid\""
 
 check "AC13 — bash -n passes on install/bootstrap.sh" "bash -n '$BS'"
+}
 
+# Then tests/trailer_placement.sh and tests/guard_merge.sh, which reads the checks of this section.
+section_guard() {
+# The guard keeps the base profile in /tmp/project.yaml, which other runs on the machine write
+# too (the nested run of #37 AC7, another suite): the guard.sh extracted below uses
+# $TMP/project.yaml, as in trailer_placement.sh and guard_merge.sh. A function, because the
+# lines of this section from before #21 stay unchanged (#21 AC12).
+yq() { command yq "$@" | sed "s#/tmp/project.yaml#$TMP/project.yaml#g"; }
 echo "factory-guard"
 yq '.jobs.guard.steps[1].run' "$KIT/templates/.github/workflows/factory-guard.yml" > "$TMP/guard.sh"
 G="$TMP/repo"; git init -q -b main "$G"; cd "$G"
@@ -268,11 +297,14 @@ commit dev tests/a.test.js
 check "still blocks dev touching tests after catching up" "! REF=factory/1-a BASE_REF=main guard"
 git update-ref -d refs/remotes/origin/main
 cd "$KIT"
-source "$KIT/tests/trailer_placement.sh"
-source "$KIT/tests/guard_merge.sh"
+unset -f yq
+}
 
+# Then tests/close_feedback.sh, tests/squads_apart.sh, tests/owner_topic.sh, tests/forge_helper.sh,
+# tests/topic_deps.sh, tests/automation_interval.sh, tests/lock_before_start.sh, tests/board_web.sh,
+# tests/spec_rounds.sh and tests/agent_per_role.sh.
+section_comments() {
 echo "Trusted comments (#16)"
-pre_fail=$fail
 CM="$KIT/squad/comments.py"
 C="$TMP/cm"; mkdir -p "$C/bin"
 # Stub gh: logs its arguments (one call per line) and prints the fixture named after the
@@ -723,7 +755,7 @@ EOF
 check "AC19 — docs/squad.md: only OWNER, MEMBER and COLLABORATOR comments reach the bots, all others are hidden" "python3 '$C/docs.py' '$KIT/docs/squad.md'"
 
 # AC20
-check "AC20 — every check before this section still passes" "[ $pre_fail -eq 0 ]"
+none_failed_before_section "AC20 — every check before this section still passes"
 
 # AC21
 for v in tight spaced; do
@@ -734,18 +766,152 @@ for v in tight spaced; do
 done
 check "AC21 — pages printed as [...][...] are parsed as one list" "rc ac21tight 0 && same ac21tight"
 check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21spaced 0 && same ac21spaced"
+}
 
-source "$KIT/tests/close_feedback.sh"
-source "$KIT/tests/squads_apart.sh"
-source "$KIT/tests/owner_topic.sh"
-source "$KIT/tests/forge_helper.sh"
-source "$KIT/tests/topic_deps.sh"
-source "$KIT/tests/automation_interval.sh"
-source "$KIT/tests/lock_before_start.sh"
-source "$KIT/tests/board_web.sh"
-source "$KIT/tests/agent_per_role.sh"
-source "$KIT/tests/gitlab_backend.sh"
+# --- Parallel run -----------------------------------------------------------------------------
+# The sections, in the order they print. section_<name> is a section above, <name> alone is
+# tests/<name>.sh. tests/no_past_state.sh comes after them, in this shell, last.
+T_SECTIONS="base owner_language bot_account update yq guard trailer_placement guard_merge comments
+  close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
+  lock_before_start board_web spec_rounds agent_per_role gitlab_backend"
+# The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
+# sections in order. A section written -<name> runs first with its checks muted, for what it
+# leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
+# $TMP/out2, -comments for the #16 helpers in $C. A section that needs another one's state
+# (guard_merge reads the factory-guard checks, forge_helper and topic_deps use $C, $SA and $FG)
+# stays in that one's group.
+T_GROUPS=(
+  "-base lock_before_start"
+  "-base comments close_feedback squads_apart forge_helper topic_deps"
+  "-base automation_interval"
+  "-base -comments owner_topic"
+  "-base board_web agent_per_role"
+  "-base spec_rounds"
+  "-base gitlab_backend"
+  "base owner_language bot_account update yq"
+  "-base guard trailer_placement guard_merge"
+)
+# What tests/no_past_state.sh needs from the sections, run again here, muted: the renders and
+# tp_soul_example (with the files of tests/trailer_placement.sh it reads).
+T_LAST="-base -trailer_placement"
+
+t_section() { if declare -F "section_$1" > /dev/null; then "section_$1"; else source "$KIT/tests/$1.sh"; fi; }
+# t_cd NAME: the folder a section starts in, as in a run in order (factory-guard ends in $KIT).
+t_cd() {
+  case " $(echo $T_SECTIONS | sed 's/ guard .*/ guard /') " in
+    *" $1 "*) cd "$t_cwd0" ;;
+    *) cd "$KIT" ;;
+  esac
+}
+# t_muted NAME: run a section with its checks and its output muted.
+t_muted() { t_cd "$1"; t_quiet=1; t_section "$1" > /dev/null 2>&1; t_quiet=""; }
+
+# t_sections_check: every tests/*.sh but test.sh and no_past_state.sh is a section of
+# T_SECTIONS, and every section is a section_<name> function or a tests/<name>.sh file. Stops
+# with how to fix it, so that a new file never runs outside the groups or not at all.
+t_sections_check() {
+  for t_f in "$KIT"/tests/*.sh; do
+    t_s="$(basename "$t_f" .sh)"
+    case "$t_s" in test | no_past_state) continue ;; esac
+    case " $(echo $T_SECTIONS) " in
+      *" $t_s "*) ;;
+      *) echo "tests/test.sh: tests/$t_s.sh is not a section: add $t_s to T_SECTIONS (in the order it prints) and to a group of T_GROUPS (see \"Parallel run\")" >&2; exit 2 ;;
+    esac
+  done
+  for t_s in $T_SECTIONS; do
+    if ! declare -F "section_$t_s" > /dev/null && [ ! -f "$KIT/tests/$t_s.sh" ]; then
+      echo "tests/test.sh: the section $t_s in T_SECTIONS has no section_$t_s function and no tests/$t_s.sh" >&2; exit 2
+    fi
+  done
+}
+
+t_serial() {
+  for t_s in $T_SECTIONS; do t_section_fail=$fail; t_section "$t_s"; done
+}
+
+# t_group: in a group's own process (TEST_GROUP lists its sections). Each section's output
+# goes to $TEST_GROUP_RUN/<name>.out, then <name>.done says it ended.
+t_group() {
+  for t_s in $TEST_GROUP; do
+    case "$t_s" in
+      -*) t_muted "${t_s#-}" ;;
+      *) t_cd "$t_s"; exec > "$t_run/$t_s.out" 2>&1; t_section "$t_s"; : > "$t_run/$t_s.done" ;;
+    esac
+  done
+}
+
+# t_print FILE: a section's output, each mark turned back into its check, in this shell.
+t_print() {
+  [ -f "$1" ] || return 0
+  while IFS= read -r t_l || { [ -n "$t_l" ] && t_nonl=1; }; do
+    case "$t_l" in
+      *$'\036'*)
+        printf '%s' "${t_l%%$'\036'*}"; t_l="${t_l#*$'\036'}"
+        case "$t_l" in
+          P*) ok "${t_l#P}" ;;
+          F*) ko "${t_l#F}" ;;
+          A*) if [ "$fail" -eq 0 ]; then ok "${t_l#A}"; else ko "${t_l#A}"; fi ;;
+          B*) if [ "$t_section_fail" -eq 0 ]; then ok "${t_l#B}"; else ko "${t_l#B}"; fi ;;
+        esac ;;
+      *) if [ -n "${t_nonl:-}" ]; then printf '%s' "$t_l"; else printf '%s\n' "$t_l"; fi ;;
+    esac
+    t_l=""
+  done < "$1"
+  t_nonl=""
+}
+
+t_parallel() {
+  t_dir="$TMP/run"; mkdir "$t_dir"
+  # The nested run of tests/no_past_state.sh (#37 AC7) starts now, alongside this one.
+  if [ -z "${NPS_INNER:-}" ]; then NPS_EARLY=1; source "$KIT/tests/no_past_state.sh"; NPS_EARLY=""; fi
+  # Every section in exactly one group, unmuted.
+  t_have="$(printf '%s\n' "${T_GROUPS[@]}" | tr ' ' '\n' | grep -v '^-' | grep . | sort)"
+  if [ "$t_have" != "$(printf '%s\n' $T_SECTIONS | sort)" ]; then
+    echo "tests/test.sh: T_GROUPS does not hold every section of T_SECTIONS exactly once" >&2; exit 2
+  fi
+  t_i=0
+  for t_g in "${T_GROUPS[@]}"; do
+    t_i=$((t_i + 1))
+    for t_s in $t_g; do case "$t_s" in -*) ;; *) eval "t_of_$t_s=$t_i" ;; esac; done
+  done
+  t_i=0
+  for t_g in "${T_GROUPS[@]}"; do t_i=$((t_i + 1)); printf '%s %s\n' "$t_i" "$t_g"; done |
+    xargs -P "$t_jobs" -I{} bash -c 'TEST_GROUP="${1#* }" TEST_GROUP_RUN="$2" bash "$3" < /dev/null; echo $? > "$2/${1%% *}.rc"' \
+      _ {} "$t_dir" "$KIT/tests/test.sh" &
+  t_xargs=$!
+  for t_s in $T_LAST; do t_muted "${t_s#-}"; done
+  cd "$KIT"
+  for t_s in $T_SECTIONS; do
+    eval "t_i=\$t_of_$t_s"
+    until [ -e "$t_dir/$t_s.done" ] || [ -e "$t_dir/$t_i.rc" ]; do
+      kill -0 "$t_xargs" 2> /dev/null || break
+      sleep 0.1
+    done
+    t_section_fail=$fail
+    t_print "$t_dir/$t_s.out"
+    if [ ! -e "$t_dir/$t_s.done" ]; then
+      wait "$t_xargs" || true; [ -z "${NPS_PID:-}" ] || wait "$NPS_PID" || true
+      t_rc="$(cat "$t_dir/$t_i.rc" 2> /dev/null || echo 1)"; [ "$t_rc" != 0 ] || t_rc=1
+      echo "tests/test.sh: the group \"${T_GROUPS[$((t_i - 1))]}\" stopped in $t_s, exit code $t_rc" >&2
+      exit "$t_rc"
+    fi
+  done
+  wait "$t_xargs" || true
+}
+
+t_jobs="${TEST_JOBS:-$(nproc 2> /dev/null || getconf _NPROCESSORS_ONLN 2> /dev/null || echo 1)}"
+case "$t_jobs" in
+  '' | *[!0-9]* | 0*) echo "tests/test.sh: TEST_JOBS must be a whole number, 1 or more, not '$t_jobs'" >&2; exit 2 ;;
+esac
+
+# One block, read whole before it runs: the background groups never make bash read on.
+{
+if [ -n "$t_run" ]; then t_group; exit 0; fi
+t_sections_check
+if [ "$t_jobs" = 1 ]; then t_serial; else t_parallel; fi
 source "$KIT/tests/no_past_state.sh"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi
+exit 0
+}
