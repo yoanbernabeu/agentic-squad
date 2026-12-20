@@ -11,7 +11,7 @@ LB_FX="$KIT/tests/fixtures/lock-before-start"
 LB_R=yoanbernabeu/la-douloureuse
 LB_OUT="$TMP/out"
 LB_F="python3 $LB_OUT/forge.py"
-RFD=factory:ready-for-dev; IP=factory:in-progress; BL=factory:blocked
+RFD=factory:ready-for-dev; IP=factory:in-progress; BL=factory:blocked; HOW=factory:human-owned
 RS=factory:ready-for-spec; SC=factory:spec-changes; SKEY="$RS,$SC"
 printf '#!/usr/bin/env bash\nexec python3 %q "$@"\n' "$LB_FX/gh.py" > "$LB/bin/gh"; chmod +x "$LB/bin/gh"
 
@@ -515,8 +515,9 @@ LB_TAKERS=("Qualify new topics|factory:intake" "Write or fix specs|$SC,$RS" "Rev
 k=0
 for t in "${LB_TAKERS[@]}"; do
   k=$((k + 1)); name="${t%%|*}"; labs="${t#*|}"; first="${labs%%,*}"; last="${labs##*,}"
-  want="$LB_F issue-take -R $LB_R --any $labs --without $BL --lock $IP"
-  check "AC21 — $name: the rendered precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked --lock factory:in-progress' (no pipe)" \
+  # #71 AC2: the --without list also names factory:human-owned.
+  want="$LB_F issue-take -R $LB_R --any $labs --without $BL,$HOW --lock $IP"
+  check "AC21 — $name: the rendered precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71, no pipe)" \
     "[ \"\$(lb_precheck '$name')\" = '$want' ]"
   c="a21-$k"
   lb_case "$c-free"; lb_issue "$c-free" 6 OPEN "$first"; lb_issue "$c-free" 4 OPEN "$last"; lb_pre "$c-free" r "$name"
@@ -530,11 +531,12 @@ for t in "${LB_TAKERS[@]}"; do
   check "AC21 — $name: non-zero when gh fails, no issue edit" "! lb_rc $c-fail r 0 && [ \"\$(lb_edits $c-fail)\" = 0 ]"
 done
 LB_V09="$KIT/tests/fixtures/automations.v0.9.0.example.yaml"
-lb_triage_want() { local p; p="$(yq -r '.automations[] | select(.name == "Triage feedback") | .precheck' "$LB_V09")"; echo "${p/python3 squad\/forge.py/$LB_F}"; }
-check "AC21 — Triage feedback keeps its precheck byte for byte (the frozen v0.9.0 one, rendered home)" \
+# #71 AC2: the frozen v0.9.0 one, rendered home, with factory:human-owned added to its --without list.
+lb_triage_want() { local p; p="$(yq -r '.automations[] | select(.name == "Triage feedback") | .precheck' "$LB_V09")"; p="${p/python3 squad\/forge.py/$LB_F}"; echo "${p/,factory:blocked | grep -q ./,factory:blocked,$HOW | grep -q .}"; }
+check "AC21 — Triage feedback keeps its precheck byte for byte (the frozen v0.9.0 one, rendered home), but ',factory:human-owned' at the end of its --without list (#71)" \
   "[ -n \"\$(lb_triage_want)\" ] && [ \"\$(lb_precheck 'Triage feedback')\" = \"\$(lb_triage_want)\" ]"
-check "AC21 — Relay human decisions keeps its precheck byte for byte (#40's)" \
-  "[ \"\$(lb_precheck 'Relay human decisions')\" = \"$LB_F issue-count -R $LB_R --with factory:needs-human --any human:go,human:no-go --without $IP | grep -qv '^0\\\$'\" ]"
+check "AC21 — Relay human decisions keeps its precheck byte for byte (#40's), but ',factory:human-owned' after factory:in-progress (#71)" \
+  "[ \"\$(lb_precheck 'Relay human decisions')\" = \"$LB_F issue-count -R $LB_R --with factory:needs-human --any human:go,human:no-go --without $IP,$HOW | grep -qv '^0\\\$'\" ]"
 cat > "$LB/same.py" <<'PY'
 import sys, yaml
 a = yaml.safe_load(open(sys.argv[1]))["automations"]
@@ -633,7 +635,7 @@ def shared(bot):
     t = soul(bot); assert SHARED in t, f"{bot}: no shared rules"; return t.split(SHARED, 1)[1]
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
 assert len(ROLES) == 9, ROLES
-TAKEN_ANY = re.compile(re.escape(F + f"issue-taken -R {repo} --any ") + r"<[^>]+>" + re.escape(" --without factory:blocked --lock factory:in-progress"))
+TAKEN_ANY = re.compile(re.escape(F + f"issue-taken -R {repo} --any ") + r"<[^>]+>" + re.escape(" --without factory:blocked,factory:human-owned --lock factory:in-progress"))  # #71 AC11
 
 def protocol(bot):
     """The numbered steps of "The issue protocol": [(number, text)], whitespace collapsed."""
@@ -696,7 +698,7 @@ elif what == "noadd":
             assert "factory:in-progress" not in opts.get("add", "").split(","), f"{f}: issue-labels --add factory:in-progress"
 elif what.startswith("bot:"):
     _, bot, labs = what.split(":", 2)
-    cmd = F + f"issue-taken -R {repo} --any {labs} --without factory:blocked --lock factory:in-progress"
+    cmd = F + f"issue-taken -R {repo} --any {labs} --without factory:blocked,factory:human-owned --lock factory:in-progress"  # #71 AC11
     t = soul(bot)
     assert cmd in t, f"{bot}: no exact {cmd!r}"
     if bot == "gatekeeper":
@@ -733,7 +735,7 @@ lb_t() { python3 "$LB/text.py" "$@"; }
 check "AC22 — squad/automations.yaml: the head comment says a locking bot's precheck takes the oldest free topic and locks it before the run starts, and that 'Run now' skips the precheck" \
   "lb_t header '$KIT/squad/automations.yaml'"
 check "AC22 — the rendered automations.yaml: the same in its head comment" "lb_t header '$LB_OUT/automations.yaml'"
-check "AC23 — every rendered role SOUL: the issue protocol's first step finds the topic taken for you with 'forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked --lock factory:in-progress', before today's step 1" \
+check "AC23 — every rendered role SOUL: the issue protocol's first step finds the topic taken for you with 'forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71), before today's step 1" \
   "lb_t first '$LB_OUT' '$LB_R'"
 check "AC23 — the first step: exit 0 → yours, already locked, do not claim, go to 'Do your work'; exit 4 → 'Run now', take one with issue-claim, only in this case; exit 1 → forge error, quote it, stop, no label change" \
   "lb_t branches '$LB_OUT' '$LB_R'"
@@ -743,7 +745,7 @@ check "AC23 — no rendered SOUL, FLOW.md or automations.yaml holds an issue-lab
 for t in "po|factory:intake" "spec|$SC,$RS" "spec-review|factory:spec-review" "gatekeeper|factory:gate" \
   "tests|factory:ready-for-tests" "dev|$RFD" "review|factory:in-review" "release|factory:ready-to-release"; do
   bot="${t%%|*}"; labs="${t#*|}"
-  check "AC24 — $bot: the rendered SOUL holds 'python3 <home>/forge.py issue-taken -R <repo> --any $labs --without factory:blocked --lock factory:in-progress'$([ "$bot" = gatekeeper ] && echo ' (in Input 1 only)')" \
+  check "AC24 — $bot: the rendered SOUL holds 'python3 <home>/forge.py issue-taken -R <repo> --any $labs --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71)$([ "$bot" = gatekeeper ] && echo ' (in Input 1 only)')" \
     "lb_t 'bot:$bot:$labs' '$LB_OUT' '$LB_R'"
 done
 check "AC24 — spec: printed label factory:ready-for-spec → 'New spec', factory:spec-changes → 'Spec to fix'" "lb_t spec-mode '$LB_OUT' '$LB_R'"
