@@ -11,8 +11,12 @@ The answers bind this spec:
   installs nothing beyond what it installs today (Claude Code, `install/bootstrap.sh` step 6).
 - **Q2, an agent changed after install: warn only.** The kit never re-creates a bot (that would
   lose its conversation history). It names the bot, its current agent and the profile's agent.
-- **Q3, the server's default model, was not answered.** See [Open questions](#open-questions).
-  The criteria below hold under the recommendation given there.
+- **Q3, the server's default model: it stays the profile's top-level `model`.** Answered by Yoan
+  on 2026-12-20, [relayed on the issue](https://github.com/yoanbernabeu/agentic-squad/issues/38#issuecomment-7885161545):
+  `SQUAD_MODEL` (`install/bootstrap.sh` L27, L137, merged into the orca user's
+  `~/.claude/settings.json`) stays the top-level `model`; the overrides apply only per automation
+  (`--model` of each automation) and per worker (`--model` of each worker). It is the model of what
+  no automation or worker sets (a bot's chat when the owner writes to it). Criterion 23 states it.
 
 How the code works today (checked on `main` at `6012201`, tag `v0.11.0`):
 
@@ -333,7 +337,7 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
 22. **The template.** `templates/.factory/project.yaml`, in "The agents", says `agent` and `model`
     are the default for every role and documents `roles` as a commented block (every line starts
     with `#`), with its keys. The template still renders as in criterion 1.
-23. **The server default model stays the top-level `model`** (under Q3's recommendation).
+23. **The server default model stays the top-level `model`** (decided, Q3).
     `install/bootstrap.sh` is byte-identical to the base commit's (its sha256, computed on the
     base commit and written into the test as produced, is frozen in the test), and the
     skill's bootstrap command still passes `SQUAD_MODEL=<model>`, with no other `SQUAD_MODEL`
@@ -396,7 +400,7 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
 - **`self-change` (applies):** the PR changes `squad/` (render, a new script, the foreman's SOUL),
   `templates/`, and `.claude/skills/`, which every installed squad receives with the next kit
   update. A human reads the diff.
-- **`open-questions` (applies):** Q3 below is open, so the spec goes to a human.
+- **`open-questions` (does not apply):** Q1, Q2 and Q3 are answered (see Context).
 - **`large-diff` (watch):** two fixtures (a sha256 manifest of 30 lines and a 50-line SOUL) plus
   tests; the gatekeeper checks the size at the checkpoint.
 - **`security` (watch):** agent and model names end up in shell commands the bots run (`--agent`,
@@ -420,11 +424,4 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
 
 ## Open questions
 
-1. **Q3: the server's default model.** Should `SQUAD_MODEL` (`install/bootstrap.sh` L27, L137,
-   merged into the orca user's `~/.claude/settings.json`) stay the profile's top-level `model`,
-   while the overrides apply only per automation (`--model` of each automation) and per worker
-   (`--model` of each worker)? **Recommendation: yes, keep it.** It is the model of what no
-   automation or worker sets (a bot's chat when the owner writes to it), the bootstrap runs before
-   the profile is on the server, and a per-role default cannot live in one global setting.
-   Criterion 23 is written for this answer; the others hold either way. If the answer is no, the
-   spec comes back to change criterion 23.
+None.
