@@ -1,0 +1,712 @@
+#!/usr/bin/env python3
+"""The squad's one way to the forge: forge-neutral verbs, one backend per forge.
+
+Usage:
+    forge.py <verb> -R <owner>/<name> [args]
+
+Verbs (the arguments come in this order, options in any order after them):
+    issue-next     -R <repo> --with <labels> --without <labels>
+    issue-count    -R <repo> --with <labels> --any <labels> [--without <labels>]
+    issue-claim    -R <repo> <n> --with <labels> [--any <labels>] [--without <labels>] --lock <label>
+    issue-take     -R <repo> --any <labels> [--without <labels>] --lock <label>
+    issue-taken    -R <repo> --any <labels> [--without <labels>] --lock <label>
+    issue-list     -R <repo>
+    issue-search   -R <repo> --label <labels> [--search <words>]
+    issue-view     -R <repo> <n>
+    issue-deps     -R <repo> <n>   (trusted `Depends on #n` lines and their state, through deps.py)
+    issue-owner-topic -R <repo> <n>   (`yes` or `no`: the owner's own topic, through owner.py)
+    issue-labels   -R <repo> <n> [--remove <labels>] [--add <labels>]   (at least one)
+    issue-body     -R <repo> <n> --body-file <file>
+    issue-close    -R <repo> <n> --reason not-planned|completed
+    cr-view        -R <repo> <n>
+    cr-diff        -R <repo> <n>
+    cr-checks      -R <repo> <n> [--watch]
+    cr-ready       -R <repo> <n>
+    cr-merge       -R <repo> <n> --method merge|rebase|squash
+    cr-create      -R <repo> --base <branch> --head <branch> --title <title> --body-file <file> [--draft]
+    release-create -R <repo> vX.Y.Z --notes-file <file>
+    run-watch      -R <repo> <run-id>
+    label-create   -R <repo> <name> --color <rrggbb> --description <text>
+    comments       -R <repo> issue|pr <n>   (trusted authors only, through comments.py)
+
+<labels> is a comma-separated list of label names (no whitespace, no `"`, no `,` in a name).
+The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and
+issue-claim --lock refuse it, in any letter case (a usage error). Removing it is not refused.
+Every option value is one argument and never starts with `-`.
+
+The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}.
+Only GitHub is supported for now. Nothing is guessed: a missing or wrong forge.json calls nothing.
+
+issue-count counts the open issues with the --with labels and at least one --any label, leaving
+out those with any --without label.
+
+issue-owner-topic prints `yes` only when the repo belongs to one person's account, #<n> is an
+open issue that account opened, it carries `owner:topic`, and the last time that label was added
+it was by that account, in person. Otherwise `no` (exit 0), or exit 1 when anything cannot be
+read. It only reads, and fails closed.
+
+issue-claim takes the lock label of one issue, so that two runs never work on the same issue. It
+holds an exclusive lock on claim.lock, next to this file, while it re-reads the issue (not the
+search, which lags) and, when the issue is free, adds the --lock label. The issue is free when
+it is open, carries every --with label, at least one --any label (when given), none of the
+--without labels (when given) and not the --lock label. Note that issue-claim --with requires
+every label listed, unlike issue-next, whose search matches any of them. It prints
+"claimed #<n>" when it took the lock.
+
+issue-take is run by an automation's precheck, before its bot starts: it takes the oldest free
+issue (the lowest number) carrying at least one --any label and locks it with the --lock label.
+It lists the open issues of each --any label (not the search), then, under the same lock on
+claim.lock as issue-claim, re-reads the candidates in ascending order with issue-claim's free test
+(at least one --any label in place of --with) and adds the --lock label to the first free one. It
+prints "claimed #<n>" and records the number in taken.json, next to this file: a JSON object whose
+keys are the --any labels sorted and joined with ",", each value the issue numbers taken for that
+key, oldest take first (a number is in the file at most once). For issue-take, exit 4 means no
+free issue.
+
+issue-taken is run by the bot: under the same lock, it goes through its key's list in taken.json,
+newest take first, and re-reads each issue until one is its own (open, carrying the --lock label,
+at least one --any label and none of the --without labels). It prints "#<n> <label>", <label>
+being the first --any label the issue carries, and removes the number from the file. A number
+that is not its own is dropped (its lock is released first when it was blocked after the take);
+one that cannot be read is moved to the front of its list and skipped. For issue-taken, exit 4
+means nothing was taken for the bot, and exit 1 that a number could not be read.
+
+Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 when the forge's
+command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
+and stderr are the helper's own). For issue-claim, exit 4 means the issue is not free (taken,
+or not in the state asked), and nothing else. Unlike the other verbs, issue-claim never passes
+the forge's exit code through: a failed read or edit exits 1.
+"""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, "forge.json")
+CLAIM_LOCK = os.path.join(HERE, "claim.lock")
+QUEUE = os.path.join(HERE, "taken.json")
+USAGE = "usage: forge.py <verb> -R <owner>/<name> [args] (see the head of forge.py for every verb)"
+
+REPO = re.compile(r"[\w.-]+/[\w.-]+")
+NUMBER = re.compile(r"[1-9][0-9]*")
+TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
+COLOR = re.compile(r"[0-9a-fA-F]{6}")
+LABEL = re.compile(r'[^\s",]+')
+# Labels only the owner adds, by hand: forge.py never adds them (compared with casefold()).
+RESERVED = ("owner:topic",)
+
+
+class Usage(Exception):
+    pass
+
+
+class ConfigError(Exception):
+    pass
+
+
+# --- Arguments --------------------------------------------------------------------------------
+
+def number(value, what="number"):
+    if not NUMBER.fullmatch(value):
+        raise Usage(f"the {what} must be a positive whole number without leading zeros, got {value!r}")
+    return value
+
+
+def labels(value):
+    names = value.split(",")
+    if not all(LABEL.fullmatch(n) for n in names):
+        raise Usage(f"labels must be comma-separated names, each non-empty, with no whitespace, '\"' or ',': got {value!r}")
+    return names
+
+
+def text(value):
+    if not value:
+        raise Usage("an option value must not be empty")
+    return value
+
+
+def any_text(value):
+    return value
+
+
+def tag(value):
+    if not TAG.fullmatch(value):
+        raise Usage(f"the tag must look like vX.Y.Z, got {value!r}")
+    return value
+
+
+def color(value):
+    if not COLOR.fullmatch(value):
+        raise Usage(f"the colour must be 6 hexadecimal digits, got {value!r}")
+    return value
+
+
+def label_name(value):
+    if not LABEL.fullmatch(value):
+        raise Usage(f"a label name must be non-empty, with no whitespace, '\"' or ',': got {value!r}")
+    return value
+
+
+def choice(*allowed):
+    def check(value):
+        if value not in allowed:
+            raise Usage(f"expected one of {', '.join(allowed)}, got {value!r}")
+        return value
+    return check
+
+
+def run_id(value):
+    return number(value, "run id")
+
+
+FLAG = object()
+
+# verb: (positionals [(name, check)], options {option: (check or FLAG, required)})
+VERBS = {
+    "issue-next": ([], {"--with": (labels, True), "--without": (labels, True)}),
+    "issue-count": ([], {"--with": (labels, True), "--any": (labels, True), "--without": (labels, False)}),
+    "issue-claim": ([("n", number)], {"--with": (labels, True), "--any": (labels, False),
+                                      "--without": (labels, False), "--lock": (label_name, True)}),
+    "issue-take": ([], {"--any": (labels, True), "--without": (labels, False), "--lock": (label_name, True)}),
+    "issue-taken": ([], {"--any": (labels, True), "--without": (labels, False), "--lock": (label_name, True)}),
+    "issue-list": ([], {}),
+    "issue-search": ([], {"--label": (labels, True), "--search": (text, False)}),
+    "issue-view": ([("n", number)], {}),
+    "issue-deps": ([("n", number)], {}),
+    "issue-owner-topic": ([("n", number)], {}),
+    "issue-labels": ([("n", number)], {"--remove": (labels, False), "--add": (labels, False)}),
+    "issue-body": ([("n", number)], {"--body-file": (text, True)}),
+    "issue-close": ([("n", number)], {"--reason": (choice("not-planned", "completed"), True)}),
+    "cr-view": ([("n", number)], {}),
+    "cr-diff": ([("n", number)], {}),
+    "cr-checks": ([("n", number)], {"--watch": (FLAG, False)}),
+    "cr-ready": ([("n", number)], {}),
+    "cr-merge": ([("n", number)], {"--method": (choice("merge", "rebase", "squash"), True)}),
+    "cr-create": ([], {"--base": (text, True), "--head": (text, True), "--title": (text, True),
+                       "--body-file": (text, True), "--draft": (FLAG, False)}),
+    "release-create": ([("tag", tag)], {"--notes-file": (text, True)}),
+    "run-watch": ([("run_id", run_id)], {}),
+    "label-create": ([("name", label_name)], {"--color": (color, True), "--description": (any_text, True)}),
+    "comments": ([("kind", choice("issue", "pr")), ("n", number)], {}),
+}
+
+
+def parse(argv):
+    """argv (without the program) → (verb, repo, {name: value}). Raises Usage."""
+    if not argv:
+        raise Usage("no verb given")
+    verb = argv[0]
+    if verb not in VERBS:
+        raise Usage(f"unknown verb {verb!r}")
+    if len(argv) < 3 or argv[1] != "-R":
+        raise Usage("-R <owner>/<name> must come right after the verb")
+    repo = argv[2]
+    if repo.startswith("-") or not REPO.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
+        raise Usage(f"the repo must look like owner/name, got {repo!r}")
+    positionals, options = VERBS[verb]
+    rest = argv[3:]
+    args = {}
+    for name, check in positionals:
+        if not rest or rest[0].startswith("-"):
+            raise Usage(f"{verb}: missing <{name}>")
+        args[name] = check(rest.pop(0))
+    while rest:
+        opt = rest.pop(0)
+        if opt not in options:
+            raise Usage(f"{verb}: unexpected argument {opt!r}")
+        if opt in args:
+            raise Usage(f"{verb}: {opt} given twice")
+        check, _ = options[opt]
+        if check is FLAG:
+            args[opt] = True
+            continue
+        if not rest:
+            raise Usage(f"{verb}: {opt} needs a value")
+        value = rest.pop(0)
+        if value.startswith("-"):
+            raise Usage(f"{verb}: the value of {opt} must not start with '-', got {value!r}")
+        args[opt] = check(value)
+    for opt, (check, required) in options.items():
+        if required and opt not in args:
+            raise Usage(f"{verb}: {opt} is required")
+    if verb == "issue-labels" and "--add" not in args and "--remove" not in args:
+        raise Usage("issue-labels: give --add, --remove or both")
+    # Every path that adds a label: issue-labels --add, and the --lock of the lock verbs.
+    added = args.get("--add", []) if verb == "issue-labels" else []
+    if verb in ("issue-claim", "issue-take", "issue-taken"):
+        added = [args["--lock"]]
+    for name in added:
+        if name.casefold() in RESERVED:
+            raise Usage(f"{verb}: the label {name!r} (owner:topic) is reserved for the owner, who adds it by hand")
+    if verb in ("issue-take", "issue-taken"):
+        for opt in ("--any", "--without"):
+            if args["--lock"] in args.get(opt, []):
+                raise Usage(f"{verb}: the --lock label {args['--lock']} must not be in {opt}")
+    return verb, repo, args
+
+
+# --- Config -----------------------------------------------------------------------------------
+
+def load_config():
+    """The forge of forge.json, next to this file. Raises ConfigError, never guesses."""
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        raise ConfigError(f"{CONFIG} not found: render the squad again (render.sh)") from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"{CONFIG} cannot be read ({type(e).__name__})") from None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ConfigError(f"{CONFIG} is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise ConfigError(f"{CONFIG} must hold a JSON object")
+    if "type" not in data:
+        raise ConfigError(f"{CONFIG} has no type")
+    kind = data["type"]
+    if not isinstance(kind, str) or kind not in BACKENDS:
+        raise ConfigError(f"{CONFIG}: unknown forge type {json.dumps(kind)}; supported: {', '.join(sorted(BACKENDS))}")
+    extra = sorted(set(data) - {"type", "url"})
+    if extra:
+        raise ConfigError(f"{CONFIG}: unknown key {json.dumps(extra[0])}")
+    backend = BACKENDS[kind]
+    url = data.get("url")
+    if url not in backend.URLS:
+        raise ConfigError(f"{CONFIG}: url {json.dumps(url)} is not supported for {kind}; "
+                          f"supported: {', '.join(backend.URLS)}")
+    return backend
+
+
+# --- Backends: one class per forge ------------------------------------------------------------
+
+class GitHub:
+    """GitHub, through the gh CLI. The JSON shapes the bots read are gh's field names."""
+
+    URLS = ("https://github.com",)
+    ISSUE_FIELDS = "number,title,body,author,labels,state"
+    CR_FIELDS = "number,title,body,author,labels,state,headRefName,isDraft"
+    REASONS = {"not-planned": "not planned", "completed": "completed"}
+
+    @classmethod
+    def command(cls, verb, repo, a):
+        """The argv to run for a verb (a list, never a string)."""
+        n = a.get("n")
+        if verb == "comments":
+            return [sys.executable, os.path.join(HERE, "comments.py"), "-R", repo, a["kind"], n]
+        if verb == "issue-deps":
+            return [sys.executable, os.path.join(HERE, "deps.py"), "-R", repo, n]
+        if verb == "issue-owner-topic":
+            return [sys.executable, os.path.join(HERE, "owner.py"), "-R", repo, n]
+        if verb == "issue-next":
+            search = f"label:{','.join(a['--with'])} -label:{','.join(a['--without'])}"
+            return ["gh", "issue", "list", "-R", repo, "--state", "open", "--search", search,
+                    "--json", "number", "-q", ".[0].number"]
+        if verb == "issue-count":
+            names = " or ".join(f'.name == "{name}"' for name in a["--any"])
+            query = f"[.[] | select(any(.labels[]; {names}))] | length"
+            if "--without" in a:
+                skip = " or ".join(f'.name == "{name}"' for name in a["--without"])
+                query = f"[.[] | select(any(.labels[]; {names})) | select(any(.labels[]; {skip}) | not)] | length"
+            return ["gh", "issue", "list", "-R", repo, "--state", "open", "--label", ",".join(a["--with"]),
+                    "--json", "labels", "-q", query]
+        if verb == "issue-list":
+            return ["gh", "issue", "list", "-R", repo, "--state", "open", "--limit", "1000",
+                    "--json", "number,labels,body"]
+        if verb == "issue-search":
+            argv = ["gh", "issue", "list", "-R", repo, "--label", ",".join(a["--label"])]
+            if "--search" in a:
+                argv += ["--search", a["--search"]]
+            return argv
+        if verb == "issue-view":
+            return ["gh", "issue", "view", n, "-R", repo, "--json", cls.ISSUE_FIELDS]
+        if verb == "issue-labels":
+            argv = ["gh", "issue", "edit", n, "-R", repo]
+            if "--remove" in a:
+                argv += ["--remove-label", ",".join(a["--remove"])]
+            if "--add" in a:
+                argv += ["--add-label", ",".join(a["--add"])]
+            return argv
+        if verb == "issue-body":
+            return ["gh", "issue", "edit", n, "-R", repo, "--body-file", a["--body-file"]]
+        if verb == "issue-close":
+            return ["gh", "issue", "close", n, "-R", repo, "--reason", cls.REASONS[a["--reason"]]]
+        if verb == "cr-view":
+            return ["gh", "pr", "view", n, "-R", repo, "--json", cls.CR_FIELDS]
+        if verb == "cr-diff":
+            return ["gh", "pr", "diff", n, "-R", repo]
+        if verb == "cr-checks":
+            return ["gh", "pr", "checks", n, "-R", repo] + (["--watch"] if a.get("--watch") else [])
+        if verb == "cr-ready":
+            return ["gh", "pr", "ready", n, "-R", repo]
+        if verb == "cr-merge":
+            return ["gh", "pr", "merge", n, "-R", repo, f"--{a['--method']}", "--delete-branch"]
+        if verb == "cr-create":
+            argv = ["gh", "pr", "create", "-R", repo, "--base", a["--base"], "--head", a["--head"],
+                    "--title", a["--title"], "--body-file", a["--body-file"]]
+            return argv + (["--draft"] if a.get("--draft") else [])
+        if verb == "release-create":
+            return ["gh", "release", "create", a["tag"], "-R", repo, "--notes-file", a["--notes-file"]]
+        if verb == "run-watch":
+            return ["gh", "run", "watch", a["run_id"], "-R", repo]
+        if verb == "label-create":
+            return ["gh", "label", "create", a["name"], "-R", repo, "--color", a["--color"],
+                    "--description", a["--description"], "--force"]
+        raise AssertionError(verb)
+
+    @classmethod
+    def claim_read(cls, repo, n):
+        """argv that prints the issue's state and labels (a read, not the search)."""
+        return ["gh", "issue", "view", n, "-R", repo, "--json", "state,labels"]
+
+    @classmethod
+    def claim_edit(cls, repo, n, lock):
+        """argv that adds the lock label to the issue."""
+        return ["gh", "issue", "edit", n, "-R", repo, "--add-label", lock]
+
+    @classmethod
+    def take_list(cls, repo, label):
+        """argv that lists the open issues carrying one label, with their labels (not the search)."""
+        return ["gh", "issue", "list", "-R", repo, "--state", "open", "--label", label,
+                "--limit", "1000", "--json", "number,labels"]
+
+    @classmethod
+    def take_release(cls, repo, n, lock):
+        """argv that removes the lock label from the issue."""
+        return ["gh", "issue", "edit", n, "-R", repo, "--remove-label", lock]
+
+    @staticmethod
+    def take_issues(raw):
+        """gh's JSON list → [(number, [label names])]. Raises ValueError on an unexpected shape."""
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise ValueError("unexpected list shape")
+        out = []
+        for item in data:
+            if not isinstance(item, dict) or not isinstance(item.get("labels"), list):
+                raise ValueError("unexpected list shape")
+            n = item.get("number")
+            if type(n) is not int or n < 1:
+                raise ValueError("unexpected list shape")
+            out.append((n, [x["name"] for x in item["labels"] if isinstance(x, dict) and isinstance(x.get("name"), str)]))
+        return out
+
+    @staticmethod
+    def claim_state(raw):
+        """gh's JSON → (open, [label names]). Raises ValueError on an unexpected shape."""
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("labels"), list):
+            raise ValueError("unexpected issue shape")
+        names = [x["name"] for x in data["labels"] if isinstance(x, dict) and isinstance(x.get("name"), str)]
+        return str(data.get("state", "")).upper() == "OPEN", names
+
+
+BACKENDS = {"github": GitHub}
+
+
+# --- Main -------------------------------------------------------------------------------------
+
+def not_free(is_open, names, a):
+    """The reason the issue is not free (the first that applies), or None when it is free."""
+    if not is_open:
+        return "closed"
+    for name in a["--with"]:
+        if name not in names:
+            return f"missing {name}"
+    if "--any" in a and not any(name in names for name in a["--any"]):
+        return f"none of {','.join(a['--any'])}"
+    for name in a.get("--without", []):
+        if name in names:
+            return f"has {name}"
+    if a["--lock"] in names:
+        return f"locked by {a['--lock']}"
+    return None
+
+
+def claim(backend, repo, a):
+    """issue-claim: 0 claimed, 4 not free, 1 on any forge failure (never the forge's own code)."""
+    n = a["n"]
+    try:
+        fd = os.open(CLAIM_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as e:
+        sys.stderr.write(f"forge: issue-claim: cannot open {CLAIM_LOCK}: {e.strerror or type(e).__name__}\n")
+        return 1
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        read = backend.claim_read(repo, n)
+        try:
+            proc = subprocess.run(read, check=False, stdout=subprocess.PIPE)
+        except OSError as e:
+            sys.stderr.write(f"forge: could not run {read[0]}: {e.strerror or type(e).__name__}\n")
+            return 1
+        if proc.returncode != 0:
+            sys.stderr.write(f"forge: issue-claim: could not read #{n}\n")
+            return 1
+        try:
+            is_open, names = backend.claim_state(proc.stdout)
+        except (ValueError, TypeError, KeyError):
+            sys.stderr.write(f"forge: issue-claim: could not read #{n}: unexpected answer\n")
+            return 1
+        reason = not_free(is_open, names, a)
+        if reason:
+            sys.stderr.write(f"forge: issue-claim: #{n} is not free ({reason})\n")
+            return 4
+        edit = backend.claim_edit(repo, n, a["--lock"])
+        try:
+            proc = subprocess.run(edit, check=False, stdout=sys.stderr.fileno())
+        except OSError as e:
+            sys.stderr.write(f"forge: could not run {edit[0]}: {e.strerror or type(e).__name__}\n")
+            return 1
+        if proc.returncode != 0:
+            sys.stderr.write(f"forge: issue-claim: could not add {a['--lock']} to #{n}\n")
+            return 1
+        print(f"claimed #{n}", flush=True)
+        return 0
+    finally:
+        os.close(fd)
+
+
+# --- The queue: taken.json --------------------------------------------------------------------
+
+class BadQueue(Exception):
+    pass
+
+
+def queue_key(any_labels):
+    """The queue's key for a list of --any labels: sorted and joined with ','."""
+    return ",".join(sorted(any_labels))
+
+
+def load_queue():
+    """(the queue, its raw bytes or None when absent). Raises BadQueue."""
+    try:
+        with open(QUEUE, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return {}, None
+    except OSError:
+        raise BadQueue() from None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise BadQueue() from None
+    if not isinstance(data, dict):
+        raise BadQueue()
+    for value in data.values():
+        if not isinstance(value, list) or not all(type(x) is int for x in value):
+            raise BadQueue()
+    return data, raw
+
+
+def save_queue(queue):
+    """Replace taken.json atomically (a temporary file in the same folder, then a rename), mode 0600."""
+    fd, tmp = tempfile.mkstemp(prefix=".taken.", suffix=".tmp", dir=HERE)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(queue, f)
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, QUEUE)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def bad_queue():
+    sys.stderr.write(f"forge: {QUEUE} is not a valid queue\n")
+    return 3
+
+
+def open_lock(verb):
+    try:
+        return os.open(CLAIM_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as e:
+        sys.stderr.write(f"forge: {verb}: cannot open {CLAIM_LOCK}: {e.strerror or type(e).__name__}\n")
+        return None
+
+
+def call(verb, argv, stdout=subprocess.PIPE):
+    """Run a forge command: the CompletedProcess, or None when it could not be started."""
+    try:
+        return subprocess.run(argv, check=False, stdout=stdout)
+    except OSError as e:
+        sys.stderr.write(f"forge: {verb}: could not run {argv[0]}: {e.strerror or type(e).__name__}\n")
+        return None
+
+
+def read_issue(verb, backend, repo, n):
+    """(open, [label names]) of issue n, re-read from the forge; None when it cannot be read."""
+    proc = call(verb, backend.claim_read(repo, str(n)))
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        return backend.claim_state(proc.stdout)
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def take(backend, repo, a):
+    """issue-take: 0 took the oldest free issue, 4 no free issue, 1 on any forge failure."""
+    verb, anys, without, lock = "issue-take", a["--any"], a.get("--without", []), a["--lock"]
+    try:
+        load_queue()
+    except BadQueue:
+        return bad_queue()
+    # The list is read before the lock, to keep each hold short; the lock check is the re-read.
+    candidates = set()
+    for label in anys:
+        proc = call(verb, backend.take_list(repo, label))
+        if proc is None:
+            return 1
+        if proc.returncode != 0:
+            sys.stderr.write(f"forge: {verb}: could not list the issues with {label}\n")
+            return 1
+        try:
+            issues = backend.take_issues(proc.stdout)
+        except (ValueError, TypeError, KeyError):
+            sys.stderr.write(f"forge: {verb}: could not list the issues with {label}: unexpected answer\n")
+            return 1
+        for n, names in issues:
+            if any(x in names for x in anys) and not any(x in names for x in without) and lock not in names:
+                candidates.add(n)
+    fd = open_lock(verb)
+    if fd is None:
+        return 1
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        for n in sorted(candidates):
+            proc = call(verb, backend.claim_read(repo, str(n)))
+            if proc is None:
+                return 1
+            if proc.returncode != 0:
+                sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
+                return 1
+            try:
+                is_open, names = backend.claim_state(proc.stdout)
+            except (ValueError, TypeError, KeyError):
+                sys.stderr.write(f"forge: {verb}: could not read #{n}: unexpected answer\n")
+                return 1
+            if not_free(is_open, names, {"--with": [], "--any": anys, "--without": without, "--lock": lock}):
+                continue
+            try:
+                queue, _ = load_queue()
+            except BadQueue:
+                return bad_queue()
+            proc = call(verb, backend.claim_edit(repo, str(n), lock), stdout=sys.stderr.fileno())
+            if proc is None:
+                return 1
+            if proc.returncode != 0:
+                sys.stderr.write(f"forge: {verb}: could not add {lock} to #{n}\n")
+                return 1
+            queue = {k: [x for x in v if x != n] for k, v in queue.items()}
+            key = queue_key(anys)
+            queue[key] = queue.get(key, []) + [n]
+            try:
+                save_queue(queue)
+            except OSError as e:
+                sys.stderr.write(f"forge: {verb}: #{n} is locked but {QUEUE} cannot be written: "
+                                 f"{e.strerror or type(e).__name__}\n")
+                return 1
+            print(f"claimed #{n}", flush=True)
+            return 0
+        sys.stderr.write(f"forge: {verb}: no free issue with {','.join(anys)}\n")
+        return 4
+    finally:
+        os.close(fd)
+
+
+def taken(backend, repo, a):
+    """issue-taken: 0 the topic taken for the bot, 4 nothing taken, 1 when a number could not be read."""
+    verb, anys, without, lock = "issue-taken", a["--any"], a.get("--without", []), a["--lock"]
+    key = queue_key(anys)
+    fd = open_lock(verb)
+    if fd is None:
+        return 1
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            queue, _ = load_queue()
+        except BadQueue:
+            return bad_queue()
+        tried = list(queue.get(key, []))
+        if not tried:
+            sys.stderr.write(f"forge: {verb}: nothing taken for {key}\n")
+            return 4
+        order = list(tried)
+        found = None
+        unreadable = False
+        for n in reversed(tried):
+            state = read_issue(verb, backend, repo, n)
+            if state is not None:
+                is_open, names = state
+                mine = is_open and lock in names and any(x in names for x in anys)
+                if mine and not any(x in names for x in without):
+                    order.remove(n)
+                    found = (n, next(x for x in anys if x in names))
+                    break
+                if mine:
+                    # Blocked after its precheck took it: release the lock the precheck took.
+                    proc = call(verb, backend.take_release(repo, str(n), lock), stdout=sys.stderr.fileno())
+                    if proc is None or proc.returncode != 0:
+                        state = None
+                if state is not None:
+                    order.remove(n)
+                    continue
+            unreadable = True
+            order.remove(n)
+            order.insert(0, n)
+            sys.stderr.write(f'forge: {verb}: cannot read #{n}; it stays in {QUEUE} under "{key}"\n')
+        if order != tried:
+            queue[key] = order
+            try:
+                save_queue(queue)
+            except OSError as e:
+                sys.stderr.write(f"forge: {verb}: {QUEUE} cannot be written: {e.strerror or type(e).__name__}\n")
+                return 1
+        if found:
+            print(f"#{found[0]} {found[1]}", flush=True)
+            return 0
+        if unreadable:
+            return 1
+        sys.stderr.write(f"forge: {verb}: nothing taken for {key}\n")
+        return 4
+    finally:
+        os.close(fd)
+
+
+def main(argv):
+    try:
+        verb, repo, args = parse(argv)
+    except Usage as e:
+        sys.stderr.write(f"forge: {e}\n{USAGE}\n")
+        return 2
+    try:
+        backend = load_config()
+    except ConfigError as e:
+        sys.stderr.write(f"forge: {e}\n")
+        return 3
+    if verb == "issue-claim":
+        return claim(backend, repo, args)
+    if verb == "issue-take":
+        return take(backend, repo, args)
+    if verb == "issue-taken":
+        return taken(backend, repo, args)
+    command = backend.command(verb, repo, args)
+    try:
+        proc = subprocess.run(command, check=False)
+    except OSError as e:
+        sys.stderr.write(f"forge: could not run {command[0]}: {e.strerror or type(e).__name__}\n")
+        return 1
+    rc = proc.returncode
+    return 128 - rc if rc < 0 else rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

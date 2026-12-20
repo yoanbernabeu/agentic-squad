@@ -3,6 +3,42 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.18.0] - 2026-12-20
+
+### Added
+- The squad can now work on a GitLab project, on gitlab.com or on your own GitLab instance. Set
+  `forge: {type: gitlab, url: https://<your-gitlab>}` in the squad's profile: the forge helper
+  then runs every verb through `glab api`, always against that instance URL, and the same bot
+  instructions apply (a PR is a merge request, issue numbers are iids). Works on GitLab Free.
+  ([#45](https://github.com/yoanbernabeu/agentic-squad/issues/45))
+- On GitLab, a comment or a `Depends on` line counts only when its author is a member of the
+  project with the Developer role or above (given directly or through a group). Everyone else is
+  ignored, as on GitHub.
+- New forge helper verbs `comment-create`, `issue-create`, `cr-close` and `run-list`: the bots
+  now do every forge action through the helper and never call `gh` or `glab` directly.
+
+### Notes
+- Nothing changes for a GitHub squad: its rendered instructions do the same thing as before.
+- Not covered yet: installing and signing in `glab`, a GitLab CI guard and the GitLab docs
+  (next topic). The GitLab backend is tested against faked `glab` answers, not yet against a
+  real GitLab instance.
+
+## [0.17.0] - 2026-12-20
+
+### Changed
+- Spec rounds no longer stop a spec that keeps getting better. Spec now asks you only when
+  spec-review stops converging: a point raised in an earlier round comes back (spec-review tags
+  each point `[new]` or `[recurring]`), or a round asks for more changes than the previous one.
+  The number in rule `spec-rounds` stays as a hard ceiling. The template's default becomes
+  "stops converging, or more than 5 round trips". See docs/bots/spec.md.
+  ([#53](https://github.com/yoanbernabeu/agentic-squad/issues/53))
+- The thresholds of `spec-rounds` and `review-rounds` are now read from your
+  `.factory/policy.yaml`, no longer written as a number in the bots' instructions: changing the
+  number in your policy now changes when spec, spec-review, dev and review ask you.
+- Upgrading: run "update" then "sync" as usual. Your `.factory/policy.yaml` is yours: a rule with
+  only a number keeps counting rounds as before. To get the new behaviour, copy the `spec-rounds`
+  wording from `templates/.factory/policy.yaml`.
+
 ## [0.16.0] - 2026-12-20
 
 ### Added

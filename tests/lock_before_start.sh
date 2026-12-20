@@ -229,7 +229,10 @@ f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w"
   local holder=$! i
   for i in $(seq 50); do [ -e "$d/ready" ] && break; sleep 0.1; done
   lb_bg a6w r "${TAKE[@]}" & local p=$!
-  sleep 1; cp "$d/log" "$d/log-held"; ls "$d/home" > "$d/home-held"
+  # Look once the list is logged (not after a fixed time, which a loaded machine can overrun),
+  # while the holder still has the lock.
+  for i in $(seq 200); do grep -qxF "$LIST_RFD" "$d/log" 2> /dev/null && break; kill -0 "$holder" 2> /dev/null || break; sleep 0.01; done
+  cp "$d/log" "$d/log-held"; ls "$d/home" > "$d/home-held"
   wait "$p"; wait "$holder"
 }
 lb_a6wait

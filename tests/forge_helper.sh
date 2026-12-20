@@ -292,7 +292,12 @@ fg_cfg "missing" -
 fg_cfg "not valid JSON" '{"type": "github",'
 fg_cfg "not an object" '["github", "https://github.com"]'
 fg_cfg "with no type" '{"url": "https://github.com"}'
-fg_cfg "type gitlab" '{"type": "gitlab", "url": "https://github.com"}' gitlab
+# #45 (criterion 23) changes this check: gitlab is a supported type now. This home has no
+# forge_gitlab.py, so #45 AC24 applies: exit 3, one 'forge: ' line naming it, no gh call.
+fg_home "$FG/cfg-gitlab" '{"type": "gitlab", "url": "https://gitlab.com"}'
+fg cgitlab "$FG/cfg-gitlab" cr-diff -R o/r 9
+check "#33 AC5 — forge.json type gitlab in a home without forge_gitlab.py (#45 AC24): exit 3, empty stdout, one 'forge: ' line naming forge_gitlab.py, no gh call" \
+  "fg_rc cgitlab 3 && fg_empty cgitlab out && fg_empty cgitlab log && [ \"\$(wc -l < '$FG/run/cgitlab.err')\" = 1 ] && grep -q '^forge: .*forge_gitlab\.py' '$FG/run/cgitlab.err'"
 fg_cfg "type forgejo" '{"type": "forgejo", "url": "https://github.com"}' forgejo
 fg_cfg "type GitHub" '{"type": "GitHub", "url": "https://github.com"}' GitHub
 fg_cfg "type \"\"" '{"type": "", "url": "https://github.com"}' 'github'
@@ -358,7 +363,8 @@ fg_badrender() { # label, forge value (yaml), [type to name]
   check "#33 AC8 — forge $1: render exits 1, one 'render: ' line naming forge${3:+, the type and github}, nothing written" \
     "[ $rc = 1 ] && [ \"\$(wc -l < '$FG/run/r8_$k8.err')\" = 1 ] && grep -q '^render: .*forge' '$FG/run/r8_$k8.err' && [ ! -e '$o' ]$more"
 }
-fg_badrender "{type: gitlab}" '{type: gitlab}' gitlab
+# #45 (criterion 23, AC4) changes this check: {type: gitlab} without a url fails on forge.url.
+fg_badrender "{type: gitlab} (no url, #45 AC4)" '{type: gitlab}'
 fg_badrender "{type: GitHub}" '{type: GitHub}' GitHub
 fg_badrender "{type: github, url: https://gitlab.example.com}" '{type: github, url: https://gitlab.example.com}'
 fg_badrender "{type: github, url: http://github.com}" '{type: github, url: http://github.com}'
@@ -621,4 +627,4 @@ check "#33 AC12 — tests/squads_apart.sh is unchanged" \
   "[ \"\$(sha256sum '$KIT/tests/squads_apart.sh' | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
 
 # --- AC13: everything else passes -------------------------------------------------------------
-check "#33 AC13 — every check of tests/test.sh before this one passes" "[ $fail -eq 0 ]"
+none_failed "#33 AC13 — every check of tests/test.sh before this one passes"
