@@ -126,10 +126,11 @@ gm() { python3 "$GM/gm.py" "$@"; }
 GM_SRC="$(grep -E '^source ' "$KIT/tests/test.sh")"
 # tests/test.sh runs its sections from T_SECTIONS (tests/<name>.sh, in the order they print), then
 # sources what comes after them: guardrails is the last section, after agent_per_role, and the last
-# two source lines are guardrails/mutations.sh, then no_past_state.sh.
+# three source lines are guardrails/mutations.sh, update_from_main.sh (#60 AC19: just before
+# no_past_state.sh), then no_past_state.sh.
 GM_SECS="$(sed -n '/^T_SECTIONS="/,/"$/p' "$KIT/tests/test.sh" | sed 's/^T_SECTIONS=//' | tr -d '"' | tr -s ' \t' '\n' | grep .)"
 gm_order() {
-  printf '%s\n' "$GM_SRC" | tail -2 | cmp -s - <(printf '%s\n' 'source "$KIT/tests/guardrails/mutations.sh"' 'source "$KIT/tests/no_past_state.sh"') &&
+  printf '%s\n' "$GM_SRC" | tail -3 | cmp -s - <(printf '%s\n' 'source "$KIT/tests/guardrails/mutations.sh"' 'source "$KIT/tests/update_from_main.sh"' 'source "$KIT/tests/no_past_state.sh"') &&
     [ "$(printf '%s\n' "$GM_SECS" | tail -1)" = guardrails ] && [ "$(printf '%s\n' "$GM_SECS" | grep -cx guardrails)" = 1 ] &&
     printf '%s\n' "$GM_SECS" | grep -qx agent_per_role
 }
