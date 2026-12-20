@@ -206,4 +206,4 @@ check "#31 control — the reopen check fails on a discovery SOUL that says reop
 check "#31 control — the duplicate-edit check fails when step 5 also edits the title" "cf_bad ac9 '$DS' '--body-file=>--title x --body-file'"
 
 # --- AC13: the whole run -----------------------------------------------------------------------
-check "#31 AC13 — every check before this one passes" "[ $fail -eq 0 ]"
+none_failed "#31 AC13 — every check before this one passes"
