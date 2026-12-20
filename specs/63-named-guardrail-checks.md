@@ -312,8 +312,10 @@ Terms used below:
 
 The next criteria are checked by `tests/guardrails/mutations.sh`, sourced by `tests/test.sh`
 just after `tests/guardrails.sh`. It works only in copies of the kit in a temporary directory:
-a **kit copy** holds the kit's files without `.git/` and without any `node_modules/` (as
-`tests/no_past_state.sh` copies them), and writes nothing in the kit. **Refreshing the
+a **kit copy** is built the way `tests/no_past_state.sh` builds its nested run's copy: it holds
+the files that `git ls-files -z -co --exclude-standard` lists in the kit, without any
+`node_modules/`, then `git init -b main` and one commit, with no remote (so `git ls-files` in
+`tests/test.sh` and `tests/squads_apart.sh` works in it); building it writes nothing in the kit. **Refreshing the
 snapshots** of a kit copy means: rewriting `tests/fixtures/render.before-54/`,
 `tests/fixtures/render.before-38.sha256` and `tests/fixtures/files.sha256` from the copy's own
 `squad/render.py` and files, exactly as `tests/fixtures/SNAPSHOTS.md` (criterion 13) says to do by
@@ -391,8 +393,8 @@ when it does not occur exactly once, the check fails with
     `GUARDRAILS_AC14_RESULT` before `tests/no_past_state.sh` runs; a run with `NPS_INNER=1` in
     which that file exists prints the two criterion-14 check lines from it. A run with
     `NPS_INNER=1` and no such file runs criterion 14 itself. (Criterion 14 works in its own kit
-    copy without `.git/`, so its result cannot depend on the kit's history: reusing it does not
-    weaken #37.)
+    copy with one commit and no remote, as #37's nested run, so its result cannot depend on the
+    kit's history: reusing it does not weaken #37.)
 
 ### Policy, docs and changelog
 
