@@ -12,6 +12,7 @@ Verbs (the arguments come in this order, options in any order after them):
     issue-search   -R <repo> --label <labels> [--search <words>]
     issue-view     -R <repo> <n>
     issue-deps     -R <repo> <n>   (trusted `Depends on #n` lines and their state, through deps.py)
+    issue-owner-topic -R <repo> <n>   (`yes` or `no`: the owner's own topic, through owner.py)
     issue-labels   -R <repo> <n> [--remove <labels>] [--add <labels>]   (at least one)
     issue-body     -R <repo> <n> --body-file <file>
     issue-close    -R <repo> <n> --reason not-planned|completed
@@ -27,6 +28,8 @@ Verbs (the arguments come in this order, options in any order after them):
     comments       -R <repo> issue|pr <n>   (trusted authors only, through comments.py)
 
 <labels> is a comma-separated list of label names (no whitespace, no `"`, no `,` in a name).
+The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and
+issue-claim --lock refuse it, in any letter case (a usage error). Removing it is not refused.
 Every option value is one argument and never starts with `-`.
 
 The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}.
@@ -34,6 +37,11 @@ Only GitHub is supported for now. Nothing is guessed: a missing or wrong forge.j
 
 issue-count counts the open issues with the --with labels and at least one --any label, leaving
 out those with any --without label.
+
+issue-owner-topic prints `yes` only when the repo belongs to one person's account, #<n> is an
+open issue that account opened, it carries `owner:topic`, and the last time that label was added
+it was by that account, in person. Otherwise `no` (exit 0), or exit 1 when anything cannot be
+read. It only reads, and fails closed.
 
 issue-claim takes the lock label of one issue, so that two runs never work on the same issue. It
 holds an exclusive lock on claim.lock, next to this file, while it re-reads the issue (not the
@@ -66,6 +74,8 @@ NUMBER = re.compile(r"[1-9][0-9]*")
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 COLOR = re.compile(r"[0-9a-fA-F]{6}")
 LABEL = re.compile(r'[^\s",]+')
+# Labels only the owner adds, by hand: forge.py never adds them (compared with casefold()).
+RESERVED = ("owner:topic",)
 
 
 class Usage(Exception):
@@ -143,6 +153,7 @@ VERBS = {
     "issue-search": ([], {"--label": (labels, True), "--search": (text, False)}),
     "issue-view": ([("n", number)], {}),
     "issue-deps": ([("n", number)], {}),
+    "issue-owner-topic": ([("n", number)], {}),
     "issue-labels": ([("n", number)], {"--remove": (labels, False), "--add": (labels, False)}),
     "issue-body": ([("n", number)], {"--body-file": (text, True)}),
     "issue-close": ([("n", number)], {"--reason": (choice("not-planned", "completed"), True)}),
@@ -200,6 +211,10 @@ def parse(argv):
             raise Usage(f"{verb}: {opt} is required")
     if verb == "issue-labels" and "--add" not in args and "--remove" not in args:
         raise Usage("issue-labels: give --add, --remove or both")
+    added = args.get("--add", []) if verb == "issue-labels" else [args["--lock"]] if verb == "issue-claim" else []
+    for name in added:
+        if name.casefold() in RESERVED:
+            raise Usage(f"{verb}: the label {name!r} (owner:topic) is reserved for the owner, who adds it by hand")
     return verb, repo, args
 
 
@@ -254,6 +269,8 @@ class GitHub:
             return [sys.executable, os.path.join(HERE, "comments.py"), "-R", repo, a["kind"], n]
         if verb == "issue-deps":
             return [sys.executable, os.path.join(HERE, "deps.py"), "-R", repo, n]
+        if verb == "issue-owner-topic":
+            return [sys.executable, os.path.join(HERE, "owner.py"), "-R", repo, n]
         if verb == "issue-next":
             search = f"label:{','.join(a['--with'])} -label:{','.join(a['--without'])}"
             return ["gh", "issue", "list", "-R", repo, "--state", "open", "--search", search,
