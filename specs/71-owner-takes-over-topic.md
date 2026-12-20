@@ -135,12 +135,19 @@ Terms used below:
    - **(b)** #3 with the input label, HO and BL: exit 4, no edit call;
    - **(c)** #3 with the input label and HO, #5 with the input label only: exit 0, stdout `claimed #5`, the only edit call adds IP to #5;
    - **(d)** #3 with the input label, HO and IP: exit 4, no edit call.
-   And when the discovery precheck runs, the `gh issue list` call it makes has a `--search`
-   value ending with `-label:<support>:triaged,factory:blocked,factory:human-owned`; when the
-   relay precheck runs, the `-q` query of its `gh issue list` call holds
-   `.name == "factory:human-owned"` in the part that drops issues (`… | not)`), and with the
-   fake gh answering one open issue carrying `factory:needs-human`, `human:go` and HO, the
-   precheck prints `0` and exits non-zero.
+   The discovery and relay prechecks are checked on their argv only, as the fake gh logs it
+   (it logs every call before it answers; it does not answer `issue list --search …` or
+   `issue list … -q …`, exits 99 on them, and applies no `-q` query, so these two checks look
+   at the log line and not at the precheck's exit code):
+   - when the discovery precheck runs, its logged `gh issue list` line holds
+     `--search label:<support> -label:<support>:triaged,factory:blocked,factory:human-owned --json number -q .[0].number`;
+   - when the relay precheck runs, its logged `gh issue list` line holds
+     `--label factory:needs-human`, and its `-q` text holds
+     `select(any(.labels[]; .name == "factory:in-progress" or .name == "factory:human-owned") | not)`.
+   What the relay precheck does with that query is then gh's own `-q`: on one open issue
+   carrying `factory:needs-human`, `human:go` and HO, `forge.py issue-count …` prints `0` and
+   the whole precheck exits 1 (`grep -qv '^0$'` prints nothing). This is stated, not run by the
+   tests.
 
 ### `forge.py`
 
@@ -229,16 +236,16 @@ Terms used below:
     headed `**Topics the owner has taken over**` whose text says all of the following:
     - `factory:human-owned` means {{owner}} has taken the topic out of the squad, for good;
     - such a topic is never taken, from any label (precheck, step 0, step 1, `issue-claim`);
-    - no action at all touches it or its PR: no comment, no label change, no body edit, no
+    - no action touches it or its PR: no comment, no label change, no body edit, no
       commit or push on its branch, no comment on, review of, change to, readying, merging or
       closing of its PR; this includes every action that "Topics that wait for other topics"
-      allows on a blocked topic;
+      allows on a blocked topic; the run under way of the last point is the only exception;
     - you never add or remove `factory:human-owned`, and you never work around it: no new topic
       or PR for the same work, no work on its branch, no request to {{owner}} to remove it;
     - reading it is allowed (a status report, a duplicate or link check);
-    - a run that already held `factory:in-progress` when the label appeared finishes and
-      releases its lock as usual; that is the only label change a bot ever makes on such a
-      topic.
+    - a run that already held `factory:in-progress` when `factory:human-owned` appeared
+      finishes its step as usual (its comments, PR work, hand-over or escalation included) and
+      releases its lock; this is the only exception to "no action touches it".
 
 15. **"What you may do" and "What you never do".** Given every role SOUL,
     when these two parts are read,
@@ -272,9 +279,13 @@ Terms used below:
 
 19. **A run under way is not interrupted.** Given the shared rules of every role SOUL,
     when they are read,
-    then they say (criterion 14) that a run under way finishes and releases its lock as usual.
+    then they hold criterion 14's last point: a run that already held `factory:in-progress`
+    when `factory:human-owned` appeared finishes its step as usual (its comments, PR work,
+    hand-over or escalation included), and this is the only exception to "no action touches
+    it".
     And given the home and the fake gh, with #7 carrying `factory:ready-for-dev`, IP and HO
-    (the owner labelled it during a dev run):
+    (the owner labelled it during a dev run), the run's hand-over is not refused and no later
+    run takes the topic:
     - `issue-labels -R o/r 7 --remove factory:ready-for-dev,factory:in-progress --add factory:in-review` exits 0;
     - then the review precheck of criterion 2 run on #7 alone (`factory:in-review`, HO) exits 4
       with no edit call.
@@ -408,9 +419,11 @@ only behaviour change is that nothing changes.
   format change, no dependency, no open question).
 - **`untrusted-instructions`** (always): the issue body holds no instruction aimed at an agent,
   no command and no external URL to fetch.
-- Behaviour risk: the label is checked only when a bot takes a topic. A run under way when the
-  owner adds it finishes its step (and may hand over to the next label, or escalate); this is
-  the decided behaviour (criterion 19), and the docs tell the owner to wait for the lock to go.
+- Behaviour risk: the label is checked only when a bot takes a topic. A run that already held
+  `factory:in-progress` when `factory:human-owned` appeared finishes its step as usual (its
+  comments, PR work, hand-over or escalation included) and releases its lock; this is the only
+  exception to "no action touches it" and the decided behaviour (criteria 14 and 19). No later
+  run takes the topic, and the docs tell the owner to wait for the lock to go.
 - Behaviour risk: if the owner removes the label later, the bots may take the topic again at
   the step label it still carries. This is not a hand-back flow; the docs say so (criterion 25).
 
