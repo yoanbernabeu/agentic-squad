@@ -318,13 +318,25 @@ All of these go to the second topic (install and docs) or stay where they are:
 
 - **self-change**: the PR adds a file under `templates/` that GitLab squads will copy into their
   project; a human reads the diff.
-- **security**: the guard is the squad's lane enforcement. On GitLab, the CI configuration lives in
-  `.gitlab-ci.yml` and `.gitlab/`, which the default `paths.protected` (`.github/`, `.factory/`)
-  does not cover, and an MR pipeline runs the MR's own CI configuration: a dev commit that removes
-  the include or edits the job passes unless the owner protects those paths. The rules stay the
-  same as on GitHub (Yoan's decision); the header comment says what to add (criterion 6, tested in
-  criterion 13), and the second topic puts it in the install and docs. Fork MRs are not guarded in
-  any useful way (out of scope).
+- **security**: the guard is the squad's lane enforcement, and **a merge request can switch off
+  its own guard on GitLab**. An MR pipeline runs the MR's own CI configuration: a commit that
+  removes the include leaves the pipeline with no `factory-guard` job, so nothing fails; a commit
+  that rewrites the job (for example the script of `.gitlab/factory-guard.gitlab-ci.yml`) runs the
+  rewritten job, which can pass. On GitLab Free no per-job required check catches a missing job.
+  **Protecting `.gitlab-ci.yml` and `.gitlab/` does not stop this**: it only catches commits that
+  touch those paths and leave the guard as it is (criterion 13), which is why the header comment
+  still tells the owner to add them (criterion 6) and the second topic puts that in the install
+  and docs. What is left to catch a disabled or rewritten guard: the human who reads the MR's diff
+  before merge (a change to `.gitlab-ci.yml` or `.gitlab/` in a squad MR is the signal), and the
+  review bot. A stronger mitigation is a follow-up for the second topic, not a requirement here:
+  for example, the project setting that reads the CI configuration file from another project,
+  which the MR cannot change (to check on GitLab Free, with what it costs the project's own
+  pipelines). GitHub has the same caveat: `factory-guard.yml` runs on `pull_request`, so the
+  workflow file comes from the PR, and a PR that rewrites it runs the rewritten guard; a PR that
+  deletes it reports no `guard` check, which blocks the merge only if the owner made that check
+  required in branch protection or a ruleset, which the kit does not set up today. The rules stay
+  the same as on GitHub (Yoan's decision). Fork MRs are not guarded in any useful way (out of
+  scope).
 - **new-dependency**: GitLab projects' CI pulls `bash:5.3-alpine3.25` and the Alpine packages
   `git` and `yq-go`: a pinned image tag, but packages follow Alpine 3.25's repository (a yq-go
   minor bump is possible). Self-hosted runners without access to Docker Hub or the Alpine mirror
