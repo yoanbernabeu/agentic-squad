@@ -3,6 +3,15 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Added
+- factory-guard on GitLab CI: `templates/.gitlab/factory-guard.gitlab-ci.yml` runs the same lane
+  checks as the GitHub workflow in merge request pipelines (GitLab Free). Copy it into your project
+  as `.gitlab/factory-guard.gitlab-ci.yml`, include it from `.gitlab-ci.yml`, and add `.gitlab/` and
+  `.gitlab-ci.yml` to `paths.protected`. Nothing changes for a GitHub squad.
+  ([#46](https://github.com/yoanbernabeu/agentic-squad/issues/46))
+
 ## [0.18.0] - 2026-12-20
 
 ### Added
