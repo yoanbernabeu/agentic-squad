@@ -324,6 +324,11 @@ def main():
                     if prefix_of(p):
                         auto["name"] = f"{prefix_of(p)}: {auto['name']}"
                 header = "# Rendered by squad/render.py for " + p["repo"] + ". Edit the kit, not this file.\n"
+                # Keep the kit's head comment (what a precheck does), which yaml.safe_dump drops.
+                for line in text.split("\n"):
+                    if not line.startswith("#"):
+                        break
+                    header += line + "\n"
                 text = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=200)
         (out / name).write_text(text)
 

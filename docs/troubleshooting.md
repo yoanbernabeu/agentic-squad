@@ -11,6 +11,32 @@ Its precheck exits non-zero, so the run is skipped silently. Run the precheck by
 `orca` user (`orca-ide automations show <id>` prints it). Common causes: `gh` is not signed in for
 the `orca` user, or the label in the precheck does not exist on the repo.
 
+## A topic keeps `factory:in-progress` and no bot works on it
+A run whose precheck locked the topic did not start, or stopped early (it crashed or timed out).
+Check that no run is still working on it, then remove `factory:in-progress` by hand
+(`gh issue edit <n> -R <repo> --remove-label factory:in-progress`); an automatic cleanup is #35.
+It does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
+just took (`forge.py issue-take`, then `forge.py issue-taken`), and only a run whose own precheck
+took nothing newer (for example "Run now") is handed this one. The issue's number may stay in
+`taken.json`, in the squad's home. For an issue that still exists this needs no hand edit: it is
+dropped by the next `issue-taken` that reaches it once the issue is unlocked, or replaced by the
+next `issue-take` of that issue.
+
+## A bot stops with `forge: issue-taken: cannot read #<n>`
+`gh` cannot read issue `<n>`. When that lasts (the issue was deleted, transferred or converted to
+a discussion after its precheck took it), the scheduled runs still work, but `#<n>` stays in
+`taken.json` and every run of that bot started by hand stops on it while it is alone in its list.
+Then, and only then, remove it by hand. Check first that the issue is really gone
+(`gh issue view <n> -R <repo>`); if it is only a passing `gh` error, wait instead. Run this as
+the `orca` user, with `<home>` the squad's home:
+
+```sh
+flock <home>/claim.lock python3 -c 'import json, sys; p, n = sys.argv[1], int(sys.argv[2]); q = json.load(open(p)); json.dump({k: [x for x in v if x != n] for k, v in q.items()}, open(p, "w"))' <home>/taken.json <n>
+```
+
+It holds `claim.lock` (the lock the forge helper's verbs take) while it removes `<n>` from every
+list, and keeps every other number in order and the file's mode.
+
 ## The release is tagged but GitHub Pages refuses to deploy
 The `github-pages` environment only accepts the default branch. Allow tags:
 `gh api -X POST repos/<repo>/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`.
