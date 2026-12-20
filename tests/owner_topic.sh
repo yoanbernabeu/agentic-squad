@@ -811,8 +811,9 @@ elif what == "usage":
     assert re.search(r"^ +issue-owner-topic +-R <repo> <n>", doc, re.M), "usage header lacks issue-owner-topic"
     assert re.search(r"owner:topic", doc) and re.search(r"reserved", doc, re.I), "usage header does not say owner:topic is reserved"
 elif what == "changelog":
-    top = t.split("\n## ")[1]
-    assert "skip_for_owner_topics" in top or "owner:topic" in top, "no entry in the latest section"
+    # Unreleased or any released version: a release moves the entry out of Unreleased.
+    body = t.split("\n## ", 1)[1]
+    assert "skip_for_owner_topics" in body or "owner:topic" in body, "no entry under any ## section"
 PY
 check "#54 AC15 — docs/bots/po.md 'Asks you': always, unless skip_for_owner_topics is on and the topic carries owner:topic added by you (S or M, Go, no question, no other rule)" \
   "python3 '$OT/docs.py' asks '$KIT/docs/bots/po.md'"
@@ -824,4 +825,4 @@ check "#54 AC15 — templates/.factory/policy.yaml holds '# skip_for_owner_topic
   "python3 '$OT/docs.py' template '$KIT/templates/.factory/policy.yaml'"
 check "#54 AC15 — the usage header of squad/forge.py lists 'issue-owner-topic -R <repo> <n>' and says owner:topic is reserved" \
   "python3 '$OT/docs.py' usage '$KIT/squad/forge.py'"
-check "#54 AC15 — CHANGELOG.md has an entry for it in its latest section" "python3 '$OT/docs.py' changelog '$KIT/CHANGELOG.md'"
+check "#54 AC15 — CHANGELOG.md has an entry for it (Unreleased or a release)" "python3 '$OT/docs.py' changelog '$KIT/CHANGELOG.md'"

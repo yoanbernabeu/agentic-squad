@@ -25,7 +25,10 @@ and opened as a draft PR. Every test and every line of code that follows is chec
   ```
 
 - **Hands over to:** [spec-review](spec-review.md), with `factory:spec-review`.
-- **Asks you:** after a third round trip with spec-review (rule `spec-rounds`).
+- **Asks you:** when spec-review stops converging (a point comes back, or a round asks for more
+  changes than the previous one), or past the ceiling of rule `spec-rounds` in
+  `.factory/policy.yaml`. The template default is "spec-review stops converging …, or
+  more than 5 round trips"; a policy with only a number keeps the count alone.
 
 ## What it does
 
@@ -48,8 +51,11 @@ For a new spec:
 3. Commits, pushes and opens a draft PR that closes the issue.
 4. Comments on the issue with the PR link and a summary of the criteria.
 
-For a spec to fix, it reads spec-review's verdict, applies the fixes on the same branch and
-answers point by point.
+For a spec to fix, it reads spec-review's verdicts on the PR, then checks rule `spec-rounds`:
+a point spec-review tagged `[recurring]`, a round with more points than the previous one, an
+untagged point, or a round past the ceiling makes it ask you, with the signal named. Otherwise it
+applies the fixes on the same branch and answers point by point. Your Go covers one verdict: the
+next one is checked again.
 
 ## What it never does
 

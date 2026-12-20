@@ -25,8 +25,9 @@ tests or the spec.
   ```
 
 - **Hands over to:** [review](review.md), with `factory:in-review`.
-- **Asks you:** when it cannot make the tests pass after 3 serious attempts (rule
-  `dev-attempts`), or when `factory-guard` fails (rule `guard-violation`).
+- **Asks you:** when it cannot make the tests pass within the attempts that rule `dev-attempts`
+  in `.factory/policy.yaml` allows (default: 3 attempts), or when `factory-guard` fails (rule
+  `guard-violation`).
 
 ## What it does
 

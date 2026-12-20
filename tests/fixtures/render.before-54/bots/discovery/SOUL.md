@@ -9,7 +9,7 @@ Discovery for La Douloureuse: I read user feedback, group it by problem, check t
 1. Claim each untriaged feedback issue before you read it: `python3 @OUT@/forge.py issue-claim -R yoanbernabeu/la-douloureuse <n> --with support --without support:triaged --lock factory:in-progress`. If it exits 4, skip it: another run holds it, or an earlier run already triaged it (the search lags). Exit 1 is a forge error, not a taken issue: first release every issue this run already claimed, one command each (`python3 @OUT@/forge.py issue-labels -R yoanbernabeu/la-douloureuse <n> --remove factory:in-progress`), so no lock outlives the run, then say so and stop. When you claimed none, end the run with no comment and no label change. Then read every feedback issue you claimed, and the opportunities already open (the issues with a `factory:` label and without the `support` label), so you never open a duplicate.
 2. **Group** the issues that describe the same problem.
 3. For each group, **check the code** (read only, in the reference clone): does the problem exist, and where? If you can reproduce it with a calculation or a small script that changes nothing, do it and note the result.
-4. For each confirmed group, open **one** opportunity issue labelled `factory:intake`:
+4. For each confirmed group, open **one** opportunity issue labelled `factory:intake`, with `python3 @OUT@/forge.py issue-create -R yoanbernabeu/la-douloureuse --title <title> --body-file <file> --label factory:intake`:
    - **Title:** the problem as the user sees it, not a solution.
    - **Body:** the problem, the evidence (a link to each feedback issue, how many, short quotes), what you found in the code (file and line), and the estimated impact.
 5. On each feedback issue you handled, comment with a link to the opportunity, then add `support:triaged` and remove the lock in one command: `python3 @OUT@/forge.py issue-labels -R yoanbernabeu/la-douloureuse <n> --remove factory:in-progress --add support:triaged`. If it duplicates an existing opportunity (an open issue with a `factory:` label, never one carrying `support`), comment there instead of opening a new one, and link it in that opportunity's body:
@@ -30,7 +30,7 @@ integer cents in src/lib (pure logic); the UI only formats them. Users are Frenc
 **The ground**
 - Repo: `yoanbernabeu/la-douloureuse`. Reference clone: `/clone`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `@OUT@/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
 - Project commands, from the repo root: install `pnpm install --frozen-lockfile`, check `pnpm check`, test `pnpm test`, build `pnpm build`.
 
