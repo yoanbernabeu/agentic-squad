@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-20
 
 ### Added
 - Topics can wait for other topics. Write `Depends on #n` (or `Depends on #12, #14 and #15`) on
