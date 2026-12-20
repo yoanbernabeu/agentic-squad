@@ -143,12 +143,17 @@ criterion 12, which define the decision that the SOUL text of criteria 10 and 11
    Given a copy of `$TMP/tpl` whose `.factory/policy.yaml` is the template's with `more than 5`
    replaced by `more than 7` (in `spec-rounds`), `more than 2` replaced by `more than 4` (in
    `review-rounds`) and `after 3 attempts` replaced by `after 6 attempts` (in `dev-attempts`),
-   When it is rendered to `<out7>` and the unchanged `$TMP/tpl` to `<out5>`,
+   When it is rendered to `<out7>` and the unchanged `$TMP/tpl` to `<out5>`, both renders with
+   the same `--clone /srv/squad-clone` and the same `--kit /srv/squad-kit` (fixed strings, so
+   `{{clone}}` and `{{kit}}` do not carry the two different `--project` paths or depend on where
+   the kit runs),
    Then `<out7>/policy.yaml` contains `more than 7 round trips between spec and spec-review`,
    `more than 4 round trips between review and dev` and `after 6 attempts`; and
    `bots/spec/SOUL.md`, `bots/review/SOUL.md`, `bots/dev/SOUL.md` and `bots/spec-review/SOUL.md`
-   are byte-identical between `<out7>` and `<out5>` once each `--out` path is replaced by the same
-   token. The number lives in the policy only, so the bots read the owner's number.
+   are byte-identical between `<out7>` and `<out5>` once each `--out` path (the value of
+   `{{squad_home}}`, the only placeholder left that differs) is replaced by the same token: of the
+   files compared, only `policy.yaml` differs. The number lives in the policy only, so the bots
+   read the owner's number.
 
 ### The tags (spec-review writes them)
 
@@ -288,7 +293,10 @@ criterion 12, which define the decision that the SOUL text of criteria 10 and 11
 - `templates/.factory/policy.yaml` L26-27: new `spec-rounds` wording (criterion 1).
 - `docs/bots/spec.md` L28, `docs/bots/review.md` L16, `docs/bots/dev.md` L28-29,
   `docs/bots/spec-review.md` L11, L19-20, L28-30 (criterion 14).
-- `tests/test.sh`: the checks of criteria 1-11, 13 and 14.
+- `tests/test.sh`: the checks of criteria 1-11, 13 and 14. Criterion 6's two renders pass
+  `--clone` and `--kit` with fixed values: `render.py` puts the resolved `--project` path into
+  `{{clone}}` when `--clone` is absent (L297), and `{{clone}}` is in the spec and dev SOULs and in
+  `COMMON.md`, appended to every SOUL.
 - **Data format:** the tags are plain text at the start of a numbered line in a PR comment:
   `<n>. [new] …` and `<n>. [recurring] (round <r>, point <p>) …` (GitHub Markdown shows them as
   written; `] (` with a space is not a link). No hidden marker, no stored data change, no change
