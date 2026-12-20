@@ -151,7 +151,8 @@ every call (argv), and answers:
    `factory:ready-for-spec,factory:spec-changes`), each value the list of issue numbers (JSON
    integers) taken for that key, oldest take first. A number is in the queue at most once, across
    all keys (one issue is one topic): a successful `issue-take` of `#n` first removes every
-   occurrence of `n` from **every** key's list, then appends `n` to its own key's list; other
+   occurrence of `n` from **every** key's list, then appends `n` to the end of its own key's
+   list (so a number taken again becomes the newest take of its key, criterion 13); other
    numbers and their order are untouched, and a key whose list becomes empty stays, as `[]`.
    Both happen in the same atomic write, under the same `flock`. The file is replaced atomically
    (written to a temporary file in the same folder, then renamed), only while the `flock` is
@@ -163,7 +164,8 @@ every call (argv), and answers:
     `issue-take -R o/r --any factory:ready-for-dev --without factory:blocked --lock factory:in-progress`
     runs, then it prints `claimed #7`, exits 0, and the queue is exactly
     `{"factory:ready-for-dev": [7]}`, not `[7, 7]`. Given `{"factory:ready-for-dev": [7, 9]}`
-    and #7 free as above, the queue afterwards is exactly `{"factory:ready-for-dev": [9, 7]}`.
+    and #7 free as above, the queue afterwards is exactly `{"factory:ready-for-dev": [9, 7]}`
+    (#7 is now the newest take).
     Across keys: given `{"factory:ready-for-spec,factory:spec-changes": [15, 7]}` and #7 free
     with `factory:ready-for-dev` (its label changed since), the same take leaves exactly
     `{"factory:ready-for-spec,factory:spec-changes": [15], "factory:ready-for-dev": [7]}`; given
@@ -185,66 +187,91 @@ every call (argv), and answers:
 12. **Syntax.** `forge.py issue-taken -R <repo> --any <labels> [--without <labels>] --lock <label>`,
     validated as `issue-take` (criterion 2). The docstring lists it.
 13. **The bot gets the topic taken for it.** Under the same `flock`, the verb goes through its
-    key's list (key as in criterion 9) in order, each number of the list as it was when the verb
-    started at most once, and views each issue (`issue view <n> -R <repo> --json state,labels`)
-    until one is its own. The issue is **its own** when it is open, carries the `--lock` label, at
+    key's list (key as in criterion 9) **newest take first**: from the end of the list to its
+    start, the last number appended tried first, each number of the list as it was when the verb
+    started at most once. So in the normal case a run gets the topic its own precheck just took,
+    and an older number is tried only when no newer one is its own. It views each issue
+    (`issue view <n> -R <repo> --json state,labels`) until one is its own. The issue is **its own** when it is open, carries the `--lock` label, at
     least one `--any` label and none of the `--without` labels.
     Own: the number is removed from the queue; stdout is exactly `#<n> <label>` and a newline,
     where `<label>` is the first label of `--any`, in the order given, that the issue carries;
     exit 0; no `issue edit`. Given the queue `{"factory:ready-for-dev": [7, 9]}` and both issues
-    locked with `factory:ready-for-dev`, the first call prints `#7 factory:ready-for-dev` and
-    leaves `[9]`, the second prints `#9 factory:ready-for-dev` and leaves `[]`.
+    locked with `factory:ready-for-dev`, the first call views only #9, prints
+    `#9 factory:ready-for-dev` and leaves `[7]`; the second prints `#7 factory:ready-for-dev` and
+    leaves `[]`.
 14. **Not its own: dropped, next one.** A number whose issue is not its own is removed from the
-    queue and the next number of the list is tried. When that issue is open, carries the
+    queue and the next number (the next older take) is tried. When that issue is open, carries the
     `--lock` label and at least one `--any` label but also a `--without` label (it was blocked
     after its precheck took it, so no bot may work on it), the verb first releases the lock the
     precheck took: `issue edit <n> -R <repo> --remove-label <lock>` (exactly one such call), then
     drops it. In every other case (closed, lock gone, no `--any` label left) it runs no
-    `issue edit`. Given the queue `[4, 9]` with #4 carrying `factory:ready-for-dev`,
-    `factory:blocked` and the lock, and #9 its own: logs `issue edit 4 -R o/r --remove-label
-    factory:in-progress`, prints `#9 factory:ready-for-dev`, leaves `[]`.
+    `issue edit`. Given the queue `[9, 4]` (#4 the newest take) with #4 carrying
+    `factory:ready-for-dev`, `factory:blocked` and the lock, and #9 its own: logs
+    `issue edit 4 -R o/r --remove-label factory:in-progress`, prints `#9 factory:ready-for-dev`, leaves `[]`.
 15. **Nothing taken for the bot.** Given no list for the key, an empty one, or only numbers found
     not its own (none that could not be read, criterion 16), the verb exits **4**, prints nothing
     on stdout and `forge: issue-taken: nothing taken for <key>` on stderr; the numbers found not
     its own are no longer in the queue. Other keys are never changed.
-16. **A number that cannot be read is kept, at the end, and skipped.** When the `issue view` of a
-    number (or the release's `issue edit`, criterion 14) exits non-zero or prints an unexpected
-    answer, the verb does not stop there: it moves that number to the **end** of its key's list
-    (in the same atomic write as the call's other queue changes, criterion 9), writes exactly the
+16. **A number that cannot be read is kept, at the front, and skipped.** When the `issue view` of
+    a number (or the release's `issue edit`, criterion 14) exits non-zero or prints an unexpected
+    answer, the verb does not stop there: it moves that number to the **front** of its key's list
+    (the oldest position, so it is tried last and never ahead of a fresh take; in the same atomic
+    write as the call's other queue changes, criterion 9), writes exactly the
     line `forge: issue-taken: cannot read #<n>; it stays in <path> under "<key>"` on stderr
     (`<path>` the absolute path of `taken.json`), and tries the next number. The queue format is
-    unchanged (no counter, no new field). Exit code: **0** when a later number is its own
-    (criterion 13); otherwise **1** when at least one number could not be read, with nothing on
-    stdout; otherwise 4 (criterion 15). On exit 1 the `cannot read` lines name every such number
+    unchanged (no counter, no new field). Exit code: **0** when a number tried after it is its
+    own (criterion 13); otherwise **1** when at least one number could not be read, with nothing
+    on stdout; otherwise 4 (criterion 15). On exit 1 the `cannot read` lines name every such number
     and the queue keeps all of them; when every number of the list failed, the list is unchanged
-    (each was moved to the end in turn). Given the queue `{"factory:ready-for-dev": [7, 9]}`, the
-    fake `gh` failing `issue view 7`, and #9 locked with `factory:ready-for-dev`: logs
+    (each was moved to the front in turn). Given the queue `{"factory:ready-for-dev": [9, 7]}`
+    (#7 the newest take), the fake `gh` failing `issue view 7`, and #9 locked with
+    `factory:ready-for-dev`: logs
     `issue view 7 -R o/r --json state,labels` then `issue view 9 -R o/r --json state,labels`, no
     `issue edit`; stderr holds
     `forge: issue-taken: cannot read #7; it stays in <home>/taken.json under "factory:ready-for-dev"`;
     stdout is exactly `#9 factory:ready-for-dev`; exit 0; the queue is exactly
-    `{"factory:ready-for-dev": [7]}`. Given `{"factory:ready-for-dev": [7]}` and the same fake:
-    exit 1, the same stderr line, nothing on stdout, `taken.json` byte-identical.
+    `{"factory:ready-for-dev": [7]}` (#7 moved to the front, then #9 removed). Given
+    `{"factory:ready-for-dev": [7]}` and the same fake: exit 1, the same stderr line, nothing on stdout, `taken.json` byte-identical.
 17. **A number that can never be read neither blocks the bot nor piles up locks.** Given the
     queue `{"factory:ready-for-dev": [7]}`, the fake `gh` failing every `issue view 7`, and free
     issues #9, #11 and #13 with `factory:ready-for-dev`, each added to the list view just before
     its tick, when three ticks run in a row, each tick being the rendered "Implement" precheck
     (`bash -c "<precheck>"`) then
     `issue-taken -R o/r --any factory:ready-for-dev --without factory:blocked --lock factory:in-progress`:
-    each precheck exits 0 and locks #9, #11, #13 in turn; each `issue-taken` exits 0 and prints
-    `#9 factory:ready-for-dev`, `#11 factory:ready-for-dev`, `#13 factory:ready-for-dev` in turn,
-    with the `cannot read #7` line of criterion 16 on stderr; exactly three `issue edit` are
-    logged (the three `--add-label factory:in-progress`); after each tick the queue is exactly
+    each precheck exits 0 and locks #9, #11, #13 in turn, leaving the queue exactly
+    `{"factory:ready-for-dev": [7, 9]}`, `[7, 11]`, `[7, 13]` in turn; each `issue-taken` exits 0
+    and prints `#9 factory:ready-for-dev`, `#11 factory:ready-for-dev`, `#13 factory:ready-for-dev`
+    in turn, views only the number its precheck just took (no `issue view 7` is logged by any
+    tick) and writes nothing on stderr; exactly three `issue edit` are logged (the three
+    `--add-label factory:in-progress`); after each tick the queue is exactly
     `{"factory:ready-for-dev": [7]}`. Every topic a precheck locked is handed to a run, and the
     queue never holds more than the one unreadable number. A run with no precheck ("Run now")
     and that queue gets exit 1 (criterion 16) until #7 is removed by hand with the command of
-    criterion 27; after that command the same call exits 4 (and the bot falls back to
-    `issue-claim`, criterion 22).
-18. **Two runs, two topics.** Given a 1 s `issue view` delay and the queue
+    criterion 28; after that command the same call exits 4 (and the bot falls back to
+    `issue-claim`, criterion 23).
+18. **A topic whose run never started does not hold back the next ones.** Given the queue
+    `{"factory:ready-for-dev": [7]}`, #7 open and carrying `factory:ready-for-dev` and
+    `factory:in-progress` (its precheck took it, its run never started), and #9 open with
+    `factory:ready-for-dev` and no lock, when a tick runs (the rendered "Implement" precheck,
+    `bash -c "<precheck>"`, then
+    `issue-taken -R o/r --any factory:ready-for-dev --without factory:blocked --lock factory:in-progress`):
+    the precheck exits 0, logs `issue edit 9 -R o/r --add-label factory:in-progress` and leaves
+    the queue exactly `{"factory:ready-for-dev": [7, 9]}`; `issue-taken` logs only
+    `issue view 9 -R o/r --json state,labels`, prints exactly `#9 factory:ready-for-dev`, exits 0
+    and leaves exactly `{"factory:ready-for-dev": [7]}`. #7 keeps `factory:in-progress` (a plain
+    orphan lock, #35, criterion 28). Then #11 is opened with `factory:ready-for-dev` and no lock
+    (added to the list view) and a second tick runs the same way: the precheck locks #11 and leaves
+    exactly `{"factory:ready-for-dev": [7, 11]}`; `issue-taken` prints exactly
+    `#11 factory:ready-for-dev`, not #7, and leaves exactly `{"factory:ready-for-dev": [7]}`.
+    Exactly two `issue edit` are logged in all (`--add-label factory:in-progress` on #9 and #11),
+    none on #7. A run with no precheck ("Run now") then gets
+    `#7 factory:ready-for-dev` (exit 0) and leaves exactly `{"factory:ready-for-dev": []}`.
+19. **Two runs, two topics.** Given a 1 s `issue view` delay and the queue
     `{"factory:ready-for-dev": [7, 9]}` (both issues locked), when two `issue-taken` with
-    `--any factory:ready-for-dev` start at the same time, one prints `#7 factory:ready-for-dev`,
-    the other `#9 factory:ready-for-dev`; a third call then exits 4.
-19. **Spec: which label.** Given #15 carrying `factory:ready-for-spec`, `factory:spec-changes`
+    `--any factory:ready-for-dev` start at the same time, the one that gets the `flock` first
+    prints `#9 factory:ready-for-dev` (the newest take), the other `#7 factory:ready-for-dev`; a
+    third call then exits 4.
+20. **Spec: which label.** Given #15 carrying `factory:ready-for-spec`, `factory:spec-changes`
     and the lock, and the queue `{"factory:ready-for-spec,factory:spec-changes": [15]}`,
     `issue-taken -R o/r --any factory:spec-changes,factory:ready-for-spec --without factory:blocked --lock factory:in-progress`
     prints `#15 factory:spec-changes` (a spec to fix wins: a spec PR already exists). With only
@@ -252,7 +279,7 @@ every call (argv), and answers:
 
 ### The automations
 
-20. **Every locking precheck takes the topic.** In the rendered `automations.yaml` (example
+21. **Every locking precheck takes the topic.** In the rendered `automations.yaml` (example
     profile), the precheck of these eight automations is exactly
     `python3 <home>/forge.py issue-take -R <repo> --any <labels> --without factory:blocked --lock factory:in-progress`
     (no pipe), with `<labels>`:
@@ -266,13 +293,13 @@ every call (argv), and answers:
     `bash -c` and the fake `gh`, each of the eight exits 0 when an issue with its label is free
     (and locks the oldest), non-zero when none is (none at all, or only locked or blocked ones),
     and non-zero when `gh` fails.
-21. **The header says it.** The comment at the head of `squad/automations.yaml` (and of the
+22. **The header says it.** The comment at the head of `squad/automations.yaml` (and of the
     rendered file) says that the precheck of a bot that locks also takes the oldest free topic
     and locks it before the run starts, and that "Run now" skips the precheck.
 
 ### The bots
 
-22. **Step 1 asks for the topic taken for you.** In every rendered role SOUL (COMMON appended),
+23. **Step 1 asks for the topic taken for you.** In every rendered role SOUL (COMMON appended),
     "The issue protocol" gains a first step, before today's step 1, that reads: find the topic
     taken for you with
     `python3 <home>/forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked --lock factory:in-progress`
@@ -290,7 +317,7 @@ every call (argv), and answers:
     `factory:in-progress`, and no rendered SOUL, `FLOW.md` or `automations.yaml` holds an
     `issue-labels` command with `factory:in-progress` in its `--add` list (#40 criterion 13 still
     holds).
-23. **Each locking bot names its own labels.** The rendered SOUL of each bot of criterion 20
+24. **Each locking bot names its own labels.** The rendered SOUL of each bot of criterion 21
     holds the exact `issue-taken` command with the `--any` list of its automation's precheck:
     `po` `factory:intake`, `spec` `factory:spec-changes,factory:ready-for-spec`, `spec-review`
     `factory:spec-review`, `gatekeeper` `factory:gate` (in "Input 1: checkpoints" only),
@@ -299,29 +326,31 @@ every call (argv), and answers:
     printed label `factory:ready-for-spec` → "New spec", `factory:spec-changes` → "Spec to fix".
     Discovery's step 1 and the gatekeeper's "Input 2: human decisions" keep their `issue-claim`
     text and name no `issue-taken`.
-24. **FLOW says it.** Rule 5 of the rendered `FLOW.md` says the `factory:in-progress` lock is
+25. **FLOW says it.** Rule 5 of the rendered `FLOW.md` says the `factory:in-progress` lock is
     taken by the automation's precheck (`forge.py issue-take`) before the bot starts, or by the
     bot itself (`forge.py issue-claim`) when no topic was taken for it, both under the same file
     lock; it still names `forge.py issue-claim` (#40 criterion 17 still holds).
 
 ### Home, docs
 
-25. **A sync keeps the queue.** Given a home holding `taken.json` and `claim.lock`, when the
+26. **A sync keeps the queue.** Given a home holding `taken.json` and `claim.lock`, when the
     example profile is rendered again into the same `--out`, both files are byte-identical
     afterwards.
-26. **Docs.** `docs/how-it-works.md` (L26-28, "Each bot has a scheduled automation…") and
+27. **Docs.** `docs/how-it-works.md` (L26-28, "Each bot has a scheduled automation…") and
     `docs/squad.md` (L55-58, "One issue at a time") say that the automation's precheck takes the
     oldest free issue with the bot's label (not blocked) and locks it before the bot starts, and
     that the bot works on that issue; `docs/squad.md` still names `issue-claim` for a run started
     by hand.
-27. **Troubleshooting.** `docs/troubleshooting.md` has two entries, and no sentence in the docs
+28. **Troubleshooting.** `docs/troubleshooting.md` has two entries, and no sentence in the docs
     says that `taken.json` never needs a hand edit.
     - "A topic keeps `factory:in-progress` and no bot works on it": a run whose precheck locked
       the topic did not start or stopped early; remove `factory:in-progress` by hand (an
-      automatic cleanup is #35). The issue's number may stay in `taken.json`; for an issue that
-      still exists this needs no hand edit: it is dropped by the next `issue-taken` that reaches
-      it once the issue is unlocked (criterion 14), or replaced by the next `issue-take` of that
-      issue (criterion 10).
+      automatic cleanup is #35). It does not hold back the bot's later topics: each scheduled run
+      gets the topic its own precheck just took (criteria 13 and 18), and only a run whose own
+      precheck took nothing newer (e.g. "Run now") is handed this one. The issue's number may
+      stay in `taken.json`; for an issue that still exists this needs no hand edit: it is dropped
+      by the next `issue-taken` that reaches it once the issue is unlocked (criterion 14), or
+      replaced by the next `issue-take` of that issue (criterion 10).
     - "A bot stops with `forge: issue-taken: cannot read #<n>`": `gh` cannot read issue `<n>`.
       When that lasts (the issue was deleted, transferred or converted to a discussion after its
       precheck took it), the scheduled runs still work (criterion 17), but `#<n>` stays in
@@ -359,12 +388,13 @@ every call (argv), and answers:
 
 - Builds on #40 (merged in v0.11.0): `claim.lock`, `claim_read` / `claim_edit` / `claim_state`,
   `not_free`'s rules, exit codes 4 and 1.
-- `squad/forge.py`: verbs `issue-take` and `issue-taken` (criteria 2-19) in `VERBS`, run like
+- `squad/forge.py`: verbs `issue-take` and `issue-taken` (criteria 2-20) in `VERBS`, run like
   `issue-claim` (outside `command()`), with two new backend argv builders (the per-label
   `issue list` and the `--remove-label` edit); docstring. Standard library only (`fcntl`,
   `json`, `os`, `tempfile`). `gh` calls per take: one `issue list` per `--any` label, one
-  `issue view` per candidate tried, one `issue edit`. `issue-taken` views each queued number at
-  most once per call and moves an unreadable one to the end of its list (criterion 16).
+  `issue view` per candidate tried, one `issue edit`. `issue-taken` goes through its key's list
+  newest take first, views each queued number at most once per call and moves an unreadable one
+  to the front of its list (criterion 16).
 - New runtime file in the squad's home: `taken.json` (criteria 9 and 10: a number at most once
   across all keys, removed from every list and appended to its own in the same write; criterion
   16 changes only the order inside a list, not the format), e.g.
@@ -372,13 +402,13 @@ every call (argv), and answers:
   {"factory:ready-for-dev": [7, 9], "factory:ready-for-spec,factory:spec-changes": [15]}
   ```
   Next to `claim.lock`. Not rendered, not copied by `update.sh`; `render.py` leaves it
-  (criterion 25).
-- `squad/automations.yaml`: header comment (L1-4); the eight prechecks of criterion 20.
-- `squad/bots/COMMON.md`: the issue protocol (L31-38, criterion 22).
+  (criterion 26).
+- `squad/automations.yaml`: header comment (L1-4); the eight prechecks of criterion 21.
+- `squad/bots/COMMON.md`: the issue protocol (L31-38, criterion 23).
 - `squad/bots/*/SOUL.md` of po, spec, spec-review, gatekeeper, tests, dev, review, release: the
-  exact `issue-taken` command (criterion 23); spec: which label means which mode.
+  exact `issue-taken` command (criterion 24); spec: which label means which mode.
 - `squad/FLOW.md`: rule 5 (L51).
-- `docs/how-it-works.md`, `docs/squad.md`, `docs/troubleshooting.md` (criteria 26 and 27; the
+- `docs/how-it-works.md`, `docs/squad.md`, `docs/troubleshooting.md` (criteria 27 and 28; the
   hand-edit command needs `flock` from util-linux, already on Ubuntu).
 - `tests/`: new acceptance tests. Existing checks that assert today's eight prechecks no longer
   hold for them and are updated by the tests role:
@@ -403,18 +433,21 @@ every call (argv), and answers:
   the diff.
 - **Orphan locks more often (#35):** a topic locked by a precheck whose run then fails to start,
   or a precheck killed by Orca's 60 s timeout between its `issue edit` and its queue write,
-  keeps `factory:in-progress`. When the queue entry was written, the next run of the same bot
-  picks it up (criterion 13); otherwise a human removes the label (criterion 27) until #35 lands.
+  keeps `factory:in-progress` with no run: a plain orphan lock (troubleshooting entry, criterion
+  28) until a human removes the label or #35 lands. It does not delay later topics:
+  `issue-taken` hands out the newest take first (criterion 13), so each scheduled run gets the
+  topic its own precheck just took (criterion 18). The left-behind topic is handed out only to a
+  run whose own precheck took nothing newer (e.g. "Run now" with that older entry still queued).
 - **Blocked after the take:** po adds `factory:blocked` while it holds the lock, and a human may
   add it at any time. A topic blocked between its precheck and its bot's start is released by
-  `issue-taken` (criterion 14) so it never stays locked; the lock is removed only for a number
-  the queue holds for that bot.
+  its run's `issue-taken` (criterion 14) so it never stays locked; the lock is removed only for a
+  number the queue holds for that bot.
 - **Unreadable queued issue:** an issue deleted, transferred or converted to a discussion after
-  its precheck took it can never be viewed again. `issue-taken` moves it to the end and goes on
-  (criterion 16), so scheduled runs keep working and no tick locks a topic that no run gets
-  (criterion 17); the number stays in `taken.json` (one failing `issue view` per run of that bot)
-  until a human removes it with the command of criterion 27, needed only when runs started by
-  hand stop on it.
+  its precheck took it can never be viewed again. `issue-taken` tries it only when no newer take
+  is its own, then moves it to the front of its list and goes on (criterion 16), so scheduled
+  runs keep working and no tick locks a topic that no run gets (criterion 17); the number stays
+  in `taken.json` (one failing `issue view` per run of that bot started by hand) until a human
+  removes it with the command of criterion 28, needed only when runs started by hand stop on it.
 - **`security` (watch):** no new permission: the precheck uses the `gh` login the bots already
   use, and the verbs only add or remove the `--lock` label given in `automations.yaml`, which a
   bot cannot edit (`squad_home` is off limits in COMMON).
