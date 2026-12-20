@@ -96,7 +96,11 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
 3. **Project paths.** Given a GitLab home, when `-R` is `group/project` or a nested
    `group/sub/.../project` (each part `[\w.-]+`, not `.` or `..`), then it is accepted and
    URL-encoded as one path (`/` → `%2F`). Given a GitHub home, `-R o/r/x` still exits 2 with
-   today's message and no call. Given a missing or invalid `forge.json`, `-R o/r/x` exits 3.
+   today's message and no call. Given a missing or invalid `forge.json`, `-R o/r/x` also still
+   exits 2 with today's usage message, empty stdout and no call, as today (`main()` checks the
+   arguments before it loads the config, `squad/forge.py:398-408`): a nested `-R` is accepted
+   only once a valid GitLab `forge.json` is read, and a config error (exit 3, criterion 1) is
+   reported only for arguments valid on every forge.
 4. **Render.** Given a profile with `forge: {type: gitlab, url: <url>}`, when `render.py` runs,
    then `<out>/forge.json` is exactly `{"type": "gitlab", "url": "<url>"}` plus a newline, `repo`
    may have nested groups, and `<out>/forge_gitlab.py` is a byte copy of
@@ -308,9 +312,24 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     fresh, so a `claim.lock` or any file not in the frozen tree fails the check. Then: every
     compared file is byte-identical to its frozen copy (same mode for the `.py` files, 0755)
     except `forge.py`, which may differ, and the new `forge_gitlab.py`, the only file allowed
-    to be absent from the frozen tree; and in the rendered SOULs every line that differs (added
-    or removed) names one of the 4 new verbs. Every existing check of `bash tests/test.sh`
-    passes unchanged, except `tests/forge_helper.sh:295` and `:361` (they assert that GitLab is
+    to be absent from the frozen tree; and in the rendered SOULs (`bots/<bot>/SOUL.md`, a line
+    diff against the frozen copy) every **added** line names at least one of the 4 new verbs
+    (`comment-create`, `issue-create`, `cr-close`, `run-list`), and the **removed** lines are
+    exactly the rendered form of the lines criterion 21 replaces, found by their text (not their
+    number), as they read in `squad/bots/` on `main` at `6afaf95`:
+    - in `COMMON.md` (so in every rendered SOUL that appends it, all but the foreman's), the
+      line that starts "- Tools: the squad's forge helper," and contains "actions it has no
+      verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still
+      use `gh` directly, as today";
+    - in `discovery/SOUL.md`, the line that starts "4. For each confirmed group, open" and
+      contains "opportunity issue labelled" (the line before its "Title:" and "Body:" items);
+    - in `gatekeeper/SOUL.md`, the `human:no-go` line: the line that contains "comment the
+      decision, remove" and "Close the linked PR too, with a comment.";
+    - in `release/SOUL.md`, the line that starts "If a deploy workflow runs, follow it" (after
+      3 spaces of indent) and contains "run-watch -R" and "then check that".
+    No other line is removed. The SOULs of the other bots that append `COMMON.md` differ only by
+    its line; the foreman's SOUL (no `COMMON.md`) does not differ. Every existing check of
+    `bash tests/test.sh` passes unchanged, except `tests/forge_helper.sh:295` and `:361` (they assert that GitLab is
     refused) which change to this spec's rules. `squad/comments.py` and `squad/deps.py` stay
     byte-identical (the #33 AC3 sha256 still holds).
 24. **GitLab code is loaded only for GitLab.** `forge.py` imports `forge_gitlab.py` (from its own
