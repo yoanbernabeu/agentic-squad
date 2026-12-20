@@ -7,6 +7,9 @@ always:
   - id: product-go-no-go
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
+    # Opt-in: let the PO skip your Go on S/M topics you opened and labelled owner:topic yourself
+    # (see docs/bots/po.md, "Your own topics"). Off when absent.
+    # skip_for_owner_topics: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
     why: "A release reaches users and is costly to undo."
