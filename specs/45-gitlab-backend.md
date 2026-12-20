@@ -103,7 +103,7 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
    output, no JSON output has a key `iid`, `id`, `merge_request`, `description` or
    `source_branch`, and no state is printed as `opened`.
 6. **Pagination.** Given a list read (`issue-next`, `issue-count`, `issue-list`, `comments`,
-   `issue-deps` notes, `cr-diff`, `cr-checks` jobs, `label-create` lookup), when it runs, then the
+   `issue-deps` notes, `cr-diff`, `cr-checks` jobs and bridges, `label-create` lookup), when it runs, then the
    helper asks `per_page=100&page=1`, `page=2`, ... and stops after the first page with fewer
    than 100 items; a fixture of 100 + 100 + 3 items gives exactly 3 calls and 203 items. More
    than 100 pages: exit 1, `forge: <verb>: too many pages`, nothing on stdout.
@@ -131,15 +131,26 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     `new_file` is true else `--- a/<old_path>`, then `+++ /dev/null` when `deleted_file` is true
     else `+++ b/<new_path>`, then the file's `diff` text unchanged (a final newline added when
     missing).
-11. **`cr-checks [--watch]`.** Given the merge request's `head_pipeline` and its jobs
-    (`projects/<P>/pipelines/<id>/jobs`), then it prints one line per job,
+    **A truncated diff fails closed.** GitLab's diff limits leave a file's `diff` empty and set
+    `too_large` and/or `collapsed` to true. When any entry of the answer (any page) has
+    `too_large` true or `collapsed` true, `cr-diff` exits 1, prints nothing on stdout and writes
+    exactly one stderr line starting `forge: cr-diff: ` (as `gh pr diff` fails on a too-large
+    diff). A field that is absent or `false` does not trigger it. Fixtures: one entry with
+    `"too_large": true` (other entries normal) → exit 1; one entry with `"collapsed": true`
+    (other entries normal) → exit 1; both fields `false` everywhere → the normal output.
+11. **`cr-checks [--watch]`.** Given the merge request's `head_pipeline`, its jobs
+    (`projects/<P>/pipelines/<id>/jobs`) and its bridge (trigger) jobs
+    (`projects/<P>/pipelines/<id>/bridges`, which the jobs read does not list), both read with
+    criterion 6's pagination, then it prints one line per job, then one per bridge, the same way:
     `<name>\t<result>\t<duration in whole seconds>s\t<web_url>` (duration empty when `null`), with
     result `pass` for `success` (and for `failed` with `allow_failure` true), `fail` for
     `failed` and `canceled`, `skipping` for `skipped` and `manual`, `pending` for every other
     status. Exit code: 1 when any line is `fail`, else 8 when any is `pending`, else 0. No
     `head_pipeline`: `no checks reported on the '<source_branch>' branch` on stderr, exit 1.
     With `--watch`, it reads again every 10 seconds while a line is `pending`, then prints the
-    final lines and exits as above.
+    final lines and exits as above. Fixtures: every job passed and the only failure is a bridge
+    (`failed`, `allow_failure` false) → a `fail` line for it and exit 1; every job passed and a
+    bridge `pending` (or `running`) → a `pending` line and exit 8.
 12. **`comments`: GitLab trust.** Given `comments -R <repo> issue|pr <n>`, when it runs, then it
     reads the notes of `projects/<P>/issues/<n>/notes` or `projects/<P>/merge_requests/<n>/notes`
     (`sort=asc&order_by=created_at`), skips notes with `"system": true`, and keeps a note only
@@ -322,8 +333,11 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   support of instances under a path. Pagination, filters and output shapes are done by the helper
   in Python (no glab-specific output format is parsed, no `--paginate`, no 404 parsing: the
   `iids[]=` and `user_ids[]=` filters answer `[]` instead). Only REST v4 endpoints and fields named
-  in this spec are used, all present in GitLab 17.0 and later, so in each of the last 3 minor
-  releases; none is Premium-only. `glab` options used: `api`, `--hostname`, `--method`,
+  in this spec are used, all present in GitLab 17.0 and later except the `too_large` and
+  `collapsed` attributes of `merge_requests/<n>/diffs`, documented from GitLab 18.4; all are in
+  each of the last 3 minor releases; none is Premium-only. `cr-diff` reads
+  `merge_requests/<n>/diffs` and stops on a truncated entry (criterion 10); `cr-checks` reads the
+  merge request, `pipelines/<id>/jobs` and `pipelines/<id>/bridges` (criterion 11). `glab` options used: `api`, `--hostname`, `--method`,
   `--header`, `--input`.
 - **Dependencies:** `glab` on GitLab squads only (runtime, installed by #46). No Python package.
 - **Tests:** a fake `glab` like the #33 fake `gh`; the frozen GitHub render in `tests/fixtures/`.
@@ -363,6 +377,15 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
 - **PR #43 (spec for #41)** adds `issue-take` and `issue-taken`, built on `issue-claim`'s
   `claim_read`/`claim_edit`. Whichever merges second must give the other's verbs a GitLab
   implementation; keeping the `claim_*` interface in the GitLab backend makes that small.
+- **Truncated diffs:** GitLab's diff limits (200 KB patch by default, not configurable on
+  gitlab.com) empty a file's `diff` in `merge_requests/<n>/diffs`. Criterion 10 fails closed on
+  `too_large` or `collapsed` true, so review never approves a diff it did not see. Both field
+  names are in GitLab's API docs for this endpoint (added in 18.4: `collapsed` = diff left out but
+  fetchable on request, `too_large` = left out and not retrievable). On an instance older than
+  18.4 (below the support floor) the fields may be absent and a truncated diff would pass as an
+  empty one: Dev confirms both fields on the pinned version's fixture and escalates if absent.
+- **Bridge jobs:** a downstream pipeline triggered from the merge request pipeline appears only in
+  `pipelines/<id>/bridges`; criterion 11 reads it so a failed or pending trigger is not missed.
 - Existing GitLab label `factory:not-planned` or a group label named like a squad label may
   collide; `label-create` only touches project labels.
 
