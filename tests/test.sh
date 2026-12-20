@@ -745,6 +745,7 @@ source "$KIT/tests/lock_before_start.sh"
 source "$KIT/tests/board_web.sh"
 source "$KIT/tests/spec_rounds.sh"
 source "$KIT/tests/agent_per_role.sh"
+source "$KIT/tests/update_from_main.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo
