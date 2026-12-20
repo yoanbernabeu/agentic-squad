@@ -269,6 +269,7 @@ check "still blocks dev touching tests after catching up" "! REF=factory/1-a BAS
 git update-ref -d refs/remotes/origin/main
 cd "$KIT"
 source "$KIT/tests/trailer_placement.sh"
+source "$KIT/tests/guard_merge.sh"
 
 echo "Trusted comments (#16)"
 pre_fail=$fail
@@ -736,11 +737,13 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 
 source "$KIT/tests/close_feedback.sh"
 source "$KIT/tests/squads_apart.sh"
+source "$KIT/tests/owner_topic.sh"
 source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"
+source "$KIT/tests/lock_before_start.sh"
 source "$KIT/tests/board_web.sh"
-source "$KIT/tests/owner_topic.sh"
+source "$KIT/tests/agent_per_role.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo

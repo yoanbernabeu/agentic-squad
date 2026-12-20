@@ -1,7 +1,7 @@
 # Acceptance tests for #54: opt-in auto-Go for topics the owner labels as their own
 # (`skip_for_owner_topics` on `product-go-no-go`, the label `owner:topic`, `forge.py
-# issue-owner-topic`). Sourced by tests/test.sh after tests/board_web.sh, before
-# tests/no_past_state.sh. Uses KIT, TMP, check/ok/ko and the #16 helper $C/noshell.py.
+# issue-owner-topic`). Sourced by tests/test.sh after tests/squads_apart.sh, before
+# tests/forge_helper.sh. Uses KIT, TMP, check/ok/ko and the #16 helper $C/noshell.py.
 # Spec: specs/54-owner-topic-auto-go.md. No network. Every check name starts with "#54 ACn".
 #
 # "As today" (criterion 1) is read from a frozen copy of today's render, committed under
