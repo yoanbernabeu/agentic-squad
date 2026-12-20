@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.13.0] - 2026-12-20
 
 ### Fixed
 - The guard now checks merge commits. A merge is checked on what its author changed on top of
@@ -12,6 +12,8 @@ from its first release.
   or later is needed. Owners: copy the template into your repo's `.github/workflows/`
   (`cp templates/.github/workflows/factory-guard.yml .github/workflows/factory-guard.yml`).
   ([#48](https://github.com/yoanbernabeu/agentic-squad/issues/48))
+- Upgrading: run "update" then "sync" as usual, then copy the guard template into your repo's
+  `.github/workflows/` (the command above) so the `guard` check uses the new version.
 
 ## [0.12.0] - 2026-12-20
 
