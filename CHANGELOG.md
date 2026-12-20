@@ -3,6 +3,20 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.15.0] - 2026-12-20
+
+### Fixed
+- Two bot runs can no longer take the same topic. The `factory:in-progress` lock is now taken by
+  the automation's precheck, before the bot's agent starts (`forge.py issue-take`), instead of by
+  the bot once it is running; the bot then works on the topic its precheck locked
+  (`forge.py issue-taken`). A run started by hand ("Run now") still takes the lock itself with
+  `forge.py issue-claim`. Both re-read the issue under the same file lock and refuse an issue
+  already taken, so this holds even when the automations run every minute.
+  ([#41](https://github.com/yoanbernabeu/agentic-squad/issues/41))
+- A run that locked a topic but did not start, or stopped early, can leave `factory:in-progress`
+  behind: docs/troubleshooting.md says how to check and remove it by hand.
+- Upgrading: run "update" then "sync" as usual, so every automation gets its new precheck.
+
 ## [0.14.0] - 2026-12-20
 
 ### Added
