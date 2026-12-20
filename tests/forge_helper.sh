@@ -297,7 +297,12 @@ fg_cfg "missing" -
 fg_cfg "not valid JSON" '{"type": "github",'
 fg_cfg "not an object" '["github", "https://github.com"]'
 fg_cfg "with no type" '{"url": "https://github.com"}'
-fg_cfg "type gitlab" '{"type": "gitlab", "url": "https://github.com"}' gitlab
+# #45 (criterion 23) changes this check: gitlab is a supported type now. This home has no
+# forge_gitlab.py, so #45 AC24 applies: exit 3, one 'forge: ' line naming it, no gh call.
+fg_home "$FG/cfg-gitlab" '{"type": "gitlab", "url": "https://gitlab.com"}'
+fg cgitlab "$FG/cfg-gitlab" cr-diff -R o/r 9
+check "#33 AC5 — forge.json type gitlab in a home without forge_gitlab.py (#45 AC24): exit 3, empty stdout, one 'forge: ' line naming forge_gitlab.py, no gh call" \
+  "fg_rc cgitlab 3 && fg_empty cgitlab out && fg_empty cgitlab log && [ \"\$(wc -l < '$FG/run/cgitlab.err')\" = 1 ] && grep -q '^forge: .*forge_gitlab\.py' '$FG/run/cgitlab.err'"
 fg_cfg "type forgejo" '{"type": "forgejo", "url": "https://github.com"}' forgejo
 fg_cfg "type GitHub" '{"type": "GitHub", "url": "https://github.com"}' GitHub
 fg_cfg "type \"\"" '{"type": "", "url": "https://github.com"}' 'github'
@@ -363,7 +368,8 @@ fg_badrender() { # label, forge value (yaml), [type to name]
   check "#33 AC8 — forge $1: render exits 1, one 'render: ' line naming forge${3:+, the type and github}, nothing written" \
     "[ $rc = 1 ] && [ \"\$(wc -l < '$FG/run/r8_$k8.err')\" = 1 ] && grep -q '^render: .*forge' '$FG/run/r8_$k8.err' && [ ! -e '$o' ]$more"
 }
-fg_badrender "{type: gitlab}" '{type: gitlab}' gitlab
+# #45 (criterion 23, AC4) changes this check: {type: gitlab} without a url fails on forge.url.
+fg_badrender "{type: gitlab} (no url, #45 AC4)" '{type: gitlab}'
 fg_badrender "{type: GitHub}" '{type: GitHub}' GitHub
 fg_badrender "{type: github, url: https://gitlab.example.com}" '{type: github, url: https://gitlab.example.com}'
 fg_badrender "{type: github, url: http://github.com}" '{type: github, url: http://github.com}'
@@ -406,8 +412,8 @@ FG_AUTOS=("discovery|Triage feedback" "po|Qualify new topics" "spec|Write or fix
 check "#33 AC10 — the 10 automations keep their bots and names, in order" \
   "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\")\" ]"
 FG_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
-# #36 AC11: the nine work prechecks also skip factory:blocked; the relay precheck is unchanged.
-fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:factory:intake -label:factory:in-progress,factory:blocked"
+# #36 AC11: the nine work prechecks also skip factory:blocked; #71 AC2: and factory:human-owned.
+fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked,factory:human-owned" "label:factory:intake -label:factory:in-progress,factory:blocked"
   "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress,factory:blocked" "label:factory:spec-review -label:factory:in-progress,factory:blocked"
   "label:factory:gate -label:factory:in-progress,factory:blocked" "-"
   "label:factory:ready-for-tests -label:factory:in-progress,factory:blocked" "label:factory:ready-for-dev -label:factory:in-progress,factory:blocked"
@@ -446,8 +452,9 @@ for i in $(seq 0 9); do
   else
     # #41 AC21: the eight locking prechecks take the topic with issue-take (no search, no pipe);
     # their gh calls and verdicts are checked against #41's stateful fake gh (lock_before_start.sh).
-    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress', no pipe" \
-      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress\" ]"
+    # #71 AC2: the --without list also names factory:human-owned.
+    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71), no pipe" \
+      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress\" ]"
   fi
 done
 
@@ -627,4 +634,4 @@ check "#33 AC12 — tests/squads_apart.sh is unchanged" \
 snap_after "$f0" python3 "$SNAP" file "$KIT" tests/squads_apart.sh
 
 # --- AC13: everything else passes -------------------------------------------------------------
-check "#33 AC13 — every check of tests/test.sh before this one passes" "[ $fail -eq 0 ]"
+none_failed "#33 AC13 — every check of tests/test.sh before this one passes"

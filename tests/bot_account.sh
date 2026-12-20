@@ -321,9 +321,26 @@ check "bot-account AC19 — skill: opening sentence contains 'collaborator on th
 # =================================================================================
 # 20. The squad's own comments: both authors
 # =================================================================================
-for ba_f in squad/bots/COMMON.md docs/squad.md; do
-  check "bot-account AC20 — $ba_f: the OWNER-only sentence is gone" "[ -f '$KIT/$ba_f' ] && ! grep -E 'own comments come as \`OWNER\`( and are shown)?\\.' '$KIT/$ba_f'"
-  check "bot-account AC20 — $ba_f: says 'own comments come as'" "grep -F 'own comments come as' '$KIT/$ba_f'"
-  check "bot-account AC20 — $ba_f: every such line names \`COLLABORATOR\`/\`MEMBER\`" \
-    "[ -f '$KIT/$ba_f' ] && ! { grep -F 'own comments come as' '$KIT/$ba_f' | grep -vF '\`COLLABORATOR\`/\`MEMBER\`'; }"
+# #45 changed this check, on owner decision
+# (https://github.com/yoanbernabeu/agentic-squad/issues/45#issuecomment-7886412986): COMMON.md may
+# hold the trusted authors as a placeholder, so its sentence is read as rendered for GitHub (the
+# dev SOUL, which appends COMMON.md), in the frozen #45 GitHub renders and in a fresh render of the
+# current code made as #45 AC23 makes it. docs/squad.md is still read as the source file.
+ba_render() { # case, example|template: renders into $BA/r20/<case>/squad
+  local d="$BA/r20/$1"; rm -rf "$d"; mkdir -p "$d/ld"
+  case "$2" in template) cp -R "$KIT/templates/.factory" "$d/ld/" ;; *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;; esac
+  (cd "$d" && HOME="$d/home" python3 "$KIT/squad/render.py" --project ld --out squad \
+      --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad) > /dev/null 2>&1 || true
+}
+ba_render example example; ba_render template template
+ba_ac20() { # label, file
+  check "bot-account AC20 — $1: the OWNER-only sentence is gone" "[ -f '$2' ] && ! grep -E 'own comments come as \`OWNER\`( and are shown)?\\.' '$2'"
+  check "bot-account AC20 — $1: says 'own comments come as'" "grep -F 'own comments come as' '$2'"
+  check "bot-account AC20 — $1: every such line names \`COLLABORATOR\`/\`MEMBER\`" \
+    "[ -f '$2' ] && ! { grep -F 'own comments come as' '$2' | grep -vF '\`COLLABORATOR\`/\`MEMBER\`'; }"
+}
+for ba_b in example template; do
+  ba_ac20 "squad/bots/COMMON.md as rendered for GitHub (frozen #45 $ba_b render)" "$KIT/tests/fixtures/45-github-render.$ba_b/bots/dev/SOUL.md"
+  ba_ac20 "squad/bots/COMMON.md as rendered for GitHub (fresh $ba_b render)" "$BA/r20/$ba_b/squad/bots/dev/SOUL.md"
 done
+ba_ac20 docs/squad.md "$KIT/docs/squad.md"
