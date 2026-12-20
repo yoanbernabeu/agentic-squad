@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-20
 
 ### Changed
 - Tests never compare with the code before their change. The tests bot no longer writes a test
