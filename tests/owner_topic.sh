@@ -7,6 +7,9 @@
 # "As today" (criterion 1) is read from a frozen copy of today's render, committed under
 # tests/fixtures/render.before-54/ (as #30 does): the example profile rendered with
 # --clone /clone --kit /kit, the --out path written @OUT@. No test reads the kit's history.
+# #62 changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
+# checks), so those four files of the fixture were refreshed once from the render of #62, as
+# produced, with the same profile and arguments; every other file of the fixture is unchanged.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
