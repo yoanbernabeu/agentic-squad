@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { buildBoard, trackMoves } from './board'
+import { dependsOn, buildBoard, trackMoves } from './board'
 import { answer, issue, labeled, NOW } from './fixtures'
 
 const where = (board: ReturnType<typeof buildBoard>) =>
@@ -419,4 +419,32 @@ test('lists the open issues no bot will pick up', () => {
     [1, 'someone', ['bug']],
     [5, 'someone', []]
   ])
+})
+
+test('reads the topics a blocked topic waits for from its Depends on lines', () => {
+  assert.deepEqual(dependsOn(['Some text\n\nDepends on #33']), [33])
+  assert.deepEqual(dependsOn(['- depends on: #12, #14 and #15.']), [12, 14, 15])
+  assert.deepEqual(dependsOn(['Depends on #33 (the helper) and #34']), [33])
+  assert.deepEqual(dependsOn(['This depends on #33', '    Depends on #9', '> Depends on #8', 'Depends on #0']), [])
+  assert.deepEqual(dependsOn(['Depends on #45', 'Depends on #45 and #46']), [45, 46])
+})
+
+test('a blocked topic waits for its dependencies at its station, last, never stuck', () => {
+  const board = buildBoard(
+    'acme/shop',
+    answer([
+      issue(46, ['factory:intake', 'factory:blocked'], {
+        body: 'The problem\n\nDepends on #45',
+        timelineItems: { nodes: [labeled('factory:intake', '2026-12-01T09:00:00Z')] }
+      }),
+      issue(48, ['factory:intake'], { updatedAt: '2026-12-13T11:00:00Z' })
+    ]),
+    NOW
+  )
+  const intake = board.stations.find((s) => s.id === 'intake')!
+  assert.deepEqual(intake.cards.map((c) => c.number), [48, 46])
+  const blocked = intake.cards[1]
+  assert.deepEqual(blocked.waitsFor, [45])
+  assert.deepEqual(blocked.flags, [], 'weeks of waiting for another topic is not stuck')
+  assert.equal(intake.cards[0].waitsFor, null)
 })

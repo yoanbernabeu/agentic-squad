@@ -59,7 +59,7 @@ query($owner: String!, $name: String!, $support: String!) {
   }
 }
 fragment Topic on Issue {
-  number title url updatedAt
+  number title url updatedAt body
   labels(first: 20) { nodes { name } }
   timelineItems(last: 20, itemTypes: [LABELED_EVENT]) {
     nodes { ... on LabeledEvent { createdAt label { name } } }
