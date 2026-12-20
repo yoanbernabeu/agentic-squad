@@ -51,6 +51,14 @@ How it works today (checked on `origin/main` at `acaf052`, v0.16.0):
   with **no** `--without`. A run started by hand ("Run now", `orca automations run`) has no
   precheck and goes through steps 1 and 2, so today only the bot's reading of step 1 keeps it off
   a waiting topic.
+- `COMMON.md` is appended to the gatekeeper SOUL too. Its "Input 2: human decisions"
+  (`squad/bots/gatekeeper/SOUL.md:13-15`) works on issues labelled `factory:needs-human` and
+  claims each one with its own
+  `issue-claim ... --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress`.
+  A "Relay human decisions" run has no topic taken (its precheck only counts), so step 0's
+  `issue-taken --any factory:gate` exits 4 and sends the bot to steps 1 and 2. Once those exclude
+  `factory:needs-human`, they would contradict Input 2, so `COMMON.md` states the exception
+  (criterion 16).
 - `squad/forge.py` already has everything needed: `issue-claim` accepts `--without` (usage line 10,
   parse table line 172) and refuses an issue carrying any `--without` label with exit 4 and
   `forge: issue-claim: #<n> is not free (has <label>)` (`not_free`, lines 413–425, checked in
@@ -64,8 +72,12 @@ How it works today (checked on `origin/main` at `acaf052`, v0.16.0):
 - Tests pin today's strings: `tests/automation_interval.sh:85` (#41 AC21 inside the v0.9.0
   comparison), `tests/forge_helper.sh:444-445` (#33 AC10), `tests/lock_before_start.sh:519`
   (AC21), `:549-550` (nine prechecks name `factory:blocked`), `:636` (`TAKEN_ANY`), `:653`
-  (`STEP1`), `:672` (the step 2 claim text, "kept"), `:699` and `:746` (AC24, each SOUL's
-  `issue-taken`).
+  (`STEP1`), `:675-676` (the step 2 claim text, "kept"), `:699` and `:746` (AC24, each SOUL's
+  `issue-taken`), `tests/topic_deps.sh:441` (`STEP1`, the v0.16.0 step 1 text).
+- Two frozen renders compare whole files and change with any rendered SOUL, `automations.yaml`
+  or `FLOW.md`: `tests/fixtures/render.before-54/` (`tests/owner_topic.sh` #54 AC1, "byte-identical
+  to today's render") and `tests/fixtures/render.before-38.sha256` (`tests/agent_per_role.sh`
+  #38 AC1, the base manifest of `automations.yaml` and the nine role SOULs).
 
 Corrections to the po brief, found on `main`:
 
@@ -177,7 +189,11 @@ fixtures of `tests/lock_before_start.sh` / `tests/automation_interval.sh`.
 16. **Given** every rendered role SOUL, **when** the test reads protocol step 1, **then** it
     contains exactly
     `the oldest one with your input label and **without** `factory:in-progress`, `factory:blocked` **or** `factory:needs-human`.`
-    and no longer the v0.16.0 sentence ending `**or** `factory:blocked`.`
+    and no longer the v0.16.0 sentence ending `**or** `factory:blocked`.`; and it contains,
+    after that sentence and still within step 1 (before step 2 begins), exactly
+    `The gatekeeper's human decisions (Input 2) are the exception to steps 1 and 2: it takes and claims `factory:needs-human` topics exactly as its Input 2 says.`
+    In the rendered gatekeeper SOUL, "Input 2: human decisions" still claims with the command of
+    criterion 12 (criterion 20), so the two never conflict.
 17. **Given** every rendered role SOUL, **when** the test reads protocol step 2, **then** it
     contains exactly
     `Claim it, which takes the lock: `python3 <home>/forge.py issue-claim -R <repo> <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress`.`
@@ -206,7 +222,7 @@ fixtures of `tests/lock_before_start.sh` / `tests/automation_interval.sh`.
 21. **Given** the rendered `FLOW.md`, **when** the test reads "The rules of the game", **then** it
     holds a numbered rule that contains exactly these sentences:
     `**A topic waits for the owner's decision**: a topic labelled `factory:needs-human` is never taken from an input label, neither by an automation's precheck nor by a run started by hand, even when it still carries that label.`
-    `Only the gatekeeper's relay acts on it, once `human:go` or `human:no-go` is added.`
+    `Only the gatekeeper's relay (its Input 2, human decisions) acts on it, once `human:go` or `human:no-go` is added.`
     `If you answer by putting an input label back by hand, also remove `factory:needs-human`: a topic that carries both stays idle until you do.`
 22. **Given** `squad/bots/COMMON.md` (rendered into each role SOUL), **when** the test reads the
     section "Topics that wait for other topics", **then** its text is byte-identical to v0.16.0
@@ -249,16 +265,21 @@ fixtures of `tests/lock_before_start.sh` / `tests/automation_interval.sh`.
   "(not blocked, not waiting for a human)" (rewrap lines 4–6 as needed, line 1 stays first).
 - `squad/bots/{po,spec,spec-review,gatekeeper,tests,dev,review,release}/SOUL.md`: the step 0
   `issue-taken` command, same change.
-- `squad/bots/COMMON.md`: step 0 (line 32), step 1 (line 36) and step 2 (line 37) as in criteria
-  15–17.
+- `squad/bots/COMMON.md`: step 0 (line 32), step 1 (line 36, with the gatekeeper's Input 2
+  exception sentence) and step 2 (line 37) as in criteria 15–17. The gatekeeper SOUL's Input 2 is
+  not changed.
 - `squad/FLOW.md`: one new rule 7 (criterion 21), after rule 6.
 - `docs/squad.md` line 56: criterion 23. Other docs only if they repeat the changed strings.
 - `CHANGELOG.md`: one entry (criterion 24), with the usual "Upgrading: run update then sync"
   line, since the rendered automations and SOULs change.
 - Tests (`tests/` only): new checks for criteria 1–26, and the pinned strings listed in Context
   updated: `tests/automation_interval.sh:85`, `tests/forge_helper.sh:444-445`,
-  `tests/lock_before_start.sh:519`, `:636`, `:653`, `:672`, `:699`, `:736`, `:746`.
-  `tests/lock_before_start.sh:549-550` (nine prechecks name `factory:blocked`) stays true.
+  `tests/lock_before_start.sh:519`, `:636`, `:653`, `:675-676`, `:699`, `:736`, `:746`,
+  `tests/topic_deps.sh:441`. `tests/lock_before_start.sh:549-550` (nine prechecks name
+  `factory:blocked`) stays true. The frozen renders `tests/fixtures/render.before-54/` and
+  `tests/fixtures/render.before-38.sha256` are refreshed once from the `squad/render.py` of #61,
+  as produced (as #41 did for `render.before-38.sha256`), with a header note in
+  `tests/owner_topic.sh` and `tests/agent_per_role.sh` saying so.
 - Installed squads: the change reaches them on "update" then "sync" (the automations are
   re-created from the rendered file, as for #41).
 
@@ -271,6 +292,9 @@ fixtures of `tests/lock_before_start.sh` / `tests/automation_interval.sh`.
   and leaves `factory:needs-human` (po's question in the brief). FLOW.md says it (criterion 21);
   nothing else waits on such a topic, and the owner sees it in the waiting list. A topic
   escalated with both labels and no `human:*` label is already idle today for the relay.
+- The gatekeeper reads its relay through `COMMON.md` steps 1 and 2: without the exception
+  sentence of criterion 16 a "Relay human decisions" run would skip every topic it exists for.
+  The sentence names Input 2 by its heading, and Input 2 keeps its own `issue-claim`.
 - A bot may still read step 1 loosely on a hand-started run; criterion 17 makes `issue-claim`
   refuse the topic under `claim.lock`, so the wording is no longer the only guard.
 - `untrusted-instructions`: the issue and brief hold only commands of this kit, no external URL
