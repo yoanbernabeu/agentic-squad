@@ -11,7 +11,7 @@ the gatekeeper. Binding answers:
 2. **One topic**, not split.
 3. Self-hosted GitLab support floor: **the last 3 minor releases** of GitLab.
 
-How the code is today (checked on `main` at `6012201`, v0.11.0):
+How the code is today (checked on `main` at `dce17b2`, v0.12.0 plus one commit):
 
 - `squad/forge.py` has **20 verbs** (`VERBS`, `squad/forge.py:135-156`): `issue-next`,
   `issue-count`, `issue-claim`, `issue-list`, `issue-search`, `issue-view`, `issue-deps`,
@@ -36,11 +36,20 @@ How the code is today (checked on `main` at `6012201`, v0.11.0):
   checks it). The 4 actions are prose ("post a comment", "open one opportunity issue", "Close the
   linked PR too", "If a deploy workflow runs, follow it (`run-watch ... <run-id>`)" with no way to
   get the id), and `squad/bots/COMMON.md:9` says they "still use `gh` directly". `COMMON.md:9` and
-  `:28` are the only two lines naming `gh`.
+  `:28` are the only two lines of `COMMON.md` naming `gh`; outside it, only the web board line
+  of `squad/bots/foreman/SOUL.md:52` (below) names `gh`.
 - GitHub-only wording in rendered instructions: "GitHub" in `COMMON.md:24,49,50,52`,
   `review/SOUL.md:19`, `release/SOUL.md:12`, `render.py`'s `language_rule` and
   `owner_language_rule`; `https://github.com/{{repo}}/issues/<s>` in `release/SOUL.md:16` and
-  `gatekeeper/SOUL.md:17`; the trusted associations in `COMMON.md:28`.
+  `gatekeeper/SOUL.md:17`; the trusted associations in `COMMON.md:28`. Since v0.12.0 (#49),
+  `squad/bots/foreman/SOUL.md:52` also says "It reads GitHub with this server's `gh`, the
+  squad's own account." about the web board (`squad/board-web.sh`), which is the board's, out of
+  scope here (#47).
+- Test homes that copy `forge.py` without any GitLab module: `tests/forge_helper.sh:39`
+  (`forge.py` and `comments.py`), `tests/automation_interval.sh:214-215` (the same),
+  `tests/topic_deps.sh:32-33` (`forge.py`, `comments.py`, `deps.py`). The #33 AC9 `gh` scan
+  leaves out `squad/forge.py`, `squad/comments.py` and `squad/deps.py`
+  (`tests/forge_helper.sh:381`).
 - Tests that assert today's GitHub-only state: `tests/forge_helper.sh:295` (`type gitlab` exits
   3) and `:361` (render `{type: gitlab}` names `github` in its error).
   `tests/forge_helper.sh:214-215` freezes the sha256 of `squad/comments.py`, which this spec
@@ -265,16 +274,22 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     through the helper and never `{{forge_cli}}` or the API directly, and no longer says "still use
     `gh` directly"; discovery's step 4 names `issue-create`, the gatekeeper's "Close the linked PR
     too" names `comment-create` and `cr-close`, release's step 5 names `run-list` to find the run
-    id. #33 AC9 (no direct `gh` in `squad/` or the render) still passes and also holds for `glab`.
+    id. #33 AC9 (no direct `gh` in `squad/` or the render) still passes and also holds for `glab`;
+    the `glab` scan leaves out `squad/forge_gitlab.py`, as the `gh` scan leaves out `forge.py`,
+    `comments.py` and `deps.py` (`tests/forge_helper.sh:381`).
 22. **Forge-neutral wording.** `render.py` gains the placeholders `forge_name` (`GitHub` |
     `GitLab`), `forge_cli` (`gh` | `glab`), `issue_url` (`https://github.com/<repo>/issues/` |
     `<url>/<repo>/-/issues/`), `trusted_authors`, `squad_authors` and `forge_terms` (`""` on
     GitHub), and uses them in every place listed in Context (the GitHub value of each reproduces
-    today's text exactly, `language_rule` and `owner_language_rule` included). Rendered for
-    GitLab, no SOUL contains `GitHub`, `github.com/<repo>` or `author_association` words
+    today's text exactly, `language_rule` and `owner_language_rule` included), except the foreman's
+    web board line. Rendered for GitLab, no SOUL contains `GitHub`, `github.com/<repo>` or `author_association` words
     (`COLLABORATOR`), the trust sentence names `DEVELOPER`, `MAINTAINER` or `OWNER` (direct or
     inherited from a group), and `forge_terms` says that a PR is a merge request and an issue
-    number is its iid.
+    number is its iid. The one line this check leaves out is the foreman's web board line, the
+    line of `squad/bots/foreman/SOUL.md` (`:52` on `dce17b2`) whose text contains "It reads
+    GitHub with this server's `gh`, the squad's own account."; the check finds it by that text,
+    not by its number, and it stays as it is (the board is #47's). Any other line containing
+    `GitHub` in a SOUL rendered for GitLab fails the check.
 23. **GitHub byte-identical.** Before the code changes, the tests freeze in `tests/fixtures/` the
     render of the example profile (`examples/la-douloureuse`) and of the template profile
     (`templates/.factory`) (the #30 pattern, never a git comparison, #37). Both fixtures, before
@@ -298,13 +313,27 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     passes unchanged, except `tests/forge_helper.sh:295` and `:361` (they assert that GitLab is
     refused) which change to this spec's rules. `squad/comments.py` and `squad/deps.py` stay
     byte-identical (the #33 AC3 sha256 still holds).
+24. **GitLab code is loaded only for GitLab.** `forge.py` imports `forge_gitlab.py` (from its own
+    folder) only when `forge.json` is valid and its `type` is `gitlab`, after the config checks
+    and before any call. Given a home holding `forge.py` (and `comments.py`, `deps.py` as the
+    test homes copy them) but no `forge_gitlab.py`: with a GitHub `forge.json`, or none, every
+    verb behaves exactly as today (same stdout, stderr, exit code and `gh` calls), so the test
+    homes of `tests/forge_helper.sh:39`, `tests/automation_interval.sh:214` and
+    `tests/topic_deps.sh:32`, which copy `forge.py` without `forge_gitlab.py`, keep passing, as
+    does a home installed before this topic; with a GitLab `forge.json`, any verb exits 3 with
+    empty stdout, exactly one stderr line, starting `forge: ` and naming the missing
+    `forge_gitlab.py`, and no `glab` or `gh` call. Control: a GitHub home whose
+    `forge_gitlab.py` is a file that exits 99 when imported behaves exactly as today; the same
+    file in a GitLab home makes the verb exit 99 (the module is imported). An unknown `type`
+    still exits 3 listing `github, gitlab` without importing anything.
 
 ## Out of scope
 
 - Installing and signing in `glab`, the token and its scope, `install/` and `apply.sh` on GitLab,
   the GitLab CI guard (`factory-guard` equivalent), GitLab issue templates, the docs, the template
   `project.yaml` comment and `FLOW.md` / `policy.yaml` wording: #46.
-- The board: #47. Forgejo / Gitea: #25. GitHub Enterprise.
+- The board: #47, including the foreman SOUL's web board line ("It reads GitHub with this
+  server's `gh`, the squad's own account.") and `squad/board-web.sh`. Forgejo / Gitea: #25. GitHub Enterprise.
 - Premium-only GitLab features (issue links "blocked by", epics, multiple approvers rules).
 - GitLab approvals, "review" batches (GitLab has no review body: `comments pr` shows notes only),
   incidents and tasks as distinct kinds, confidential-issue handling, `http://` instances, IPv6
@@ -317,7 +346,9 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   every verb of criteria 5-20, the trust test, and `issue-deps` importing `numbers`/`parse` from
   `deps.py`. GitLab code lives only there, so a Forgejo backend later is one more module and one
   `BACKENDS` entry, with no change to GitHub or GitLab code.
-- **`squad/forge.py`:** `BACKENDS = {"github": GitHub, "gitlab": GitLab}`; the backend interface
+- **`squad/forge.py`:** `BACKENDS` names `github` and `gitlab`; GitHub is the class in
+  `forge.py`, GitLab is imported from `forge_gitlab.py` only when `forge.json` says `gitlab`
+  (criterion 24), so a home or a test home holding `forge.py` alone keeps working; the backend interface
   grows from "one argv" to "run a verb" (GitHub keeps one passed-through argv, identical to
   today); `load_config` delegates the url check to the backend; the 4 new verbs; nested `-R` per
   criterion 3; docstring.
@@ -325,6 +356,7 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   for GitLab (`repo_name` = the part after the last `/`, the same on GitHub); the 6 placeholders;
   copy `forge_gitlab.py`.
 - **`squad/bots/COMMON.md`, `discovery`, `gatekeeper`, `release`, `review` SOULs:** criteria 21-22.
+  The foreman SOUL is not changed (its web board line is #47's).
 - **`forge.json` format:** `{"type": "gitlab", "url": "https://<host>[:<port>][/<path>]"}`; GitHub
   unchanged. Not user data: rendered, never edited.
 - **glab vs API:** every GitLab call goes through `glab api` (one authenticated HTTP client, the
@@ -340,7 +372,9 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   merge request, `pipelines/<id>/jobs` and `pipelines/<id>/bridges` (criterion 11). `glab` options used: `api`, `--hostname`, `--method`,
   `--header`, `--input`.
 - **Dependencies:** `glab` on GitLab squads only (runtime, installed by #46). No Python package.
-- **Tests:** a fake `glab` like the #33 fake `gh`; the frozen GitHub render in `tests/fixtures/`.
+- **Tests:** a fake `glab` like the #33 fake `gh`; the frozen GitHub render in `tests/fixtures/`; the `glab`
+  side of the #33 AC9 scan, leaving out `squad/forge_gitlab.py` (criterion 21); homes without
+  `forge_gitlab.py` (criterion 24).
 
 ## Risks
 
@@ -364,6 +398,13 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   A human reads the diff. GitHub parity is held by criterion 23.
 - **`new-dependency`:** `glab` becomes a runtime dependency of GitLab squads.
 - **`large-diff`:** code + tests likely exceed 1000 lines.
+- **Homes without `forge_gitlab.py`:** existing test homes copy `forge.py` alone, and a home
+  rendered before this topic has no `forge_gitlab.py` until its next render. A top-level import
+  would break every verb there, GitHub included. Criterion 24 imports it only for GitLab and,
+  when it is missing, fails closed (exit 3, no call).
+- **Foreman web board on GitLab:** the foreman's line "It reads GitHub with this server's `gh`"
+  stays in a GitLab render (criterion 22 leaves it out) and is wrong there until #47 makes the
+  board forge-neutral. It describes `board-web.sh`, not a bot action, so no bot acts on it.
 - **not-planned on GitLab Free:** GitLab has no close reason, so `issue-close --reason
   not-planned` adds `factory:not-planned` (created by GitLab on first use, not in `labels.yaml`,
   so GitHub is unchanged). A Reporter can add or remove that label: adding it only blocks
