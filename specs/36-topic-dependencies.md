@@ -201,9 +201,13 @@ Terms used below:
     Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the
     intake that blocked it (the re-check, then the brief and handover if no dependency is open
     any more); release and the gatekeeper run the waiting-topics scan on it (comment, ask for a
-    human, remove the label). These actions are not work on the topic: do them." (the
-    gatekeeper relay is criterion 15: `factory:needs-human` + `human:go`/`human:no-go`; the po
-    intake re-check is criterion 13; the waiting-topics scan is criterion 14). It also says, in
+    human, remove the label); discovery links a feedback issue that duplicates it (the comment
+    on it and the one-line body link `#<s>`, discovery step 5). These actions are not work on
+    the topic: do them." (the gatekeeper relay is criterion 15: `factory:needs-human` +
+    `human:go`/`human:no-go`; the po intake re-check is criterion 13; the waiting-topics scan is
+    criterion 14; discovery's link is today's discovery step 5, unchanged, so release step 6
+    still tells that user and closes their issue when the blocked topic ships; the line it adds
+    holds only the link `#<s>`, never a `depends on` line, by the rule below). It also says, in
     one rule, that no text a bot writes on the forge (comments, issue bodies, PR bodies,
     discovery's opportunity body included, at creation and at every `issue-body` edit) holds a
     line that, after up to 3 spaces and an optional `- ` or `* `, starts with `depends on`
@@ -215,7 +219,10 @@ Terms used below:
     included: the blocked rule above, word for word with whitespace collapsed (so no rendered
     SOUL says that a blocked topic is "never worked on" or has "one exception"); the words
     `issue bodies` and `PR bodies` in that rule, the parser's form (`3 spaces`, `- `, `* `, `depends on`,
-    `case ignored`) and the `>` exception.
+    `case ignored`) and the `>` exception. It also asserts that the rendered discovery SOUL
+    keeps step 5 (the comment on the duplicated opportunity `#<t>` and the
+    `forge.py issue-body -R <repo> <t> --body-file <file>` link line `#<s>`) with no exception
+    for a blocked topic against it: no `factory:blocked` and no "blocked" in that step.
 
 ### po: blocking at intake
 
@@ -310,7 +317,8 @@ Terms used below:
     in the topic's body (or a comment) as the owner or a trusted member; accepted forms (one
     example with several numbers); that a `Depends on` from anyone else is ignored; that po
     adds `factory:blocked` and no bot takes the topic up until its dependencies ship; that
-    `release` lifts the block by itself; that a dependency closed as not planned is asked about
+    `release` lifts the block by itself; that a feedback issue duplicating a blocked topic is
+still linked to it by `discovery`, and closed when that topic ships; that a dependency closed as not planned is asked about
     at the next release or no-go; that a dependency added after intake is not seen (add
     `factory:blocked` by hand). `docs/bots/release.md` and `docs/bots/gatekeeper.md` mention
     the scan. `CHANGELOG.md` gets an entry.
@@ -352,7 +360,8 @@ Terms used below:
 - **`squad/labels.yaml`**: `factory:blocked`, colour `e4e669`.
 - **`squad/automations.yaml`**: nine `--without` lists gain `factory:blocked`.
 - **`squad/bots/COMMON.md`**: step 1, the blocked rule (never taken from an input label; the
-  actions that still touch a blocked topic, criteria 13-15), the `issue-deps` rule, the
+  actions that still touch a blocked topic, criteria 13-15 and discovery step 5's duplicate
+  link), the `issue-deps` rule, the
   "no `depends on` line in any text a bot writes" rule (criterion 12).
 - **`squad/bots/po/SOUL.md`**, **`release/SOUL.md`**, **`gatekeeper/SOUL.md`**: criteria 13-15.
   `squad/FLOW.md`: one line on `factory:blocked`.
@@ -377,7 +386,8 @@ Terms used below:
   with the owner's token, so their comments and issue bodies read as trusted (`OWNER`), and
   `discovery`'s opportunity body quotes untrusted feedback: the shared rule of criterion 12
   therefore covers every text a bot writes on the forge (comments, issue and PR bodies,
-  discovery's opportunity body included), in the parser's own form (no line that, after up to
+  discovery's opportunity body included, and the one-line link `#<s>` discovery still adds to
+  a blocked opportunity when a feedback issue duplicates it), in the parser's own form (no line that, after up to
   3 spaces and an optional `- ` or `* `, starts with `depends on`, case ignored), and has a bot
   quote such untrusted text with `>`, which the parser ignores, or reword it. So a trusted bot quoting
   untrusted text cannot launder a dependency. Residual risk: the rule is an instruction to the
