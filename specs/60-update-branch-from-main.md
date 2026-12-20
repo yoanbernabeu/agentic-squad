@@ -316,8 +316,9 @@ Words used below:
     (`{{owner}}` and `{{tests}}` unrendered in the source; rendered with the example profile,
     no `{{` is left; texts are compared with runs of whitespace collapsed to one space, so a
     SOUL may wrap them), and `<!-- factory:update-escalated main=`. And each says: when the role
-    takes the topic and the issue holds a trusted `factory:update-escalated` marker, before
-    anything else (its normal work and the check of criterion 2), it fetches the branch and runs
+    takes a topic that does not carry `factory:needs-human` (criterion 18) and the issue holds a
+    trusted `factory:update-escalated` marker, before anything else (its normal work and the
+    check of criterion 2), it fetches the branch and runs
     `git merge-base --is-ancestor <M> HEAD` with the `main=` of the latest such marker (both
     SOULs hold that literal text). Exit 0: that update's merge is done; the role goes on with the
     update section from the re-freeze (criteria 10-12) when one is needed, else with its normal
@@ -331,8 +332,37 @@ Words used below:
     `  - tests/a.sh` (held to the dev lane); (c) on the topic branch before any merge,
     `git merge-base --is-ancestor <M> HEAD` exits 1.
 
+18. **A topic waiting for a human is left alone.** On `main`, the tests and dev prechecks
+    (`issue-take --any factory:ready-for-tests` / `factory:ready-for-dev`
+    `--without factory:blocked`) do not exclude `factory:needs-human`, and an escalation under
+    criterion 7 or 9 keeps the input label (COMMON step 5) and names it in `factory:next`, so
+    the same role takes and locks the topic again at its next run, before the owner answers.
+    Given both SOULs, then each holds, in its `## Update from main` section and before the first
+    `git merge-base --is-ancestor <M> HEAD`, this literal text (whitespace collapsed as in
+    criterion 17): "When the topic you took carries `factory:needs-human`, neither the check of
+    an update escalation nor any other step of this section runs: remove only the lock with
+    `python3 {{squad_home}}/forge.py issue-labels -R {{repo}} <n> --remove factory:in-progress`
+    and end the run, with no comment, no merge, no Orca question and no other label change."
+    The role reads the topic's labels with `forge.py issue-view` when it takes it. So the check
+    of criterion 17 and the whole section run only on a topic without `factory:needs-human`;
+    after the owner's answer the gatekeeper's relay removes that label, as today. Checks: the
+    text is in both source SOULs (`{{squad_home}}` and `{{repo}}` unrendered) and in both
+    SOULs rendered with the example profile (no `{{`), and in each it comes before the first
+    `git merge-base --is-ancestor <M> HEAD`. Scenario, with a fake `gh` that records its calls
+    and keeps the issue's state (as `tests/lock_before_start.sh` does): an issue carrying
+    `factory:ready-for-tests`, `factory:in-progress` and `factory:needs-human`, with a trusted
+    comment ending `<!-- factory:update-escalated main=<M> -->` where `<M>` is not an ancestor
+    of the branch head; running the command of that text, extracted from the rendered tests
+    SOUL (and from the dev SOUL with `factory:ready-for-dev`), with `<n>` replaced by the issue
+    number, makes exactly one call that changes the issue, which removes `factory:in-progress`
+    and adds nothing, and no comment call; the issue keeps `factory:needs-human`, its input
+    label and its comments. Excluding `factory:needs-human` in the prechecks themselves is #61,
+    out of scope here.
+
 ## Out of scope
 
+- Changing the tests and dev prechecks or `issue-take` so that they skip `factory:needs-human`
+  topics: that is #61 (criterion 18 only makes the roles leave such a topic alone).
 - Any change to `factory-guard` (root or template), the protected paths (`.github/`, `.factory/`)
   or the policy rules; no new policy rule (the escalations above use `none: …`, as the gatekeeper
   already does).
@@ -348,7 +378,7 @@ Words used below:
 ## Technical impact
 
 - `squad/bots/tests/SOUL.md`, `squad/bots/dev/SOUL.md`: a new `## Update from main` section
-  (criteria 1-12, 14, 17); one clause in tests step 3 and dev step 4 naming it.
+  (criteria 1-12, 14, 17, 18); one clause in tests step 3 and dev step 4 naming it.
 - `squad/bots/review/SOUL.md`: the `**Re-frozen fixtures:**` paragraph in check 2 (criterion 13).
 - `squad/FLOW.md`: rule 7 (criterion 15).
 - `docs/bots/tests.md`, `docs/bots/dev.md`, `docs/bots/review.md` (criterion 15).
@@ -383,7 +413,12 @@ Words used below:
   anything more (for example a second conflict found while finishing) escalates at once
   (criterion 9). Yoan chose that cap.
 - After a Go on criterion 7 or 9, a topic whose branch the owner did not bring up to date goes
-  straight back to `factory:needs-human` (criterion 17): no dead end, no loop of bot attempts. A
+  straight back to `factory:needs-human` (criterion 17): no dead end. While the topic carries
+  `factory:needs-human`, the role that takes it again (the prechecks do not exclude that label
+  until #61) only removes its lock and posts nothing (criterion 18), so the escalation is posted
+  and asked in Orca once per owner answer, never once per run: no loop of comments, Orca
+  questions or bot attempts. Until #61, such a topic still costs one short run per automation
+  interval. A
   resolution the owner makes in a protected path turns `factory-guard` red whatever the trailer;
   the gatekeeper then escalates under `guard-violation` as today, and the owner decides.
 - `main` moving during an update: the update keeps its `M` (criterion 2); a newer `main` is a new
