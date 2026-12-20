@@ -119,10 +119,11 @@ const ICONS = {
   needs: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>',
   wrong: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M6 3.2v3.3M6 8.4v.1" class="glyph"/></svg>',
   queued: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>',
+  blocked: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" class="dashed"/><path d="M4.8 4.2v3.6M7.2 4.2v3.6" class="pause"/></svg>',
   shipped: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M3.6 6.2l1.6 1.6 3.2-3.4" class="glyph"/></svg>',
   outside: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>'
 } as const
-const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', shipped: 'Shipped', outside: 'Not in the flow' }
+const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', blocked: 'Waits for another topic', shipped: 'Shipped', outside: 'Not in the flow' }
 /** While a bot works on a topic: its face, in the turning arc. */
 const RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="track-ring"/><path d="M10 1a9 9 0 0 1 9 9a9 9 0 0 1-4.5 7.8" class="arc"/></svg>'
 /** Between two steps: the face of the bot that takes it next, faded, in a slow dotted ring. */
@@ -148,11 +149,62 @@ function pips(step: string | null): string {
   ).join('')}</span><span class="step-name" title="${esc(at < 0 ? name : `Step ${at + 1} of ${STATIONS.length}: ${name}`)}">${esc(name)}</span></span>`
 }
 
+/** Where a topic another one waits for stands now, as the board knows it. */
+export type DepState = { label: string; tone: 'work' | 'needs' | 'wait' | 'done' | 'off' }
+type DepLookup = (n: number) => DepState
+
+function depLookup(board: Board): DepLookup {
+  return (n) => {
+    if (board.waiting.some((c) => c.number === n)) return { label: 'needs you', tone: 'needs' }
+    for (const s of board.stations) {
+      const c = s.cards.find((x) => x.number === n)
+      if (!c) continue
+      if (c.waitsFor && !c.working) return { label: 'waiting too', tone: 'wait' }
+      return { label: c.working ? `${s.title}, at work` : s.title, tone: 'work' }
+    }
+    const shipped = board.shipped.find((x) => x.number === n)
+    if (shipped) return { label: shipped.version ? `shipped in ${shipped.version}` : 'shipped', tone: 'done' }
+    return { label: 'not on the line', tone: 'off' }
+  }
+}
+
+/** A topic waiting for others: what it waits for, each with where it stands now, instead of the
+ *  track of steps (it has not started). */
+function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup): string {
+  const base = card.url.replace(/\/\d+$/, '/')
+  const refs = card.waitsFor ?? []
+  const chips = refs.length
+    ? refs
+        .map((n) => {
+          const d = dep(n)
+          return `<a class="dep ${d.tone}" href="${esc(safeUrl(`${base}${n}`))}" data-external><span class="dep-num">#${n}</span><span class="dep-state">${esc(d.label)}</span></a>`
+        })
+        .join('')
+    : '<span class="dep off"><span class="dep-state">another topic</span></span>'
+  const m = moved(card, ui)
+  return `<li class="topic blocked" id="topic-${card.number}">
+  <a class="row" href="${esc(safeUrl(card.url))}" data-external>
+    ${mark('blocked')}
+    <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
+    <span class="age" title="Waiting for ${duration(now - card.since)}">${age(now - card.since)}</span>
+  </a>
+  <p class="sub deps"><span class="after">after</span>${chips}${m ? `<span class="new">${esc(m)}</span>` : ''}</p>
+</li>`
+}
+
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
 function topic(card: Card, now: number, ui: Ui, step: string | null): string {
   const open = ui.open.includes(card.number)
   // Working wins over wrong: what a bot is doing now matters most; the red stays in the line below.
-  const state = card.needsYou ? 'needs' : card.working ? 'working' : card.flags.length ? 'wrong' : 'queued'
+  const state = card.needsYou
+    ? 'needs'
+    : card.working
+      ? 'working'
+      : card.flags.length
+        ? 'wrong'
+        : card.waitsFor
+          ? 'blocked'
+          : 'queued'
   const since = `<span class="age" title="At this step for ${duration(now - card.since)}">${age(now - card.since)}</span>`
   return `<li class="topic ${state}" id="topic-${card.number}">
   <button type="button" class="row" data-toggle="${card.number}" aria-expanded="${open}">
@@ -226,8 +278,13 @@ function focus(board: Board, now: number, ui: Ui): string {
   const rank = (c: Card) => (c.working ? 0 : c.flags.length ? 1 : 2)
   const working = board.stations
     .flatMap((s) => s.cards)
-    .filter((c) => !c.needsYou)
+    .filter((c) => !c.needsYou && !(c.waitsFor && !c.working))
     .sort((a, b) => rank(a) - rank(b) || a.since - b.since)
+  // Topics filed in advance that wait for another one to ship: no bot takes them meanwhile.
+  const blocked = board.stations
+    .flatMap((s) => s.cards)
+    .filter((c) => !c.needsYou && c.waitsFor && !c.working)
+    .sort((a, b) => a.number - b.number)
   const atWork = working.filter((c) => c.working).length
   const asks = waiting.length + (board.outside.length ? 1 : 0)
   const needs = asks
@@ -240,7 +297,15 @@ function focus(board: Board, now: number, ui: Ui): string {
 <section class="focus" aria-labelledby="work-title">
   <h2 id="work-title">In progress${working.length ? `<span class="count">${working.length}${atWork && atWork < working.length ? `, ${atWork} at work` : ''}</span>` : ''}</h2>
   ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c))).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
+</section>${
+    blocked.length
+      ? `
+<section class="focus blocked-block" aria-labelledby="blocked-title">
+  <h2 id="blocked-title">Waiting for another topic<span class="count">${blocked.length}</span></h2>
+  <ul class="topics">${blocked.map((c) => blockedTopic(c, now, ui, depLookup(board))).join('')}</ul>
 </section>`
+      : ''
+  }`
 }
 
 /** What left the flow this week, folded: it opens by itself when something shipped since the last look. */

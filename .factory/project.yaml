@@ -20,6 +20,10 @@ language: English
 owner_language: French
 timezone: Europe/Paris
 bot_prefix: ""
+
+# How often the squad looks for work, in minutes, for all ten automations.
+schedule:
+  every_minutes: 1
 # --- The agents ---------------------------------------------------------------
 agent: claude
 model: claude-opus-5-5
