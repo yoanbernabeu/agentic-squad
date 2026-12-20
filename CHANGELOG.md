@@ -3,6 +3,47 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+## [0.21.0] - 2026-12-20
+
+### Added
+- factory-guard on GitLab CI: `templates/.gitlab/factory-guard.gitlab-ci.yml` runs the same lane
+  checks as the GitHub workflow in merge request pipelines (GitLab Free). Copy it into your project
+  as `.gitlab/factory-guard.gitlab-ci.yml`, include it from `.gitlab-ci.yml`, and add `.gitlab/` and
+  `.gitlab-ci.yml` to `paths.protected`. Nothing changes for a GitHub squad.
+  ([#46](https://github.com/yoanbernabeu/agentic-squad/issues/46))
+- A test runs the GitHub guard and the GitLab guard on the same commits and checks that they
+  agree. The GitHub workflow is unchanged, byte for byte.
+
+### Notes
+- This release covers the guard only. Installing a squad on GitLab (the install question, the bot
+  sign-in and the GitLab setup docs) comes in a later release.
+- A GitLab merge request pipeline runs the merge request's own CI configuration: protecting
+  `.gitlab/` and `.gitlab-ci.yml` fails a squad commit that touches them, but it cannot stop a
+  merge request from switching its own guard off. Read every change to those files in a squad
+  merge request before merging.
+
+## [0.20.0] - 2026-12-20
+
+### Added
+- Keeping a topic branch up to date with `main` is now a routine squad step, not an owner
+  escalation. Before handing over, tests and dev merge `main` into the topic branch (never a
+  rebase) and each resolves the conflicts of its own lane: tests in the tests folder, dev in the
+  code. ([#60](https://github.com/yoanbernabeu/agentic-squad/issues/60))
+- When both the code and the tests conflict, dev commits its code resolution and hands the topic
+  to tests, which makes the merge. The two bots hand the topic to each other at most twice per
+  update before asking you. Work on an update no longer counts as a `dev-attempts` attempt.
+- A frozen copy in `tests/fixtures/` that is stale only because of a `main` commit is re-frozen
+  by tests, in its own commit, with a note on the PR naming the `main` commits that moved it.
+  Review checks that note itself (it re-runs the fixture's producer) before it says Ready.
+
+### Notes
+- A conflict in the spec or in a protected path (`.github/`, `.factory/`) still goes to you, and
+  changing what a check means still goes through the `disagreement` rule. `factory-guard` and the
+  policy rules are unchanged.
+- Upgrading: run "update" as usual; the new rule 7 is in the squad's FLOW.md.
+
 ## [0.19.0] - 2026-12-20
 
 ### Added
