@@ -1,0 +1,329 @@
+# Spec #60: bringing a topic branch up to date with main is a routine bot step
+
+## Context
+
+Issue: https://github.com/yoanbernabeu/agentic-squad/issues/60. Human decision: **Go**, given by
+Yoan in Orca, [relayed by po](https://github.com/yoanbernabeu/agentic-squad/issues/60#issuecomment-7888752205)
+and applied by the gatekeeper. His answers bind this spec:
+
+- **Go**: bringing a topic branch up to date with `main` becomes a routine bot step, not an owner
+  escalation.
+- When one update from `main` conflicts in both code and `tests/`, **dev and tests hand the topic
+  to each other on their own, and escalate after 2 such hand-offs on one update**.
+- The PR note on re-frozen fixtures is **not enough on its own**: the review role also confirms
+  that **every change in each re-frozen fixture comes from a named `main` commit** before it says
+  Ready.
+
+How the code works today (checked on `origin/main` at `acaf052`, v0.16.0):
+
+- The role instructions are `squad/bots/<role>/SOUL.md`; the flow is `squad/FLOW.md`. Both are
+  rendered by `squad/render.py` into each squad (`{{tests}}`, `{{specs}}`, `{{protected}}`,
+  `{{release_branch}}`, … are substituted). `templates/` holds only `.factory/` and `.github/`
+  files: there is no SOUL or FLOW template there.
+- `squad/bots/tests/SOUL.md` and `squad/bots/dev/SOUL.md` have no step for updating a branch with
+  `main`. Tests' step 2 forbids tests that depend on `origin/main` and points to frozen copies in
+  `{{tests}}fixtures/` (#37). Dev's step 3 escalates under `dev-attempts` after 3 attempts.
+- `squad/bots/review/SOUL.md` has four numbered checks (Spec compliance, Test integrity, Security,
+  Quality); `tests/no_past_state.sh` checks their titles and order and the text of check 2.
+- `.github/workflows/factory-guard.yml` and `templates/.github/workflows/factory-guard.yml` are
+  identical. Since #48, a two-parent merge commit is checked on
+  `git show --remerge-diff --no-renames --format= --name-only <sha>`: only what its author changed
+  on top of git's automatic merge. Commits reachable from `origin/<base>` are skipped.
+- Tried in a throwaway repo (git 2.43.0): a merge in which **both** a `tests/` file and a code file
+  conflict lists both files in `--remerge-diff`, whoever resolves them and however (leaving the
+  conflict markers in also lists the file, because the markers' labels differ). So **no single
+  merge commit with both kinds of conflict can pass the guard**, under any role. What does pass:
+  dev commits the resolved code files on the topic branch (`P`) and the same files on top of
+  `main` (`D`), then tests merges `D` instead of `main`. The code files are then identical on
+  both sides, so they merge cleanly, and `--remerge-diff` of tests' merge lists only `tests/`
+  files. `P` and `D` each change only code. This is the "both" procedure below.
+- Frozen fixtures today: `tests/fixtures/render.before-38.sha256` (30 sha256 lines of rendered
+  SOULs and `automations.yaml`, three profiles), `tests/fixtures/render.before-54/` (the example
+  profile's render: `bots/`, `labels.yaml`, `automations.yaml`, `FLOW.md`),
+  `tests/fixtures/factory-guard.before-21.sh`, `tests/fixtures/test-factory-guard.before-21.sh`,
+  `tests/fixtures/foreman.before-38.example.md`, the three `automations.v0.9.0.*.yaml` and
+  `tests/fixtures/lock-before-start/gh.py`. Their producers are described only in comments of the
+  test files that read them (for example `tests/owner_topic.sh` L7-9).
+- Merging `main` into a topic branch is already the practice: 16 merge commits on
+  `origin/factory/*` that are not on `main` (for example `0f35b59` "merge: bring main into #54",
+  `Factory-Role: dev`; `7b2b5b1` "test: merge main into #45 tests", `Factory-Role: tests`). No
+  topic branch has been rebased onto `main`. So this spec says **merge**, never rebase.
+
+## User story
+
+As the owner of a squad whose `main` moves while topics are in tests or dev, I want the tests and
+dev bots to merge `main` into the topic branch, resolve the conflicts in their own lane, hand the
+topic to each other when both lanes conflict, and re-freeze only the fixtures that `main` moved,
+with a note that review checks, so that a topic reaches review without asking me for anything
+that is only a merge or a stale fixture.
+
+## Acceptance criteria
+
+All criteria are checked by `bash tests/test.sh`: greps on the source instructions and on their
+render (the example profile, as earlier topics do), and scripted git scenarios in a throwaway repo
+that run the factory-guard `run:` script extracted from
+`templates/.github/workflows/factory-guard.yml` as the "factory-guard" section does today (lanes
+`specs/`, `tests/`, protected `.github/` and `.factory/`, `REF=factory/1-a`, `BASE_REF=main`,
+`origin/main` set to the moved `main`). No check reads the kit's own history or `origin/main`
+(#37). "Passes" means the guard script exits 0.
+
+Words used below:
+
+- **The update**: merging one commit of `main`, **`M`**, into a topic branch. **`U0`** is the
+  topic branch head before the update's first commit. `M` and `U0` are full 40-character SHAs.
+- **Lane of a conflicted file**: `tests` if its path starts with `{{tests}}`; `human` if it starts
+  with `{{specs}}` or a protected path; `code` otherwise. Conflicted files are those listed by
+  `git diff --name-only --diff-filter=U` during the merge (every path of a rename or
+  modify/delete conflict counts).
+- **A hand-off**: one of the two roles gives the topic to the other because it cannot finish the
+  update in its own lane: dev to tests with `factory:ready-for-tests`, tests to dev with
+  `factory:ready-for-dev`, always with the marker comment of criterion 8. Giving the topic to its
+  normal next step once the update is finished is not a hand-off and carries no marker.
+- **The update is finished** when `M` is an ancestor of the branch head and every re-freeze it
+  needs (criterion 11) is pushed.
+
+1. **A section in both SOULs.** Given `squad/bots/tests/SOUL.md` and `squad/bots/dev/SOUL.md`,
+   when they are read, then each has a section headed `## Update from main` placed after
+   `## My work` (the existing numbered steps keep their numbers, so the #21 and #37 checks keep
+   passing). Each section holds the literal texts `git fetch origin {{release_branch}}`,
+   `git merge-base --is-ancestor origin/{{release_branch}} HEAD`, `git merge --no-ff`,
+   `git diff --name-only --diff-filter=U`, `never rebase` and `never force-push`. Rendered with
+   the example profile, both SOULs hold `git merge-base --is-ancestor origin/main HEAD` and
+   `tests/fixtures/`, and no `{{`.
+
+2. **When it runs.** Given the tests SOUL, then its section says the update runs after its tests
+   are committed and before it hands over to `factory:ready-for-dev`; given the dev SOUL, then its
+   section says the update runs before dev waits for CI in step 2, and both say it also runs first
+   when the role takes a topic whose latest trusted update marker (criterion 8) names an `M` that
+   is not yet an ancestor of the branch head. The update is needed when
+   `git merge-base --is-ancestor origin/{{release_branch}} HEAD` fails after the fetch. `M` is
+   `origin/{{release_branch}}` at that moment, or, when such an open marker exists, the `main=` of
+   that marker even if `main` moved since. Step 3 of tests ("Comment on the PR … Hand the issue
+   over to `factory:ready-for-dev`") and step 4 of dev name the section.
+
+3. **One two-parent merge, with the merging role's trailer.** Given both SOULs, then they say the
+   update is a merge of one commit (`M`, or `D` in criterion 6) with `git merge --no-ff`, never a
+   rebase, a squash, an octopus merge or a force-push, and each gives this fenced example with its
+   own role (`Factory-Role: tests` in the tests SOUL, `Factory-Role: dev` in the dev SOUL; never a
+   placeholder there), the `Factory-Role:` line in the final trailer block (the #21 rule:
+   `tests/trailer_placement.sh` AC3 requires a SOUL's fenced example to hold
+   `Factory-Role: <that role>` followed by `Co-Authored-By:`):
+   ```
+   merge: bring main <M7> into #<n>
+
+   Refs #<n>
+
+   Factory-Role: tests
+   Co-Authored-By: A. Person <a.person@example.com>
+   ```
+   where `<M7>` is the first 7 characters of `M`. The merge commit always carries the role of the
+   bot that makes it. Scenario: a clean merge of a moved `main` (with commits changing `tests/` and `src/`)
+   with this message passes with `Factory-Role: tests` and with `Factory-Role: dev`, and
+   `git log -1 --format='%(trailers:key=Factory-Role,valueonly)'` prints the role.
+
+4. **Conflicts only in `tests/`.** Given conflicted files all in the `tests` lane, when tests holds
+   the topic, then tests resolves them in the merge commit (`Factory-Role: tests`) with no
+   hand-off. When dev holds it, then dev runs `git merge --abort`, pushes nothing for the update,
+   and makes hand-off 1 to tests, which merges `M` and resolves. Scenario: topic and `main` change
+   the same line of `tests/a.sh`; the merge resolved and committed with `Factory-Role: tests`
+   passes; the same merge committed with `Factory-Role: dev` fails and lists `  - tests/a.sh`.
+
+5. **Conflicts only in code.** Given conflicted files all in the `code` lane, when dev holds the
+   topic, then dev resolves them in the merge commit (`Factory-Role: dev`) with no hand-off. When
+   tests holds it, then tests runs `git merge --abort` and makes hand-off 1 to dev, which merges
+   `M` and resolves. Scenario: topic and `main` change the same line of `src/a.sh`; the merge
+   committed with `Factory-Role: dev` passes; with `Factory-Role: tests` it fails and lists
+   `  - src/a.sh`.
+
+6. **Conflicts in both `tests/` and code: dev prepares, tests merges.** Given conflicted files in
+   both lanes (and none in the `human` lane), then the SOULs give this procedure:
+   1. dev (after `git merge --abort`) commits on the topic branch, with `Factory-Role: dev`, each
+      conflicted code file set to its resolved content (`P`, subject
+      `fix: resolve main's changes in code before merging main`);
+   2. dev creates `D`: a commit on top of `M` with exactly the content of `P` for those files
+      (`git checkout -b update/<n>-<M7> <M>`, `git checkout <P> -- <files>`), `Factory-Role: dev`,
+      and pushes it to the branch `update/<n>-<M7>`;
+   3. tests merges `D` (not `M`) into the topic branch, resolves only the `tests` lane conflicts,
+      commits with `Factory-Role: tests` and the message of criterion 3, pushes, then deletes the
+      branch `update/<n>-<M7>`. It then re-freezes what needs it (criterion 11), which
+      finishes the update; when dev held the topic, tests gives it back with
+      `factory:ready-for-dev` and no marker.
+
+   When dev holds the topic, this takes 1 hand-off (dev → tests after step 2). When tests holds
+   it, 2 (tests → dev before step 1, dev → tests after step 2). Scenario: topic and `main` change
+   the same line of `tests/a.sh` and of `src/a.sh`, and `main` also changes `src/b.sh`; after
+   `P`, `D` and tests' merge of `D`: the guard passes on the PR range (it checks `P`, `D` and the
+   merge); `git show --remerge-diff --no-renames --format= --name-only` of the merge prints only
+   `tests/a.sh`; `M` is an ancestor of the head; the head's `src/a.sh` is `P`'s, `src/b.sh` is
+   `main`'s, `tests/a.sh` is tests' resolution; no file holds a `<<<<<<<` line. Controls: a
+   single merge of `M` that resolves both files fails with `Factory-Role: tests` (lists
+   `  - src/a.sh`) and with `Factory-Role: dev` (lists `  - tests/a.sh`).
+
+7. **Conflicts in `specs/` or a protected path go to a human.** Given at least one conflicted file
+   in the `human` lane, whatever the others, when either role meets it, then it runs
+   `git merge --abort`, pushes nothing for the update, makes no hand-off, and posts a "Needs a
+   human" in the policy's format with **Rule:**
+   `none: conflict with main in specs or a protected path` (a bot may ask for a human on top of
+   the rules), the conflicted files listed, and `<!-- factory:next=<the input label it took the
+   topic with> -->`; then `factory:needs-human` and the lock removed in one `issue-labels` command,
+   and the owner asked in Orca. Both SOULs hold that rule text.
+
+8. **The hand-off marker and the counter.** Given both SOULs, then each hand-off is an issue
+   comment headed `### <emoji> <role> — Update from main, hand-off <k>`, saying what is done and
+   what the other role must do, ending with the line
+   `<!-- factory:update main=<M> from=<U0> handoff=<k> -->`, followed by
+   `issue-labels --remove <its label>,factory:in-progress --add <the other role's input label>`.
+   `<k>` is 1 plus the number of trusted issue comments (read with `forge.py comments`) holding a
+   marker with the same `main=<M>`. The counter is per `M`: a later update, with another `M`,
+   starts again at 1; markers with another `main=` are not counted. No new label is used: only
+   `factory:ready-for-tests` and `factory:ready-for-dev`. Both SOULs hold the marker text
+   `<!-- factory:update main=` and `handoff=`.
+
+9. **Escalation after 2 hand-offs.** Given 2 trusted markers with `main=<M>` on the issue, when the
+   role holding the topic cannot finish the update for `M` in its own lane (it would need hand-off
+   3), then it makes no hand-off and posts a "Needs a human" with **Rule:**
+   `none: update from main not finished after 2 hand-offs`, what is left, the two hand-off
+   comments linked, and `<!-- factory:next=<the label it would have handed over to> -->`, then
+   `factory:needs-human` and the lock removed, and asks the owner in Orca. With 0 or 1 marker for
+   `M` it hands off instead of escalating. Both SOULs hold that rule text and the number 2 in the
+   same sentence as "hand-off".
+
+10. **A re-freezable fixture.** Given the tests SOUL, then it defines a re-freezable fixture as a
+    file or folder `F` under `{{tests}}fixtures/` for which all of these hold, and only these:
+    (a) a check that reads `F` passes at `U0` and fails once the update's merge commit `G` is
+    made; (b) a **producer** exists: one shell command, run from the root of a worktree, that
+    writes `F`'s content at the path in `$OUT`; (c) the producer run on `U0` gives `F` as
+    committed at `U0`, byte for byte (`cmp` for a file, `diff -r` for a folder); (d) the
+    producer run on `U0` after `git checkout <G> -- <files>`, where `<files>` are the files
+    changed by the named `main` commits (criterion 12; a file absent from `G` is removed), gives
+    the same bytes as the producer run on `G`. A fixture for which (b), (c) or (d) fails, or that
+    no `main` commit moved, is **not** re-frozen: tests escalates under rule `disagreement`, as
+    for any change to a check's logic or expected meaning. The SOUL holds the words `producer`,
+    `$OUT`, `cmp` and `disagreement` in that definition.
+
+11. **Re-freezing, in its own commit, by tests only.** Given a re-freezable fixture, then tests
+    writes the producer's output on `G` to `F` in a commit separate from the merge, subject
+    `test: re-freeze fixtures after merging main`, `Factory-Role: tests`, changing only files
+    under `{{tests}}fixtures/`, all listed in the note of criterion 12. A fixture that conflicts
+    in tests' merge is resolved there with the topic's version (`git checkout --ours`) and
+    re-frozen in that commit. No other file of `{{tests}}` changes in it. Scenario ("stale fixture,
+    no conflict"): `main` changes `src/b.sh`, which the topic's fixture `tests/fixtures/f.txt`
+    (producer `cat src/a.sh src/b.sh > "$OUT"`) records; a clean merge with `Factory-Role: dev`
+    followed by the re-freeze commit with `Factory-Role: tests` passes; the same re-freeze commit
+    with `Factory-Role: dev` fails and lists `  - tests/fixtures/f.txt`. When dev holds the topic
+    and the merge needs a re-freeze, dev pushes its merge and makes hand-off 1 to tests; tests
+    re-freezes, which finishes the update, and gives the topic back with `factory:ready-for-dev`
+    and no marker.
+
+12. **The PR note.** Given a re-freeze commit `Z`, then tests posts on the PR (with `gh`, as for
+    other comments) one comment per update:
+    ```
+    ### 🧪 tests — Re-frozen fixtures
+    **Update:** `main` at `<M>`, from `<U0>`, merge `<G>`, re-freeze `<Z>`.
+
+    | Fixture | Producer | Moved by | Diff |
+    |---|---|---|---|
+    | `<F>` | `<producer>` | `<sha7>` <subject>, … | <`git diff --shortstat <U0> <Z> -- <F>`> |
+
+    <!-- factory:refreeze main=<M> from=<U0> merge=<G> commit=<Z> -->
+    ```
+    with one row per re-frozen fixture, and in "Moved by" every `main` commit (in
+    `git rev-list <U0>..<M>`) that changes a file the producer reads. The tests SOUL holds the
+    heading, the table header line and `<!-- factory:refreeze main=`.
+
+13. **Review confirms every change before Ready.** Given `squad/bots/review/SOUL.md`, then check 2
+    (**Test integrity**) holds a paragraph starting `**Re-frozen fixtures:**` (the four checks
+    keep their titles and order) that says: for each trusted `factory:refreeze` note on the PR,
+    in an Orca worker on the topic's branch that changes and pushes nothing, review confirms
+    (i) every "Moved by" commit is in `git rev-list <U0>..<M>` and `M` is an ancestor of
+    `origin/{{release_branch}}`; (ii) `Z` has `Factory-Role: tests` and changes only the
+    fixtures in the note; (iii) the producer on `U0` gives `F` at `U0`; (iv) the producer on
+    `U0` after `git checkout <G> -- <files of the named commits>` gives `F` at `Z`, byte for byte;
+    and (v) every commit on the PR whose subject is `test: re-freeze fixtures after merging main`
+    has a note. If any point fails, review does not say Ready: it escalates under rule
+    `disagreement`, naming the fixture and the point. Scenario, in a throwaway repo with the
+    producer `cat src/a.sh src/b.sh > "$OUT"`, running (i)-(iv) as written: an honest re-freeze
+    passes all four; a note that omits the `main` commit that changed `src/b.sh` fails (iv); a
+    re-frozen fixture with one extra hand-written line fails (iv); a fixture that was hand-written
+    at `U0` (not the producer's output) fails (iii); a "Moved by" commit that is a topic commit
+    (not in `U0..M`) fails (i).
+
+14. **Routine, not an escalation.** Given both SOULs, then the update section says that work on an
+    update is not an attempt under `dev-attempts` and is never by itself a reason for
+    `disagreement`; the only escalations of the update are criteria 7, 9, 10 and 13, plus
+    `guard-violation` as today. After pushing update commits, the role checks the PR's
+    `factory-guard` with `forge.py cr-checks`; dev step 3's `dev-attempts` sentence stays as is.
+
+15. **FLOW and docs.** Given `squad/FLOW.md`, then "The rules of the game" has a rule 7 saying
+    that tests and dev bring a topic branch up to date with `{{release_branch}}` by a merge,
+    each in its own lane, hand the topic to each other at most twice per update, and that only a
+    fixture `main` moved is re-frozen, with a PR note that review checks. Given
+    `docs/bots/tests.md`, `docs/bots/dev.md` and `docs/bots/review.md`, then each says the same
+    for its role in "What it does", and the "Asks you" line of tests and dev adds the two new
+    reasons (a conflict in specs or a protected path; an update not finished after 2 hand-offs).
+    Rendered with the example profile, `FLOW.md` holds the rule with `main`, and no `{{`.
+
+16. **What does not change.** Hand-offs use no new label (criterion 8); `squad/labels.yaml` gains
+    no label; `squad/forge.py` gains no verb; no new dependency. The guard workflow, the
+    policies and every other protected path are not touched (factory-guard enforces it). Every
+    existing check in `tests/` keeps passing, with the fixtures of the technical impact below
+    refreshed.
+
+## Out of scope
+
+- Any change to `factory-guard` (root or template), the protected paths (`.github/`, `.factory/`)
+  or the policy rules; no new policy rule (the escalations above use `none: …`, as the gatekeeper
+  already does).
+- Editing a check's logic or expected meaning: still rule `disagreement`.
+- Resolving conflicts in `specs/` or a protected path: still a human.
+- Merging the PR, auto-merge, the release's merge method.
+- How fixtures are frozen in the first place (#37), and refreshing a fixture that the topic's own
+  change moves (not a `main` commit).
+- Rebasing, force-pushing, squashing a topic branch.
+- New tools, scripts, labels, forge verbs or dependencies.
+- The spec, spec-review, gatekeeper and release roles.
+
+## Technical impact
+
+- `squad/bots/tests/SOUL.md`, `squad/bots/dev/SOUL.md`: a new `## Update from main` section
+  (criteria 1-12, 14); one clause in tests step 3 and dev step 4 naming it.
+- `squad/bots/review/SOUL.md`: the `**Re-frozen fixtures:**` paragraph in check 2 (criterion 13).
+- `squad/FLOW.md`: rule 7 (criterion 15).
+- `docs/bots/tests.md`, `docs/bots/dev.md`, `docs/bots/review.md` (criterion 15).
+- `tests/`: a new `tests/update_from_main.sh` sourced by `tests/test.sh`, check names starting
+  with `#60 ACn`, scenarios in `$TMP` only.
+- The SOUL and FLOW changes move `tests/fixtures/render.before-54/` (it holds `bots/` and
+  `FLOW.md`) and `tests/fixtures/render.before-38.sha256` (it holds the tests, dev and review
+  SOULs' sha256). The tests role refreshes them once, as produced by this topic's
+  `squad/render.py`, as #41 did for `render.before-38.sha256`; this is the topic's own change, not
+  an update re-freeze.
+- Data formats: the two issue/PR comment markers `<!-- factory:update main=… from=… handoff=… -->`
+  and `<!-- factory:refreeze main=… from=… merge=… commit=… -->`. A short-lived branch
+  `update/<n>-<M7>`, deleted after use. No stored user data changes. No dependency.
+
+## Risks
+
+- **self-change**: the PR changes `squad/`, which every squad picks up with "update"; a human reads
+  the diff before release.
+- **guard-violation**: a bot that resolves a file outside its lane in a merge, or re-freezes as dev,
+  turns `factory-guard` red, which escalates as today. Criteria 3-6 and 11 show the commit
+  sequences that pass; the guard is the backstop.
+- **disagreement**: now also used when a stale fixture is not re-freezable (criterion 10) and when
+  review cannot confirm a re-freeze (criterion 13). A producer that is not deterministic (dates,
+  absolute paths) fails (c) and escalates instead of being re-frozen: safe, but noisy until such
+  fixtures have a stable producer.
+- **dev-attempts**: update work is not an attempt (criterion 14), so the rule keeps counting only
+  attempts at making the tests pass.
+- **review-rounds**: unchanged; a review → dev return is not a hand-off.
+- A topic held by tests with conflicts in both lanes needs both hand-offs before any surprise;
+  anything more (for example a second conflict found while finishing) escalates at once
+  (criterion 9). Yoan chose that cap.
+- `main` moving during an update: the update keeps its `M` (criterion 2); a newer `main` is a new
+  update with its own counter, so a very busy `main` can cause repeated updates, each bounded.
+- `.factory/project.yaml` says `release.merge: rebase`; topic branches with merge commits have
+  already been merged (PR #56 held `0f35b59` and landed as the single commit `714ed3b`). This spec
+  does not change the merge method.
+
+## Open questions
+
+None.
