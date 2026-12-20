@@ -394,11 +394,18 @@ for i in $(seq 0 9); do
   name="${FG_AUTOS[$i]#*|}"
   [ "$i" = 5 ] && continue
   fg_pre "td${i}" "$i" $'12\n' 0
-  if [ "$i" = 0 ]; then w="--without $FG_SUP:triaged,factory:blocked"; else w="--without factory:in-progress,factory:blocked"; fi
-  check "#36 AC11 — $name: the precheck's --without list ends with ',factory:blocked' ($w)" \
-    "grep -qF -- '$w |' '$FG/run/td${i}.pre'"
-  check "#36 AC11 — $name: one gh call, the #33 AC10 argv with '${td_searches[$i]#* }' in the search" \
-    "fg_log_is td${i} issue list -R $FG_R --state open --search '${td_searches[$i]}' --json number -q .[0].number"
+  if [ "$i" = 0 ]; then
+    w="--without $FG_SUP:triaged,factory:blocked"
+    check "#36 AC11 — $name: the precheck's --without list ends with ',factory:blocked' ($w)" \
+      "grep -qF -- '$w |' '$FG/run/td${i}.pre'"
+    check "#36 AC11 — $name: one gh call, the #33 AC10 argv with '${td_searches[$i]#* }' in the search" \
+      "fg_log_is td${i} issue list -R $FG_R --state open --search '${td_searches[$i]}' --json number -q .[0].number"
+  else
+    # #41 AC21: the precheck is issue-take, which skips factory:blocked with its --without list
+    # (and factory:in-progress as its --lock); a blocked issue is never taken (#41 AC4, AC21).
+    check "#36 AC11 — $name: the precheck skips factory:blocked (#41's issue-take … --without factory:blocked --lock factory:in-progress)" \
+      "grep -qF -- ' issue-take -R $FG_R --any ' '$FG/run/td${i}.pre' && grep -qE -- '--without factory:blocked --lock factory:in-progress\$' '$FG/run/td${i}.pre'"
+  fi
 done
 # The Relay precheck must keep picking up a blocked topic's answer: it may skip only the issues
 # locked by factory:in-progress (#40), never factory:blocked ones.
