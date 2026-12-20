@@ -20,6 +20,8 @@ HO_OWNER=Yoan
 HO=factory:human-owned; IP=factory:in-progress; BL=factory:blocked; RFD=factory:ready-for-dev
 mkdir -p "$HO_D/p"; cp -R "$KIT/examples/la-douloureuse/.factory" "$HO_D/p/"
 python3 "$KIT/squad/render.py" --project "$HO_D/p" --out "$HO_OUT" --clone /clone --kit /kit > "$HO_D/render.out" 2>&1 < /dev/null || true
+# AC4's render, as the frozen copy was made: --out @OUT@, relative to its folder.
+mkdir -p "$HO_D/ac4"; (cd "$HO_D/ac4" && python3 "$KIT/squad/render.py" --project "$HO_D/p" --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1 < /dev/null) || true
 HO_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
 HO_F="python3 $HO_OUT/forge.py"
 printf '#!/usr/bin/env bash\nexec python3 %q "$@"\n' "$KIT/tests/fixtures/lock-before-start/gh.py" > "$HO_D/bin/gh"; chmod +x "$HO_D/bin/gh"
@@ -157,17 +159,19 @@ if what == "label":
     d = "Taken over by the owner: no bot touches it again"
     assert len(d) <= 100
 elif what == "auto-same":
-    # auto-same FROZEN: the rendered automations.yaml, every ',factory:human-owned' removed, has the
-    # same data as the frozen copy (out path written @OUT@), and ten prechecks gained it.
+    # auto-same FROZEN: the rendered automations.yaml, out path written @OUT@, every
+    # ',factory:human-owned' removed and the header wording '(not blocked, not human-owned)' put
+    # back to '(not blocked)' (the one other change Technical impact declares), is byte-identical
+    # to the frozen copy; and ten prechecks did gain ',factory:human-owned'.
+    # The render compared is made with --out @OUT@ (relative), as the frozen copy was: render.py
+    # wraps lines at 200 characters, so the bytes depend on the length of the --out path.
     import yaml
-    frozen = pathlib.Path(args[0])
-    t = (out / "automations.yaml").read_text(encoding="utf-8")
+    frozen, rendered = pathlib.Path(args[0]), pathlib.Path(args[1])
+    t = rendered.read_text(encoding="utf-8")
     pres = [a["precheck"] for a in yaml.safe_load(t)["automations"]]
     assert sum(p.count("," + HO) for p in pres) == 10, "ten prechecks do not each gain ,factory:human-owned"
-    got = yaml.safe_load(t.replace("," + HO, "").replace(str(out), "@OUT@"))
-    want = yaml.safe_load(frozen.read_text(encoding="utf-8"))
-    assert got == want, "automations.yaml differs from the frozen copy by more than ,factory:human-owned"
-    assert t.split("\n", 1)[0].replace(str(out), "@OUT@") == frozen.read_text(encoding="utf-8").split("\n", 1)[0]
+    got = t.replace("," + HO, "").replace("(not blocked, not human-owned)", "(not blocked)")
+    assert got.encode("utf-8") == frozen.read_bytes(), "automations.yaml differs from the frozen copy by more than the declared changes"
 elif what == "auto-head":
     # auto-head FROZEN: the head comment is the frozen one with "(not blocked)" → "(not blocked, not human-owned)".
     frozen = pathlib.Path(args[0])
@@ -393,8 +397,8 @@ check "#71 AC3 — Relay human decisions: the precheck is exactly 'python3 <home
 # --- AC4: nothing else in the automations changes ---------------------------------------------
 check "#71 AC4 — the frozen copy of today's rendered automations.yaml is committed (tests/fixtures/human-owned/automations.before-71.yaml)" \
   "[ -s '$HO_FX/automations.before-71.yaml' ] && grep -q '@OUT@/forge.py' '$HO_FX/automations.before-71.yaml'"
-check "#71 AC4 — the rendered automations.yaml: ten prechecks gain ',factory:human-owned'; with it removed, its first line and its data equal the frozen copy" \
-  "ho_t auto-same '$HO_FX/automations.before-71.yaml'"
+check "#71 AC4 — the rendered automations.yaml: ten prechecks gain ',factory:human-owned'; with it removed and '(not blocked, not human-owned)' put back to '(not blocked)', it is byte-identical to the frozen copy" \
+  "ho_t auto-same '$HO_FX/automations.before-71.yaml' '$HO_D/ac4/@OUT@/automations.yaml'"
 check "#71 AC4 — the head comment is the frozen one with '(not blocked)' become '(not blocked, not human-owned)' (Technical impact), in the render and in squad/automations.yaml" \
   "ho_t auto-head '$HO_FX/automations.before-71.yaml'"
 
