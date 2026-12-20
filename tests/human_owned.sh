@@ -9,6 +9,9 @@
 # "Before this change" (criteria 1 and 4) is read from a frozen copy of today's render, committed
 # under tests/fixtures/human-owned/ (the example profile rendered with --clone /clone --kit /kit,
 # the --out path written @OUT@, as tests/fixtures/render.before-54/). No test reads the kit's history.
+# #67 adds the factory:split label on purpose (#67 AC27): labels.squad.before-71.yaml and
+# labels.render.before-71.yaml are refreshed once from the #67 squad/labels.yaml and render, minus
+# the factory:human-owned line, as produced.
 
 echo "The owner takes a topic over (#71)"
 HO_D="$TMP/ho"; mkdir -p "$HO_D/bin" "$HO_D/run"

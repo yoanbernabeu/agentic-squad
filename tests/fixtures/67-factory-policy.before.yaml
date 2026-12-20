@@ -7,6 +7,7 @@ always:
   - id: product-go-no-go
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
+    skip_for_owner_topics: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
     why: "A release reaches users and is costly to undo."
@@ -30,7 +31,7 @@ spec:
 
 process:
   - id: spec-rounds
-    when: "more than 5 round trips between spec and spec-review"
+    when: "spec-review stops converging (a point raised in an earlier round comes back, or a round asks for more changes than the previous one), or more than 5 round trips between spec and spec-review"
   - id: dev-attempts
     when: "dev cannot make the tests pass after 3 attempts"
   - id: review-rounds
