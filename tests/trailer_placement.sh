@@ -32,7 +32,9 @@ for l in lines:
         cur.append("" if s == "" else (l[ind:] if l[:ind].strip() == "" else l))
 trailer = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*: .+$")
 fr = re.compile(r"^Factory-Role: (" + role + r")$")
-if mode == "good":
+if mode == "has":  # some fenced block has a line starting `Factory-Role:`
+    sys.exit(0 if any(l.startswith("Factory-Role:") for b in blocks for l in b) else 1)
+elif mode == "good":
     for b in blocks:
         for i, l in enumerate(b):
             if (fr.match(l) and i > 0 and b[i - 1] == "" and i + 1 < len(b)
@@ -78,17 +80,15 @@ check "AC2 — docs/configuration.md says 'final trailer block' and 'no blank li
 check "AC2 — docs/configuration.md 'The guard' has a correct fenced example (tests or spec)" "tp_example '$TP/guard-section.md' 'tests|spec'"
 check "AC2 — docs/configuration.md has no example with a blank line after Factory-Role:" "tp_no_bad_example '$KIT/docs/configuration.md'"
 
-tp_main() { git -C "$KIT" rev-parse -q --verify origin/main^{commit} >/dev/null 2>&1; }
+# tp_soul_example FILE ROLE: a SOUL with no fenced block holding a `Factory-Role:` line passes;
+# one with such a block must follow the rule (tp_example). Reads the file alone, so the result is
+# the same in any clone (#37).
+tp_soul_example() { if python3 "$TP/examples.py" has "$1"; then tp_example "$1" "$2"; else return 0; fi; }
 for r in dev spec tests; do
   f="$KIT/squad/bots/$r/SOUL.md"
   check "AC3 — squad/bots/$r/SOUL.md still asks for 'Factory-Role: $r'" "grep -qF 'Factory-Role: $r' '$f'"
   check "AC3 — squad/bots/$r/SOUL.md has no example with a blank line after Factory-Role:" "tp_no_bad_example '$f'"
-  if tp_main; then
-    check "AC3 — squad/bots/$r/SOUL.md unchanged vs origin/main, or its example follows the rule" \
-      "git -C '$KIT' show origin/main:squad/bots/$r/SOUL.md | cmp -s - '$f' || tp_example '$f' '$r'"
-  else
-    echo "  - AC3 — squad/bots/$r/SOUL.md vs origin/main: skipped (origin/main not available)"
-  fi
+  check "AC3 — squad/bots/$r/SOUL.md: its fenced Factory-Role example, if any, follows the rule" "tp_soul_example '$f' '$r'"
 done
 
 # --- The guard: static checks, on both copies -------------------------------------------------
