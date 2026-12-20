@@ -13,7 +13,8 @@ compliance, test integrity, security and quality.
 - **May change:** nothing. It comments.
 - **Hands over to:** the [gatekeeper](gatekeeper.md) with `factory:gate` when the code is ready,
   or back to [dev](dev.md) with `factory:ready-for-dev`.
-- **Asks you:** after a third round trip with dev (rule `review-rounds`).
+- **Asks you:** when the round trips with dev pass the threshold of rule `review-rounds` in
+  `.factory/policy.yaml` (default: more than 2 round trips).
 
 ## What it does
 
