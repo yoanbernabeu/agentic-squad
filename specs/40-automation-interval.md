@@ -94,9 +94,9 @@ exist before).
 
 ### The key
 
-1. **Absent key: byte-identical.** Three base profiles: the example, the template, and the
-   example with `bot_prefix: ld`. Each is rendered with exactly these arguments, from a fresh,
-   empty working directory that holds only the profile's clone `ld/`:
+1. **Absent key: v0.8.0 triggers, one known difference.** Three base profiles: the example, the
+   template, and the example with `bot_prefix: ld`. Each is rendered with exactly these arguments,
+   from a fresh, empty working directory that holds only the profile's clone `ld/`:
    `python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
    (`--out` is the relative path `squad`, so every rendered precheck reads `python3 squad/forge.py …`
    in both the fixture and the test, whatever `$TMP` is; `--clone` and `--kit` are the values
@@ -106,17 +106,33 @@ exist before).
    `squad/render.py` of tag `v0.8.0` (`e46dd43`) run with those same arguments on the same base
    profile; they are committed as produced and the test never rewrites them. For each base
    profile and each of four forms of the key (absent, `schedule:` (null), `schedule: {}`,
-   `schedule: {every_minutes: null}`), the test renders with those arguments and `cmp`s
-   `squad/automations.yaml` against that profile's fixture: all 12 renders are byte-identical,
-   with no normalisation or substitution on either side. Null and empty mean absent.
+   `schedule: {every_minutes: null}`), the test renders with those arguments and compares
+   `squad/automations.yaml` with that profile's fixture line by line (no other normalisation or
+   substitution on either side). In all 12 renders:
+   - both files have the same number of lines, and every line is byte-identical except exactly
+     one: the "Relay human decisions" `precheck:` line (the one after `name: Relay human
+     decisions`), which criterion 12 changes;
+   - that line is exactly the fixture's line with ` --without factory:in-progress` inserted
+     before ` | grep -qv '^0$'`. For the example and the prefixed example it is, in full:
+     `  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'`
+     and for the template the same line with `your-org/your-repo` in place of
+     `yoanbernabeu/la-douloureuse`;
+   - so the ten `trigger:` lines equal the fixture's: `'*/10 * * * *'` (Triage feedback),
+     `'*/2 * * * *'` (Relay human decisions) and `'*/3 * * * *'` for the eight others.
+   Null and empty mean absent. Criterion 1 covers only `automations.yaml`: the other rendered
+   files (SOULs, `FLOW.md`, `forge.py`) change versus v0.8.0 as criteria 7 and 12-17 say and are
+   not compared with v0.8.0.
 2. **Set key: one trigger for all ten.** Given the example with `schedule: {every_minutes: n}`,
    when it is rendered, then all ten automations' `trigger` is exactly:
    - `* * * * *` for `n = 1`;
    - `*/n * * * *` for `n` in 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 (e.g. `*/5 * * * *`);
    - `0 * * * *` for `n = 60`.
-   "Triage feedback" and "Relay human decisions" included. Rendered with the arguments of
-   criterion 1, the file differs from the example's fixture only in the ten `trigger:` lines.
-   Checked for every one of the 12 values.
+   "Triage feedback" and "Relay human decisions" included. The reference is the example rendered
+   by the same (new) kit with the key absent, with the arguments of criterion 1 (not the v0.8.0
+   fixture): rendered with those arguments, `squad/automations.yaml` has the same number of lines
+   as that reference, and every line is byte-identical except the ten `trigger:` lines, each of
+   which is `  trigger: ` followed by the YAML form `yaml.safe_dump` gives the expected cron
+   (`'* * * * *'`, `'*/5 * * * *'`, `0 * * * *`, …). Checked for every one of the 12 values.
 3. **Allowed values.** Only the whole numbers 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 and 60 are
    accepted (the divisors of 60 up to 30, so every tick is evenly spaced across the hour, plus 60
    as hourly). Given `schedule.every_minutes` set to each of `0`, `-3`, `7`, `45`, `90`, `2.5`,
@@ -286,8 +302,9 @@ exist before).
   schedule:
     every_minutes: 1      # 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60
   ```
-- No new dependency. No new label. No change to stored user data. Existing squads: nothing
-  changes until they set the key; the claim applies to every squad after "update" + "sync".
+- No new dependency. No new label. No change to stored user data. Existing squads: no trigger
+  changes until they set the key; the claim and the Relay precheck's `--without
+  factory:in-progress` (criteria 1, 12-17) apply to every squad after "update" + "sync".
 
 ## Risks
 
