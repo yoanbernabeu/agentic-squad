@@ -740,6 +740,7 @@ source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"
 source "$KIT/tests/board_web.sh"
+source "$KIT/tests/gitlab_backend.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo
