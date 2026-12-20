@@ -412,6 +412,9 @@ fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:facto
   "label:factory:gate -label:factory:in-progress,factory:blocked" "-"
   "label:factory:ready-for-tests -label:factory:in-progress,factory:blocked" "label:factory:ready-for-dev -label:factory:in-progress,factory:blocked"
   "label:factory:in-review -label:factory:in-progress,factory:blocked" "label:factory:ready-to-release -label:factory:in-progress,factory:blocked")
+# #41 AC21: the --any labels of the eight locking prechecks (issue-take), by index.
+fg_takes=("-" "factory:intake" "factory:spec-changes,factory:ready-for-spec" "factory:spec-review" "factory:gate" "-"
+  "factory:ready-for-tests" "factory:ready-for-dev" "factory:in-review" "factory:ready-to-release")
 fg_pre() { # case, index, stdout text, gh exit code: runs the precheck with bash -c
   local n="$1" i="$2" rc=0
   printf '%s' "$3" > "$FG/run/$n.fx"; : > "$FG/run/$n.log"
@@ -434,12 +437,17 @@ for i in $(seq 0 9); do
     fg_pre "p${i}two" "$i" $'2\n' 0; fg_pre "p${i}zero" "$i" $'0\n' 0; fg_pre "p${i}fail" "$i" '' 1
     check "#33 AC10 — $name: exit 0 on '2', non-zero on '0', non-zero on nothing with gh exit 1" \
       "fg_rc p${i}two 0 && ! fg_rc p${i}zero 0 && ! fg_rc p${i}fail 0"
-  else
+  elif [ "$i" = 0 ]; then
     check "#33 AC10 — $name: exactly one gh call, with today's argv" \
       "fg_log_is p${i}yes issue list -R $FG_R --state open --search '${fg_searches[$i]}' --json number -q .[0].number"
     fg_pre "p${i}none" "$i" '' 0; fg_pre "p${i}fail" "$i" '' 1
     check "#33 AC10 — $name: exit 0 on '12', non-zero on nothing (gh exit 0), non-zero on nothing (gh exit 1)" \
       "fg_rc p${i}yes 0 && ! fg_rc p${i}none 0 && ! fg_rc p${i}fail 0"
+  else
+    # #41 AC21: the eight locking prechecks take the topic with issue-take (no search, no pipe);
+    # their gh calls and verdicts are checked against #41's stateful fake gh (lock_before_start.sh).
+    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress', no pipe" \
+      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress\" ]"
   fi
 done
 

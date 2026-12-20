@@ -10,6 +10,11 @@
 # with `Co-Authored-By:` and any other trailer, no blank line between them. A Factory-Role line
 # anywhere else gives no role; on a squad branch the guard names it, and still checks the commit
 # as roleless.
+# A merge commit is checked on what its author changed on top of git's automatic merge of its
+# two parents (conflict resolutions and extra changes, renames not folded), never on what the
+# merge brings in from either side. This needs git 2.36 or later (`git show --remerge-diff`):
+# with an older git the guard fails on a checked merge commit. An octopus merge (three or more
+# parents) cannot be checked this way and fails: merge one branch at a time.
 # Folders come from .factory/project.yaml (paths.specs, paths.tests, paths.protected).
 name: factory-guard
 
@@ -50,7 +55,7 @@ jobs:
           # Commits already on the base branch (brought in by a merge or a rebase) are not the PR's.
           tip=$(git rev-parse -q --verify "origin/${BASE_REF:-}^{commit}" 2>/dev/null || true)
 
-          status=0
+          status=0; gitver=""; gitok=false
           for sha in $(git rev-list --reverse "$BASE..$HEAD" ${tip:+--not "$tip"}); do
             role=$(git log -1 --format='%(trailers:key=Factory-Role,valueonly)' "$sha" | head -n1 | tr -d '[:space:]')
             case "$role" in
@@ -61,7 +66,30 @@ jobs:
                 lane=dev; who="${role:-no role}" ;;
             esac
             subject=$(git log -1 --format='%s' "$sha")
-            files=$(git diff-tree --no-commit-id --name-only -r "$sha")
+            parents=$(( $(git rev-list --parents -n1 "$sha" | wc -w) - 1 ))
+            if [ "$parents" -gt 2 ]; then
+              echo "::error::Commit ${sha:0:7} ($who) \"$subject\" is an octopus merge ($parents parents): the guard cannot check it, merge one branch at a time"
+              status=1; continue
+            elif [ "$parents" -eq 2 ]; then
+              # --remerge-diff needs git 2.36 or later: read the version once, at the first merge.
+              if [ -z "${gitver:-}" ]; then
+                gitver=$(git version 2>/dev/null | awk '{print $3}')
+                gitver=${gitver:-unknown}
+                gitok=false
+                if [[ "$gitver" =~ ^([0-9]+)\.([0-9]+) ]]; then
+                  major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}
+                  if [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 36 ]; }; then gitok=true; fi
+                fi
+              fi
+              if [ "$gitok" != true ]; then
+                echo "::error::Commit ${sha:0:7} ($who) \"$subject\" is a merge commit and git $gitver is too old to check it: git 2.36 or later is needed"
+                status=1; continue
+              fi
+              # Only what the author changed on top of git's own merge of the two parents.
+              files=$(git show --remerge-diff --no-renames --format= --name-only "$sha")
+            else
+              files=$(git diff-tree --no-commit-id --name-only -r "$sha")
+            fi
             case "$lane" in
               spec)  bad=$(echo "$files" | grep -Ev "^$s" || true) ;;
               tests) bad=$(echo "$files" | grep -Ev "^$t" || true) ;;

@@ -139,6 +139,16 @@ The last command must print "Rendered 10 bots…" and the foreman's name: `forem
 `/home/orca/.squad-<prefix>` with a `bot_prefix`. Keep that `SQUAD_HOME` for step 7. It fails if `.factory/project.yaml` is not on
 the default branch yet: go back to step 2.
 
+Then check the agents the profile names, with that `SQUAD_HOME`:
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/agents.sh check"
+```
+
+Go to step 7 only on exit 0. On exit 1, tell the user each agent named on a ❌ line (not installed,
+or not signed in): the kit installs only Claude, so any other agent is theirs to install and sign
+in on the server (`orca-ide account add --agent <agent>`, then `orca-ide account select --agent <agent>`).
+
 ## 7. The foreman, then the squad
 
 1. Ask the user to create the first bot in Orca: **Bots → + → New bot**, named exactly as the foreman's name from step 6,

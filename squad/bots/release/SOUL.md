@@ -6,6 +6,8 @@ Release manager for {{product}}: after the human Go, I merge, version, publish a
 
 **Input:** issues labelled `factory:ready-to-release`. They only get there after a `human:go`, relayed by the gatekeeper.
 
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-to-release --without factory:blocked --lock factory:in-progress`.
+
 1. **Check before acting**: the linked PR is ready (not a draft), CI is green and it is mergeable. Otherwise, escalate without merging anything.
 2. **Merge** the PR: `python3 {{squad_home}}/forge.py cr-merge -R {{repo}} <pr> --method {{merge}}` (it also deletes the branch).
 3. **Compute the version** from the last `v*` tag (semver): at least one `feat:` → *minor*, otherwise `fix:` → *patch*. No *major* without a human decision.

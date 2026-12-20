@@ -55,12 +55,38 @@ def lines(p):
 if what == "v090":
     # fixture, rendered, expected full Relay precheck line
     fx, got, want = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
+    # #41 AC22: the head comment of the rendered file may grow; its first line stays, and the
+    # comparison starts after the head comment of each file.
+    assert got[0] == fx[0], f"first line is {got[0]!r}"
+    def body(ls):
+        k = 0
+        while k < len(ls) and ls[k].startswith("#"):
+            k += 1
+        return ls[k:]
+    fx, got = body(fx), body(got)
     assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
-    names = [i for i, l in enumerate(fx) if l.startswith("  name: ") and "Relay human decisions" in l]
-    assert len(names) == 1, "no single Relay name line in the fixture"
-    j = next(i for i in range(names[0] + 1, len(fx)) if fx[i].startswith("  precheck: "))
+    def pre(name):
+        names = [i for i, l in enumerate(fx) if l.startswith("  name: ") and name in l]
+        assert len(names) == 1, f"no single {name} name line in the fixture"
+        return next(i for i in range(names[0] + 1, len(fx)) if fx[i].startswith("  precheck: "))
+    j = pre("Relay human decisions")
+    # #41 AC21: the eight locking prechecks become issue-take, each the fixture's
+    # 'python3 <home>/forge.py ' and '-R <repo>' with its --any labels.
+    TAKERS = {"Qualify new topics": "factory:intake", "Write or fix specs": "factory:spec-changes,factory:ready-for-spec",
+              "Review specs": "factory:spec-review", "Checkpoints": "factory:gate",
+              "Write acceptance tests": "factory:ready-for-tests", "Implement": "factory:ready-for-dev",
+              "Code review": "factory:in-review", "Ship": "factory:ready-to-release"}
+    takes = {}
+    for name, labs in TAKERS.items():
+        k = pre(name)
+        head = fx[k].split(" issue-next -R ", 1)
+        assert len(head) == 2, f"fixture precheck shape of {name}"
+        repo = head[1].split(" ", 1)[0]
+        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked --lock factory:in-progress"
     diff = [i for i in range(len(fx)) if fx[i] != got[i]]
-    assert diff == [j], f"lines that differ: {[i + 1 for i in diff]} (expected only {j + 1})"
+    assert diff == sorted([j] + list(takes)), f"lines that differ: {[i + 1 for i in diff]} (expected {sorted(i + 1 for i in [j] + list(takes))})"
+    for k, line in takes.items():
+        assert got[k] == line, f"line {k + 1} is {got[k]!r}, want {line!r}"
     assert fx[j].endswith(SUFFIX), "fixture precheck shape"
     assert got[j] == fx[j][: -len(SUFFIX)] + LOCK + SUFFIX, f"Relay precheck is {got[j]!r}"
     assert got[j] == want, f"Relay precheck is {got[j]!r}"
@@ -102,7 +128,7 @@ for base in example template prefixed; do
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress" \
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress, and the eight locking prechecks, which become issue-take (#41)" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
     check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
@@ -485,13 +511,20 @@ ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.nam
 CLAIM = re.compile(re.escape(F + f"issue-claim -R {repo} <n> --with ") + r"<[^>,]+>" + re.escape(" --lock factory:in-progress"))
 
 if what == "step2":
+    # #41 AC23 adds a first step (issue-taken) before the protocol's step 1: the claim step is
+    # the numbered step holding issue-claim, and it sends back to the step that takes the oldest.
     for bot in ROLES:
         sh = soul(bot).split(SHARED, 1)[1]
-        s = item(sh, r"2\. ")
-        assert CLAIM.search(s), f"{bot}: step 2 has no issue-claim with one input label: {s}"
-        assert re.search(r"exits? (with )?(code )?4", s), f"{bot}: no exit 4 in step 2"
-        assert re.search(r"step 1", s, re.I) and re.search(r"no comment", s, re.I) and re.search(r"no label change", s, re.I), \
-            f"{bot}: step 2 does not send back to step 1 or end with no comment and no label change"
+        proto = sh[sh.index("**The issue protocol**"):sh.index("Every label change")]
+        steps = {int(m.group(1)): item(proto, rf"{m.group(1)}\. ") for m in re.finditer(r"(?m)^(\d+)\. ", proto)}
+        claim = [k for k, v in steps.items() if CLAIM.search(v)]
+        assert claim, f"{bot}: no protocol step claims with issue-claim and one input label"
+        s = steps[claim[0]]
+        oldest = [k for k, v in steps.items() if "the oldest one with your input label" in v]
+        assert oldest and oldest[0] == claim[0] - 1, f"{bot}: the claim step does not follow the step that takes the oldest"
+        assert re.search(r"exits? (with )?(code )?4", s), f"{bot}: no exit 4 in the claim step"
+        assert re.search(rf"step {oldest[0]}\b", s, re.I) and re.search(r"no comment", s, re.I) and re.search(r"no label change", s, re.I), \
+            f"{bot}: the claim step does not send back to step {oldest[0]} or end with no comment and no label change"
 elif what == "noadd":
     files = [out / "FLOW.md", out / "automations.yaml"] + sorted(out.glob("bots/*/SOUL.md"))
     for f in files:
@@ -569,7 +602,7 @@ else:
 PY
 ai_soul() { python3 "$AI/soul.py" "$1" "$AI_R" "$2"; }
 AI_OUT="$TMP/out"; AI_FB="$AI/r/fb/squad"
-check "AC13 — every rendered role SOUL: step 2 claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --lock factory:in-progress'; exit 4 → back to step 1, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
+check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
 check "AC13 — no issue-labels command in a rendered SOUL, FLOW.md or automations.yaml adds factory:in-progress" "ai_soul '$AI_OUT' noadd"
 check "AC13 — control: the scan catches 'issue-labels … --add factory:in-progress'" "ai_soul '$AI_OUT' noadd-control"
 check "AC14 — gatekeeper Input 2 claims with 'issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress' before reading the marker; exit 4 → skip" "ai_soul '$AI_OUT' gk-claim"
