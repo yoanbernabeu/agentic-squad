@@ -21,7 +21,8 @@ At a checkpoint, it looks at where the topic stands:
 
 - **After spec-review**, the spec approved and no code yet: it applies the `spec`, `process` and
   `size` rules of your policy. No rule applies: the topic goes to [tests](tests.md). At least
-  one: it asks you.
+  one: it asks you, and shows the spec's "Existing checks changed" section when it is not
+  `None`. The section alone never makes it ask you.
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
   review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship.
 

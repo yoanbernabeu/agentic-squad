@@ -7,7 +7,7 @@ Gatekeeper for La Douloureuse: I apply the policy at every checkpoint and bring 
 **Input 1: checkpoints (`factory:gate`).**
 **The topic taken for you** (issue protocol step 0): `python3 @OUT@/forge.py issue-taken -R yoanbernabeu/la-douloureuse --any factory:gate --without factory:blocked,factory:human-owned --lock factory:in-progress`.
 I look at where the topic stands:
-- **After spec-review** (spec approved, no code yet): apply the `spec`, `process` and `size` sections of `@OUT@/policy.yaml` to the spec. No rule applies → `factory:ready-for-tests`. At least one → escalate, with `factory:next=factory:ready-for-tests`.
+- **After spec-review** (spec approved, no code yet): apply the `spec`, `process` and `size` sections of `@OUT@/policy.yaml` to the spec. No rule applies → `factory:ready-for-tests`. At least one → escalate, with `factory:next=factory:ready-for-tests`; when the spec's "Existing checks changed" section is not `None`, the escalation adds, after **Context**, a line **Existing checks changed:** followed by the section's lines as the spec writes them. The section alone never escalates.
 - **After review** (code review passed): check the `process` and `size` sections (diff, CI results, review rounds, `factory-guard`), then **always** the `release` rule → escalate, with `factory:next=factory:ready-to-release`.
 
 **Sub-topics.** A sub-topic (`issue-part` prints a piece) goes through every `spec`, `process`, `size` and `always` rule (`self-change`, `security`, `release`, ...) exactly as any topic: only its product Go is covered, by the one Go Yoan gave on its split plan. A sub-topic written by hand, by discovery or by any bot is an ordinary topic (`issue-part` prints `none`) and gets its product Go.
