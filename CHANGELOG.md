@@ -3,6 +3,16 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Changed
+- Guardrails are checked by name. `tests/guardrails.sh` holds one named check per guardrail
+  (trusted comments, protected paths, the lock protocol, the human decision and the others), so
+  a change to a guardrail fails a check that says which one, even after a snapshot is refreshed.
+  A failing snapshot check now prints a diff to review instead of only a hash mismatch;
+  `tests/fixtures/SNAPSHOTS.md` lists each snapshot, its checks and how to refresh it by hand.
+  See CONTRIBUTING.md. ([#63](https://github.com/yoanbernabeu/agentic-squad/issues/63))
+
 ## [0.20.0] - 2026-12-20
 
 ### Added
@@ -89,14 +99,6 @@ from its first release.
   `issue-owner-topic`, that fails closed; `forge.py` refuses to add `owner:topic`. See
   docs/bots/po.md. ([#54](https://github.com/yoanbernabeu/agentic-squad/issues/54))
 - Upgrading: run "update" then "sync" as usual. Nothing changes unless you turn the key on.
-
-### Changed
-- Guardrails are checked by name. `tests/guardrails.sh` holds one named check per guardrail
-  (trusted comments, protected paths, the lock protocol, the human decision and the others), so
-  a change to a guardrail fails a check that says which one, even after a snapshot is refreshed.
-  A failing snapshot check now prints a diff to review instead of only a hash mismatch;
-  `tests/fixtures/SNAPSHOTS.md` lists each snapshot, its checks and how to refresh it by hand.
-  See CONTRIBUTING.md. ([#63](https://github.com/yoanbernabeu/agentic-squad/issues/63))
 
 ## [0.15.0] - 2026-12-20
 
