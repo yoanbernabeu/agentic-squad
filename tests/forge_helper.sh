@@ -378,11 +378,11 @@ sys.exit(1 if hits else 0)
 PY
 fg_scan_files() {
   find "$KIT/squad" -type f \( -name '*.md' -o -name '*.yaml' -o -name '*.sh' -o -name '*.py' \) \
-    ! -path "$KIT/squad/forge.py" ! -path "$KIT/squad/comments.py" | sort
+    ! -path "$KIT/squad/forge.py" ! -path "$KIT/squad/comments.py" ! -path "$KIT/squad/deps.py" | sort
   printf '%s\n' "$TMP"/out/bots/*/SOUL.md "$TMP/out/automations.yaml" "$TMP/out/labels.yaml" "$TMP/out/FLOW.md"
 }
 fg_scan_all() { local -a f; mapfile -t f < <(fg_scan_files); python3 "$FG/scan.py" "${f[@]}"; }
-check "#33 AC9 — no file under squad/ (but forge.py and comments.py) nor rendered SOUL, automations.yaml, labels.yaml, FLOW.md calls gh directly" "fg_scan_all"
+check "#33 AC9 — no file under squad/ (but forge.py, comments.py and deps.py, #36) nor rendered SOUL, automations.yaml, labels.yaml, FLOW.md calls gh directly" "fg_scan_all"
 fg_scan_files > "$FG/scan-files.txt"
 check "#33 AC9 — the scan covers render.sh, update.sh, apply.sh and every rendered SOUL" \
   "grep -qx '$KIT/squad/render.sh' '$FG/scan-files.txt' && grep -qx '$KIT/squad/update.sh' '$FG/scan-files.txt' && grep -qx '$KIT/squad/apply.sh' '$FG/scan-files.txt' && [ \"\$(grep -c '/out/bots/.*/SOUL.md\$' '$FG/scan-files.txt')\" = 10 ]"
@@ -400,11 +400,12 @@ FG_AUTOS=("discovery|Triage feedback" "po|Qualify new topics" "spec|Write or fix
 check "#33 AC10 — the 10 automations keep their bots and names, in order" \
   "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\")\" ]"
 FG_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
-fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged" "label:factory:intake -label:factory:in-progress"
-  "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress" "label:factory:spec-review -label:factory:in-progress"
-  "label:factory:gate -label:factory:in-progress" "-"
-  "label:factory:ready-for-tests -label:factory:in-progress" "label:factory:ready-for-dev -label:factory:in-progress"
-  "label:factory:in-review -label:factory:in-progress" "label:factory:ready-to-release -label:factory:in-progress")
+# #36 AC11: the nine work prechecks also skip factory:blocked; the relay precheck is unchanged.
+fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:factory:intake -label:factory:in-progress,factory:blocked"
+  "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress,factory:blocked" "label:factory:spec-review -label:factory:in-progress,factory:blocked"
+  "label:factory:gate -label:factory:in-progress,factory:blocked" "-"
+  "label:factory:ready-for-tests -label:factory:in-progress,factory:blocked" "label:factory:ready-for-dev -label:factory:in-progress,factory:blocked"
+  "label:factory:in-review -label:factory:in-progress,factory:blocked" "label:factory:ready-to-release -label:factory:in-progress,factory:blocked")
 fg_pre() { # case, index, stdout text, gh exit code: runs the precheck with bash -c
   local n="$1" i="$2" rc=0
   printf '%s' "$3" > "$FG/run/$n.fx"; : > "$FG/run/$n.log"
