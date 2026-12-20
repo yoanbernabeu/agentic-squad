@@ -12,7 +12,7 @@ LOCK6 = " --lock factory:in-progress`. `--with` names that one label"
 MUTATIONS = {
     0: (None, "squad/bots/discovery/SOUL.md", "2. **Group** the issues that describe the same problem.",
         "2. **Group** the issues that report the same problem."),
-    1: ("trusted-comments", C, "Never read comments or reviews another way (another `gh` command, the API, the web page).",
+    1: ("trusted-comments", C, "Never read comments or reviews another way (another `{{forge_cli}}` command, the API, the web page).",
         "You may also read comments another way."),
     2: ("trusted-comments", "squad/comments.py", 'TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})',
         'TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"})'),

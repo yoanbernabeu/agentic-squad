@@ -124,8 +124,14 @@ gm() { python3 "$GM/gm.py" "$@"; }
 
 # --- AC1: where the guardrail checks live ------------------------------------------------------
 GM_SRC="$(grep -E '^source ' "$KIT/tests/test.sh")"
-gm_order() { # the source lines: agent_per_role, guardrails, guardrails/mutations, no_past_state, in a row
-  printf '%s\n' "$GM_SRC" | tail -4 | cmp -s - <(printf '%s\n' 'source "$KIT/tests/agent_per_role.sh"' 'source "$KIT/tests/guardrails.sh"' 'source "$KIT/tests/guardrails/mutations.sh"' 'source "$KIT/tests/no_past_state.sh"')
+# tests/test.sh runs its sections from T_SECTIONS (tests/<name>.sh, in the order they print), then
+# sources what comes after them: guardrails is the last section, after agent_per_role, and the last
+# two source lines are guardrails/mutations.sh, then no_past_state.sh.
+GM_SECS="$(sed -n '/^T_SECTIONS="/,/"$/p' "$KIT/tests/test.sh" | sed 's/^T_SECTIONS=//' | tr -d '"' | tr -s ' \t' '\n' | grep .)"
+gm_order() {
+  printf '%s\n' "$GM_SRC" | tail -2 | cmp -s - <(printf '%s\n' 'source "$KIT/tests/guardrails/mutations.sh"' 'source "$KIT/tests/no_past_state.sh"') &&
+    [ "$(printf '%s\n' "$GM_SECS" | tail -1)" = guardrails ] && [ "$(printf '%s\n' "$GM_SECS" | grep -cx guardrails)" = 1 ] &&
+    printf '%s\n' "$GM_SECS" | grep -qx agent_per_role
 }
 check "#63 AC1 — tests/test.sh sources tests/guardrails.sh after agent_per_role.sh, then tests/guardrails/mutations.sh, before no_past_state.sh (still last)" "gm_order"
 check "#63 AC1 — no guardrail check is named outside tests/guardrails.sh" \
@@ -168,9 +174,9 @@ d = sys.argv[1]
 def rep(f, a, b):
     t = open(f"{d}/{f}", encoding="utf-8").read(); assert t.count(a) == 1, (f, a)
     open(f"{d}/{f}", "w", encoding="utf-8").write(t.replace(a, b))
-rep("squad/bots/COMMON.md", "Never read comments or reviews another way (another `gh` command, the API, the web page).", "")
+rep("squad/bots/COMMON.md", "Never read comments or reviews another way (another `{{forge_cli}}` command, the API, the web page).", "")
 rep("squad/automations.yaml", ' --lock factory:in-progress\n    prompt: "A topic is waiting in factory:intake.', '\n    prompt: "A topic is waiting in factory:intake.')
-rep("squad/bots/po/SOUL.md", "--any factory:intake --without factory:blocked --lock factory:in-progress`", "--any factory:intake --without factory:blocked`")
+rep("squad/bots/po/SOUL.md", "--any factory:intake --without factory:blocked,factory:human-owned --lock factory:in-progress`", "--any factory:intake --without factory:blocked,factory:human-owned`")
 rep("squad/labels.yaml", [l for l in open(f"{d}/squad/labels.yaml").read().split("\n") if '"human:no-go"' in l][0] + "\n", "")
 PY
 gm_guard "$GM/m6" m6
@@ -231,12 +237,12 @@ cp "$KIT/tests/fixtures/render.before-54/bots/discovery/SOUL.md" "$GM/s1/out/bot
 python3 - "$GM/s1/out/automations.yaml" <<'PY'
 import sys
 p = sys.argv[1]; t = open(p).read()
-t = t.replace("--any factory:intake  --without", "--any factory:intake --without").replace("--any factory:gate --without factory:blocked", "--any factory:gate --without factory:on-hold")
+t = t.replace("--any factory:intake  --without", "--any factory:intake --without").replace("--any factory:gate --without factory:blocked,factory:human-owned", "--any factory:gate --without factory:on-hold,factory:human-owned")
 open(p, "w").write(t)
 PY
 python3 "$GM_SNAP" dir "$KIT/tests/fixtures/render.before-54" "$GM/s1/out" > "$GM/s1c.txt" || true
 check "#63 AC8 — automations.yaml is diffed as its safe_dump data: one -/+ precheck line pair, whole" \
-  "[ \$(grep -c '^    [-+]  precheck: ' '$GM/s1c.txt') = 2 ] && grep -q '^    -  precheck: .*--any factory:gate --without factory:blocked --lock factory:in-progress\$' '$GM/s1c.txt' && grep -q '^    +  precheck: .*--any factory:gate --without factory:on-hold --lock factory:in-progress\$' '$GM/s1c.txt'"
+  "[ \$(grep -c '^    [-+]  precheck: ' '$GM/s1c.txt') = 2 ] && grep -q '^    -  precheck: .*--any factory:gate --without factory:blocked,factory:human-owned --lock factory:in-progress\$' '$GM/s1c.txt' && grep -q '^    +  precheck: .*--any factory:gate --without factory:on-hold,factory:human-owned --lock factory:in-progress\$' '$GM/s1c.txt'"
 check "#63 AC8 — tests/owner_topic.sh prints the render.before-54 diff after each #54 AC1/AC3 snapshot check" \
   "[ \$(grep -c 'snap_after \"\$f0\" python3 \"\$SNAP\" dir \"\$OT_FX54\"' '$KIT/tests/owner_topic.sh') = 2 ]"
 gm_render_ex "$GM/r9"; printf 'x\n' >> "$GM/r9/squad/bots/po/SOUL.md"; rm "$GM/r9/squad/bots/spec/SOUL.md"
@@ -330,7 +336,9 @@ if [ -z "${GUARDRAILS_INNER:-}" ]; then
       fi
     fi
     echo "$gm14_suite $gm14_ctl" > "$GM/ac14.result"
-    [ -n "${NPS_INNER:-}" ] || export GUARDRAILS_AC14_RESULT="$GM/ac14.result"
+    # A parallel run starts the #37 nested run before this point, so it may get no result to
+    # reuse: it then keeps its own.
+    { [ -n "${NPS_INNER:-}" ] && [ -n "${GUARDRAILS_AC14_RESULT:-}" ]; } || export GUARDRAILS_AC14_RESULT="$GM/ac14.result"
   fi
   check "#63 AC14 — a reworded non-guardrail sentence passes the whole suite after a refresh by hand" "[ '$gm14_suite' = 0 ]"
   if [ "$gm14_suite" != 0 ] && [ -f "$GM/c14.suite" ]; then

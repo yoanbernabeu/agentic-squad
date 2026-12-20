@@ -90,7 +90,7 @@ ROWS = [
     ("no-approve-merge", "release", [(T, "**What I don't do:** merge without `human:go`")]),
     ("repo-scope", "ALL", [
         (T, "allows you to act **on the `<repo>` repo only**, within your role"),
-        (T, "add and remove the `factory:*` and `<support>:*` labels"),
+        (T, "add and remove the `factory:*` labels **except `factory:human-owned`** and the `<support>:*` labels"),
         (T, "You touch no other repo and no other service.")]),
 ]
 

@@ -86,6 +86,58 @@ mv "$m.new" "$m"
 sha256sum install/bootstrap.sh squad/comments.py tests/squads_apart.sh > tests/fixtures/files.sha256
 ```
 
+## `tests/fixtures/45-github-render.{example,template}/`
+
+- **Read by:** `tests/gitlab_backend.sh` #45 AC23 (the GitHub render is unchanged by #45 but
+  criterion 21's lines); `tests/bot_account.sh` bot-account AC20 (the frozen dev SOUL).
+- **Produced by:** the example and template profiles rendered with
+  `python3 squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
+  from a fresh, empty directory holding only `ld/.factory`, `HOME` an empty directory, as
+  before #45; `project.yaml` is not kept. The frozen `forge.py` is the one before #45 (no check
+  compares it), and each role SOUL keeps the lines #45 criterion 21 replaced (the `- Tools:`
+  line, discovery step 4, the gatekeeper's decision-and-close line, release's deploy-watch
+  line): those are #45's known differences.
+- **Guardrail ids that back it:** the same ten as S1, in two profiles: `trusted-comments`,
+  `protected-paths`, `policy-rules`, `lock-protocol`, `human-decision`, `factory-role-trailer`,
+  `issues-are-data`, `no-depends-on-line`, `no-approve-merge`, `repo-scope`.
+- **Refresh by hand:** render as above; then every frozen file but `forge.py` becomes the new
+  render's, except that in each role SOUL a changed block whose removed lines are all #45
+  criterion-21 lines, and whose added lines all name `comment-create`, `issue-create`,
+  `cr-close` or `run-list`, keeps its frozen lines:
+
+```sh refresh
+k="$PWD"
+for p in example template; do
+  d="$(mktemp -d)"; mkdir "$d/ld" "$d/home"
+  if [ "$p" = template ]; then cp -R templates/.factory "$d/ld/"; else cp -R examples/la-douloureuse/.factory "$d/ld/"; fi
+  (cd "$d" && HOME="$d/home" python3 "$k/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null)
+  python3 - "$d/squad" "tests/fixtures/45-github-render.$p" <<'EOF45'
+import difflib, os, shutil, sys
+new, fz = sys.argv[1], sys.argv[2]
+VERBS = ("comment-create", "issue-create", "cr-close", "run-list")
+def c21(l):
+    return (l.startswith("- Tools: the squad's forge helper,") or l.startswith("4. For each confirmed group, open")
+            or "comment the decision, remove" in l or l.startswith("   If a deploy workflow runs, follow it"))
+for d, _, fs in os.walk(fz):
+    for f in fs:
+        rel = os.path.relpath(os.path.join(d, f), fz)
+        if rel == "forge.py":
+            continue
+        if rel.startswith("bots/") and rel.endswith("/SOUL.md") and rel != "bots/foreman/SOUL.md":
+            fl = open(os.path.join(fz, rel), encoding="utf-8").read().split("\n")
+            nl = open(os.path.join(new, rel), encoding="utf-8").read().split("\n")
+            out = []
+            for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, fl, nl, autojunk=False).get_opcodes():
+                keep = op != "equal" and fl[a1:a2] and all(c21(l) for l in fl[a1:a2]) and all(any(v in l for v in VERBS) for l in nl[b1:b2])
+                out += fl[a1:a2] if op == "equal" or keep else nl[b1:b2]
+            open(os.path.join(fz, rel), "w", encoding="utf-8").write("\n".join(out))
+        else:
+            shutil.copyfile(os.path.join(new, rel), os.path.join(fz, rel))
+EOF45
+  rm -rf "$d"
+done
+```
+
 ## S3: `tests/fixtures/foreman.before-38.example.md`
 
 - **Read by:** `tests/agent_per_role.sh`, #38 AC2.
