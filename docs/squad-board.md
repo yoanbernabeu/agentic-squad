@@ -32,6 +32,12 @@ those between two bots:
   failing after Dev, or on its third review round. At Tests and Dev, failing checks are the plan
   (the tests are written before the code): the line says "tests fail, as planned", without red.
 
+**Waiting for another topic.** The topics filed in advance with `Depends on #n`: they carry
+`factory:blocked`, and no bot takes them until what they wait for ships. Instead of the track of
+steps, each shows a chip per topic it waits for, with where that one stands now ("#45 Spec, at
+work", "#41 needs you", "#46 waiting too"). It has a paused mark and is never flagged as stuck.
+The section shows only when there are some.
+
 Under each topic, a small track of the seven steps, from intake to release: the steps done, the
 one it is at, those to come. Hover a step to see its bots. Beside it, who has the topic and only
 what is not as it should be. A click shows the last step a bot wrote and the links to the issue
@@ -77,6 +83,27 @@ orca plugin update local.squad-board
 ```
 
 On another computer, clone the kit there first: the plugin is installed from the folder.
+
+## On your phone: the web board
+
+The Orca mobile app shows no plugin. The squad's server can serve the same board as a web page,
+read-only, to your tailnet only: open it on any device signed in to Tailscale, and add it to the
+phone's home screen. It updates live, and has no buttons that change GitHub.
+
+The install offers it, and the foreman too ("web board", or after an "update"). By hand, on the
+server, as `orca`, with your squad's `SQUAD_HOME`:
+
+```sh
+SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http://<tailscale-ip>:8787/board/
+```
+
+- It needs Node.js on the server (`bootstrap.sh` with `NODE_MAJOR=24`).
+- It reads GitHub with the server's `gh`, the squad's own account, not yours.
+- It listens on the server's Tailscale address only, and refuses any client outside the tailnet.
+- Each squad of a server gets its own port (8787, 8788…) and its own user service
+  (`squad-board-web`, or `squad-board-web-<bot_prefix>`).
+- Every sync rebuilds it from the kit, so an update reaches it. `board-web.sh status` says where
+  it is, `board-web.sh remove` takes it away.
 
 ## What it cannot do
 

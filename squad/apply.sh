@@ -4,6 +4,7 @@
 # A prefixed squad's automations get their prefixed names first ("<bot_prefix>: <name>"): those
 # still under the kit's base names are renamed in Orca (same id, same runs), and same-bot
 # duplicates removed. Only this squad's bots are looked at; an unprefixed squad never calls Orca.
+# The web board (board-web.sh), when installed, is rebuilt too.
 # Run on the server, as orca, after render.sh (with the SQUAD_HOME it prints). Idempotent.
 set -euo pipefail
 OUT="${SQUAD_HOME:-$HOME/.squad}"
@@ -83,6 +84,9 @@ PY
   python3 "$OUT/forge.py" label-create -R "$repo" "$name" --color "$color" --description "$desc" >/dev/null
   echo "🏷️  label: $name"
 done
+
+# The web board, when the owner installed it: rebuilt from the kit, so an update reaches it too.
+"$(dirname "$0")/board-web.sh" refresh || echo "⚠️  the web board was not refreshed (see above); the squad itself is applied"
 
 if [ ${#missing[@]} -gt 0 ]; then
   echo "⏳ bots to create first: ${missing[*]}"
