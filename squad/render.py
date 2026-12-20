@@ -8,6 +8,7 @@ everything the foreman installs into an output directory:
     <out>/project.yaml   <out>/policy.yaml   <out>/FLOW.md
     <out>/labels.yaml    <out>/automations.yaml
     <out>/comments.py    (the trusted-comments helper, copied as is)
+    <out>/deps.py        (the topic-dependencies helper, copied as is: `forge.py issue-deps`)
     <out>/forge.py       (the forge helper, copied as is: every forge call of the squad)
     <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
@@ -300,6 +301,8 @@ def main():
     shutil.copyfile(project_file, out / "project.yaml")
     shutil.copyfile(here / "comments.py", out / "comments.py")
     (out / "comments.py").chmod(0o755)
+    shutil.copyfile(here / "deps.py", out / "deps.py")
+    (out / "deps.py").chmod(0o755)
     shutil.copyfile(here / "forge.py", out / "forge.py")
     (out / "forge.py").chmod(0o755)
     (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")

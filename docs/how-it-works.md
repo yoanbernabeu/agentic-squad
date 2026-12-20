@@ -58,6 +58,32 @@ on GitHub, quoting it, and the line moves again. You can also decide on GitHub b
 
 A bot may ask for you on top of the policy. It may never skip a rule.
 
+## Topics that depend on other topics
+
+You can file a whole series of topics at once. In a topic that must wait for others, write
+`Depends on #n` on its own line in the issue's body, or in a comment, as the owner or a trusted
+member of the repo (`OWNER`, `MEMBER` or `COLLABORATOR`). Several numbers fit on one line:
+
+```
+Depends on #12, #14 and #15
+```
+
+`depends on`, `Depends on:` and a `- ` list item work too. Lines in a quote, a code block or an
+HTML comment are skipped, and so is a reference to another repo. A `Depends on` written by
+anyone else is ignored: it neither blocks nor unblocks a topic.
+
+- When it qualifies the topic, `po` reads its dependencies. If one is still open, po adds the
+  `factory:blocked` label, says on the topic what it waits for, and writes no brief yet. No bot
+  takes the topic up while it carries that label.
+- When `release` ships the last open dependency, it lifts the block by itself: the topic loses
+  `factory:blocked` and moves on, with no action from you.
+- A feedback issue that duplicates a blocked topic is still linked to it by `discovery`, and
+  closed when that topic ships.
+- A dependency closed as not planned is noticed at the next release or no-go: the waiting topic
+  stays blocked, and the bot asks you whether it should go on without it.
+- A dependency added after intake is not seen: add `factory:blocked` by hand, and the next
+  release treats the topic like any other blocked one.
+
 ## The guardrails
 
 ![Who writes what: the spec bot writes only specs, the tests bot only tests, the dev bot only code; no bot touches the protected paths](img/guard.svg)

@@ -10,6 +10,7 @@ Verbs (the arguments come in this order, options in any order after them):
     issue-list     -R <repo>
     issue-search   -R <repo> --label <labels> [--search <words>]
     issue-view     -R <repo> <n>
+    issue-deps     -R <repo> <n>   (trusted `Depends on #n` lines and their state, through deps.py)
     issue-labels   -R <repo> <n> [--remove <labels>] [--add <labels>]   (at least one)
     issue-body     -R <repo> <n> --body-file <file>
     issue-close    -R <repo> <n> --reason not-planned|completed
@@ -123,6 +124,7 @@ VERBS = {
     "issue-list": ([], {}),
     "issue-search": ([], {"--label": (labels, True), "--search": (text, False)}),
     "issue-view": ([("n", number)], {}),
+    "issue-deps": ([("n", number)], {}),
     "issue-labels": ([("n", number)], {"--remove": (labels, False), "--add": (labels, False)}),
     "issue-body": ([("n", number)], {"--body-file": (text, True)}),
     "issue-close": ([("n", number)], {"--reason": (choice("not-planned", "completed"), True)}),
@@ -232,6 +234,8 @@ class GitHub:
         n = a.get("n")
         if verb == "comments":
             return [sys.executable, os.path.join(HERE, "comments.py"), "-R", repo, a["kind"], n]
+        if verb == "issue-deps":
+            return [sys.executable, os.path.join(HERE, "deps.py"), "-R", repo, n]
         if verb == "issue-next":
             search = f"label:{','.join(a['--with'])} -label:{','.join(a['--without'])}"
             return ["gh", "issue", "list", "-R", repo, "--state", "open", "--search", search,
