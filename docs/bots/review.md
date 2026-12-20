@@ -7,7 +7,7 @@ compliance, test integrity, security and quality.
 
 ## At a glance
 
-- **Wakes up on:** `factory:in-review`. Checked every 3 minutes.
+- **Wakes up on:** `factory:in-review`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Reads:** the issue, the spec, the full PR diff, the CI result and the code around the diff.
   Not the other bots' exchanges.
 - **May change:** nothing. It comments.

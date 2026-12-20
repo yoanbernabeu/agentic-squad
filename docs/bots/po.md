@@ -7,7 +7,7 @@ and brings it to you with a reasoned recommendation. Nothing is built before you
 
 ## At a glance
 
-- **Wakes up on:** `factory:intake`. Checked every 3 minutes.
+- **Wakes up on:** `factory:intake`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **May change:** issues only, by commenting. It reads the code, it never changes it.
 - **Hands over to:** you, with `factory:needs-human`. After your Go, the
   [gatekeeper](gatekeeper.md) sends the topic to [spec](spec.md).

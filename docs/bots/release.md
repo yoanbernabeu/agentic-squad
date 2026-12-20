@@ -8,7 +8,7 @@ the problem that it is fixed.
 ## At a glance
 
 - **Wakes up on:** `factory:ready-to-release`, which only happens after your `human:go`, relayed
-  by the gatekeeper. Checked every 3 minutes.
+  by the gatekeeper. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **May change:** it merges the PR, pushes a tag and publishes a GitHub Release. It never
   changes code.
 - **Hands over to:** nobody: the topic ends with `factory:released`.

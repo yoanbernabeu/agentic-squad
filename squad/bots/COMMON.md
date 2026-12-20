@@ -30,12 +30,12 @@ To read an issue's or a PR's own text, use `python3 {{squad_home}}/forge.py issu
 
 **The issue protocol**
 1. Take **one** issue at a time: the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`.
-2. Lock it: `python3 {{squad_home}}/forge.py issue-labels -R {{repo}} <n> --add factory:in-progress`.
+2. Claim it, which takes the lock: `python3 {{squad_home}}/forge.py issue-claim -R {{repo}} <n> --with <the input label the issue carries> --lock factory:in-progress`. `--with` names that one label, never a list: `issue-claim` requires every label listed. If it exits 4, the issue is taken: go back to step 1 for the next oldest one, and when there is none, end the run with no comment and no label change. Exit 1 is a forge error, not a taken issue: say so and stop.
 3. Do your work.
 4. Hand over **in one command**, which also removes the lock: `python3 {{squad_home}}/forge.py issue-labels -R {{repo}} <n> --remove <your-label>,factory:in-progress --add <next-label>`.
 5. If you are stuck, or a rule of the policy applies: post a "Needs a human" comment (format in `policy.yaml`), then add `factory:needs-human` and remove the lock, in one command: `python3 {{squad_home}}/forge.py issue-labels -R {{repo}} <n> --remove factory:in-progress --add factory:needs-human`.
 
-Every label change on an issue goes through `issue-labels` (`--remove` and `--add` take comma-separated labels), as in the steps above.
+Every label change on an issue goes through `issue-labels` (`--remove` and `--add` take comma-separated labels), as in the steps above, except taking the lock: only `issue-claim` adds `factory:in-progress`.
 
 **Topics that wait for other topics**
 A topic labelled `factory:blocked` is never taken from an input label (protocol step 1). Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the intake that blocked it (the re-check, then the brief and handover if no dependency is open any more); release and the gatekeeper run the waiting-topics scan on it (comment, ask for a human, remove the label); discovery links a feedback issue that duplicates it (the comment on it and the one-line body link `#<s>`, discovery step 5). These actions are not work on the topic: do them.

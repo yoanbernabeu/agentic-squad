@@ -8,8 +8,8 @@ it stopped.
 
 ## At a glance
 
-- **Wakes up on:** `factory:gate`, checked every 3 minutes, and on `factory:needs-human` issues
-  that carry `human:go` or `human:no-go`, checked every 2 minutes.
+- **Wakes up on:** `factory:gate`, checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)), and on `factory:needs-human` issues
+  that carry `human:go` or `human:no-go`, checked every 2 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Reads:** your policy, `.factory/policy.yaml`.
 - **May change:** labels and comments. It never touches the code or the spec.
 - **Hands over to:** the next step, or to you with `factory:needs-human`.
