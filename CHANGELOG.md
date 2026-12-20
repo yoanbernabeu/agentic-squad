@@ -12,6 +12,26 @@ from its first release.
   `.gitlab-ci.yml` to `paths.protected`. Nothing changes for a GitHub squad.
   ([#46](https://github.com/yoanbernabeu/agentic-squad/issues/46))
 
+## [0.19.0] - 2026-12-20
+
+### Added
+- You can now take a stalled topic out of the squad: add the `factory:human-owned` label to it
+  by hand. From then on no bot takes the topic or acts on it or its PR (no comment, no label
+  change, no commit, no review); status reports may still show it. A bot already holding the
+  topic's `factory:in-progress` lock finishes its run first.
+  ([#71](https://github.com/yoanbernabeu/agentic-squad/issues/71))
+- Finish the work on a branch of your own, outside `factory/*` (you may start it from the topic's
+  branch): `factory-guard` does not check roles there. Open your own PR, close the squad's PR and
+  the topic yourself. See "Taking a topic over" in docs/how-it-works.md.
+- The label is reserved to you: the forge helper refuses to add or remove it, and every
+  automation's precheck skips topics that carry it.
+
+### Notes
+- Removing the label does not hand the topic back to review: the bots simply take it again at
+  whatever step label it still carries.
+- Upgrading: run "update" then "sync" as usual, so the new `factory:human-owned` label is created
+  on your repo.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added
