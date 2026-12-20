@@ -138,11 +138,17 @@ Words used below:
 6. **Conflicts in both `tests/` and code: dev prepares, tests merges.** Given conflicted files in
    both lanes (and none in the `human` lane), then the SOULs give this procedure:
    1. dev (after `git merge --abort`) commits on the topic branch, with `Factory-Role: dev`, each
-      conflicted code file set to its resolved content (`P`, subject
-      `fix: resolve main's changes in code before merging main`);
+      conflicted code file set to its resolved content, a file resolved by deleting it removed
+      (`P`, subject `fix: resolve main's changes in code before merging main`, committed with
+      `git commit --allow-empty`: it changes nothing when the topic already holds every
+      resolution);
    2. dev creates `D`: a commit on top of `M` with exactly the content of `P` for those files
-      (`git checkout -b update/<n>-<M7> <M>`, `git checkout <P> -- <files>`), `Factory-Role: dev`,
-      and pushes it to the branch `update/<n>-<M7>`;
+      (`git checkout -b update/<n>-<M7> <M>`, then, for each conflicted code file,
+      `git checkout <P> -- <file>` when the file exists in `P`, and
+      `git rm -q --ignore-unmatch -- <file>` when it does not, that is when dev resolved it by
+      deleting it; the file may already be absent from `M`), committed with
+      `git commit --allow-empty` (it changes nothing when every such file is already as in `P` on
+      `M`) and `Factory-Role: dev`, and pushes it to the branch `update/<n>-<M7>`;
    3. tests merges `D` (not `M`) into the topic branch, resolves only the `tests` lane conflicts,
       commits with `Factory-Role: tests` and the message of criterion 3, pushes, then deletes the
       branch `update/<n>-<M7>`. It then re-freezes what needs it (criterion 11), which
@@ -159,14 +165,42 @@ Words used below:
    single merge of `M` that resolves both files fails with `Factory-Role: tests` (lists
    `  - src/a.sh`) and with `Factory-Role: dev` (lists `  - tests/a.sh`).
 
+   Variant scenario ("deleted by main"): topic and `main` change the same line of `tests/a.sh`,
+   `main` deletes `src/c.sh` and the topic changes it (a modify/delete conflict), and dev resolves
+   it by deleting `src/c.sh`. Then `P` deletes `src/c.sh` and changes nothing else; step 2 runs
+   `git rm -q --ignore-unmatch -- src/c.sh` and exits 0 (`git checkout <P> -- src/c.sh` would
+   fail); `D` changes no file (`git diff-tree --no-commit-id --name-only -r <D>` prints nothing)
+   and its tree is `M`'s (`git rev-parse <D>^{tree}` equals `git rev-parse <M>^{tree}`). After
+   tests' merge of `D`: the guard passes on the PR range; the merge's `--remerge-diff` prints only
+   `tests/a.sh`; `M` is an ancestor of the head; the head has no `src/c.sh`. A second variant,
+   where `main` changes the same line of `src/c.sh` that the topic deletes and dev resolves by
+   deleting it, gives a `P` that changes no file (the topic already deleted `src/c.sh`), a `D`
+   that lists only `src/c.sh` (deleted) and the same guard result.
+
 7. **Conflicts in `specs/` or a protected path go to a human.** Given at least one conflicted file
    in the `human` lane, whatever the others, when either role meets it, then it runs
    `git merge --abort`, pushes nothing for the update, makes no hand-off, and posts a "Needs a
    human" in the policy's format with **Rule:**
    `none: conflict with main in specs or a protected path` (a bot may ask for a human on top of
-   the rules), the conflicted files listed, and `<!-- factory:next=<the input label it took the
-   topic with> -->`; then `factory:needs-human` and the lock removed in one `issue-labels` command,
-   and the owner asked in Orca. Both SOULs hold that rule text.
+   the rules), the conflicted files listed, these three lines, where `<M7>` is the first 7
+   characters of `M`, `<files>` the conflicted files of the `human` lane in backticks, and
+   `<next>` the `factory:next` label:
+   - **Question:** "`main` at `<M7>` conflicts with this topic in <files>, which no bot may
+     resolve: will you bring the branch up to date with `main` yourself?"
+   - **If `human:go`:** "{{owner}} has merged `<M>` into the topic branch, so that `<M>` is an
+     ancestor of its head (a commit without `Factory-Role` is held to the dev lane: a conflict
+     in both `{{tests}}` and code takes `Factory-Role: dev` commits for the code and a
+     `Factory-Role: tests` merge, as in the Update from main section), and the topic resumes at
+     `<next>`, which first checks that `<M>` is an ancestor of the head and asks again if it is
+     not"
+   - **If `human:no-go`:** "the topic and its PR are closed as not planned"
+
+   then `<!-- factory:update-escalated main=<M> -->` and `<!-- factory:next=<the input label it
+   took the topic with> -->`; then `factory:needs-human` and the lock removed in one
+   `issue-labels` command, and the owner asked in Orca. Both SOULs hold that rule text. The
+   No-go is the gatekeeper's existing `human:no-go` (close the issue and its PR as not planned),
+   unchanged: this spec gives it no other meaning, since the gatekeeper is out of scope and the
+   owner who wants the topic kept resolves the conflict and answers Go.
 
 8. **The hand-off marker and the counter.** Given both SOULs, then each hand-off is an issue
    comment headed `### <emoji> <role> — Update from main, hand-off <k>`, saying what is done and
@@ -183,10 +217,17 @@ Words used below:
    role holding the topic cannot finish the update for `M` in its own lane (it would need hand-off
    3), then it makes no hand-off and posts a "Needs a human" with **Rule:**
    `none: update from main not finished after 2 hand-offs`, what is left, the two hand-off
-   comments linked, and `<!-- factory:next=<the label it would have handed over to> -->`, then
-   `factory:needs-human` and the lock removed, and asks the owner in Orca. With 0 or 1 marker for
-   `M` it hands off instead of escalating. Both SOULs hold that rule text and the number 2 in the
-   same sentence as "hand-off".
+   comments linked, these three lines (`<M7>`, `<next>` as in criterion 7, `<left>` what is left
+   in a few words, for example "`tests/a.sh` still conflicts"):
+   - **Question:** "the update from `main` at `<M7>` is not finished after 2 hand-offs (<left>):
+     will you finish it yourself?"
+   - **If `human:go`:** the same text as in criterion 7.
+   - **If `human:no-go`:** the same text as in criterion 7.
+
+   then `<!-- factory:update-escalated main=<M> -->` and `<!-- factory:next=<the label it would
+   have handed over to> -->`, then `factory:needs-human` and the lock removed, and asks the owner
+   in Orca. With 0 or 1 marker for `M` it hands off instead of escalating. Both SOULs hold that
+   rule text and the number 2 in the same sentence as "hand-off".
 
 10. **A re-freezable fixture.** Given the tests SOUL, then it defines a re-freezable fixture as a
     file or folder `F` under `{{tests}}fixtures/` for which all of these hold, and only these:
@@ -269,6 +310,27 @@ Words used below:
     existing check in `tests/` keeps passing, with the fixtures of the technical impact below
     refreshed.
 
+17. **After a Go on an update escalation.** Given both SOULs, then each holds, as literal texts
+    with the placeholders as written, the **Question** of criterion 7, the **Question** of
+    criterion 9, the **If `human:go`** text and the **If `human:no-go`** text of criterion 7
+    (`{{owner}}` and `{{tests}}` unrendered in the source; rendered with the example profile,
+    no `{{` is left; texts are compared with runs of whitespace collapsed to one space, so a
+    SOUL may wrap them), and `<!-- factory:update-escalated main=`. And each says: when the role
+    takes the topic and the issue holds a trusted `factory:update-escalated` marker, before
+    anything else (its normal work and the check of criterion 2), it fetches the branch and runs
+    `git merge-base --is-ancestor <M> HEAD` with the `main=` of the latest such marker (both
+    SOULs hold that literal text). Exit 0: that update's merge is done; the role goes on with the
+    update section from the re-freeze (criteria 10-12) when one is needed, else with its normal
+    work. Non-zero: it makes no merge and no hand-off, and posts the same escalation again (same
+    **Rule:**, **Question:**, **If** lines and markers, `<next>` the label it took the topic
+    with), then `factory:needs-human` and the lock removed, and asks the owner in Orca.
+    Scenarios: (a) the owner's way out of criterion 6's scenario, criterion 6's `P` and `D` made
+    by hand with `Factory-Role: dev` then the merge of `D` resolving `tests/a.sh` with
+    `Factory-Role: tests`, passes the guard and `git merge-base --is-ancestor <M> HEAD` exits 0;
+    (b) the same single merge of `M` resolving both files with no `Factory-Role` fails and lists
+    `  - tests/a.sh` (held to the dev lane); (c) on the topic branch before any merge,
+    `git merge-base --is-ancestor <M> HEAD` exits 1.
+
 ## Out of scope
 
 - Any change to `factory-guard` (root or template), the protected paths (`.github/`, `.factory/`)
@@ -286,7 +348,7 @@ Words used below:
 ## Technical impact
 
 - `squad/bots/tests/SOUL.md`, `squad/bots/dev/SOUL.md`: a new `## Update from main` section
-  (criteria 1-12, 14); one clause in tests step 3 and dev step 4 naming it.
+  (criteria 1-12, 14, 17); one clause in tests step 3 and dev step 4 naming it.
 - `squad/bots/review/SOUL.md`: the `**Re-frozen fixtures:**` paragraph in check 2 (criterion 13).
 - `squad/FLOW.md`: rule 7 (criterion 15).
 - `docs/bots/tests.md`, `docs/bots/dev.md`, `docs/bots/review.md` (criterion 15).
@@ -297,8 +359,10 @@ Words used below:
   SOULs' sha256). The tests role refreshes them once, as produced by this topic's
   `squad/render.py`, as #41 did for `render.before-38.sha256`; this is the topic's own change, not
   an update re-freeze.
-- Data formats: the two issue/PR comment markers `<!-- factory:update main=… from=… handoff=… -->`
-  and `<!-- factory:refreeze main=… from=… merge=… commit=… -->`. A short-lived branch
+- Data formats: the three issue/PR comment markers `<!-- factory:update main=… from=… handoff=… -->`,
+  `<!-- factory:update-escalated main=… -->` (it does not start with `factory:update main=`, so the
+  hand-off counter of criterion 8 never counts it) and
+  `<!-- factory:refreeze main=… from=… merge=… commit=… -->`. A short-lived branch
   `update/<n>-<M7>`, deleted after use. No stored user data changes. No dependency.
 
 ## Risks
@@ -318,6 +382,10 @@ Words used below:
 - A topic held by tests with conflicts in both lanes needs both hand-offs before any surprise;
   anything more (for example a second conflict found while finishing) escalates at once
   (criterion 9). Yoan chose that cap.
+- After a Go on criterion 7 or 9, a topic whose branch the owner did not bring up to date goes
+  straight back to `factory:needs-human` (criterion 17): no dead end, no loop of bot attempts. A
+  resolution the owner makes in a protected path turns `factory-guard` red whatever the trailer;
+  the gatekeeper then escalates under `guard-violation` as today, and the owner decides.
 - `main` moving during an update: the update keeps its `M` (criterion 2); a newer `main` is a new
   update with its own counter, so a very busy `main` can cause repeated updates, each bounded.
 - `.factory/project.yaml` says `release.merge: rebase`; topic branches with merge commits have
