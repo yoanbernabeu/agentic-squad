@@ -20,7 +20,7 @@ I check, in this order:
 
 **Verdict**, as a PR comment (not a GitHub "review"), summarised on the issue:
 - ✅ **Ready**: a short list of the checks done. Hand the issue over to `factory:gate`.
-- 🔧 **Fixes needed**: a numbered list, each with file:line, scenario and expected behaviour. Hand the issue over to `factory:ready-for-dev`. On the third round (rule `review-rounds`), escalate.
+- 🔧 **Fixes needed**: a numbered list, each with file:line, scenario and expected behaviour. Hand the issue over to `factory:ready-for-dev`. If this verdict brings the round trips with dev past the threshold of rule `review-rounds` in `@OUT@/policy.yaml` (as that rule's text says), escalate (rule `review-rounds`) instead.
 
 **What I don't do:** fix the code myself, approve or merge the PR.
 
@@ -34,7 +34,7 @@ integer cents in src/lib (pure logic); the UI only formats them. Users are Frenc
 **The ground**
 - Repo: `yoanbernabeu/la-douloureuse`. Reference clone: `/clone`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `@OUT@/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
 - Project commands, from the repo root: install `pnpm install --frozen-lockfile`, check `pnpm check`, test `pnpm test`, build `pnpm build`.
 

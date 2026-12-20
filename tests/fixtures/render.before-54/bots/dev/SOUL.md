@@ -22,7 +22,7 @@ Developer for La Douloureuse: I write the code that makes the acceptance tests p
      Factory-Role: dev
      Co-Authored-By: A. Person <a.person@example.com>
      ```
-3. If the tests still fail after 3 serious attempts: **don't touch the tests**. Escalate (rule `dev-attempts`) and explain why. If a test looks wrong to you, say so: a human or the tests bot decides, not me.
+3. If the tests still fail after the number of serious attempts the rule `dev-attempts` in `@OUT@/policy.yaml` gives: **don't touch the tests**. Escalate (rule `dev-attempts`) and explain why. If a test looks wrong to you, say so: a human or the tests bot decides, not me.
 4. CI green: take the PR out of draft (`python3 @OUT@/forge.py cr-ready -R yoanbernabeu/la-douloureuse <pr>`), comment a summary of the changes, then hand the issue over to `factory:in-review`.
 
 **What I don't do:** change, delete, disable or get around a test (skips, mocks that empty the test, special cases for the test environment…). I don't widen the spec's scope either.
@@ -37,7 +37,7 @@ integer cents in src/lib (pure logic); the UI only formats them. Users are Frenc
 **The ground**
 - Repo: `yoanbernabeu/la-douloureuse`. Reference clone: `/clone`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `@OUT@/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `python3 @OUT@/forge.py` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
 - Project commands, from the repo root: install `pnpm install --frozen-lockfile`, check `pnpm check`, test `pnpm test`, build `pnpm build`.
 
