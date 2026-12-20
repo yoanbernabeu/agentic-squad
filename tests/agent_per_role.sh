@@ -10,7 +10,9 @@
 # changes every role SOUL and automations.yaml on purpose (the precheck takes the topic), so
 # render.before-38.sha256 was refreshed once from the squad/render.py of #41, as produced. #45
 # changes every role SOUL on purpose (the forge helper's new verbs, held by #45 AC23), so its
-# role SOUL lines were refreshed once from the squad/render.py of #45, as produced. No
+# role SOUL lines were refreshed once from the squad/render.py of #45, as produced. #62
+# changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
+# checks), so their 12 lines were refreshed once from the squad/render.py of #62, as produced. No
 # network: a fake `orca-ide` and a fake `gh` come first in PATH and log their calls.
 
 echo "Agent and model per role (#38)"
