@@ -65,7 +65,11 @@ that run the factory-guard `run:` script extracted from
 `templates/.github/workflows/factory-guard.yml` as the "factory-guard" section does today (lanes
 `specs/`, `tests/`, protected `.github/` and `.factory/`, `REF=factory/1-a`, `BASE_REF=main`,
 `origin/main` set to the moved `main`). No check reads the kit's own history or `origin/main`
-(#37). "Passes" means the guard script exits 0.
+(#37). "Passes" means the guard script exits 0. Where a criterion below says a scenario runs a
+git command or a check greps for a text that matches the #37 AC4 scan pattern (for example
+`git merge-base --is-ancestor …`, `origin/main`), that is what the scenario does or what the
+check looks for, not a line the test file holds literally: criterion 19 says how such strings
+are built.
 
 Words used below:
 
@@ -308,7 +312,8 @@ Words used below:
     no label; `squad/forge.py` gains no verb; no new dependency. The guard workflow, the
     policies and every other protected path are not touched (factory-guard enforces it). Every
     existing check in `tests/` keeps passing, with the fixtures of the technical impact below
-    refreshed.
+    refreshed. No #37 check changes: `tests/no_past_state.sh`, its scan pattern and its
+    exemptions stay as they are (criterion 19).
 
 17. **After a Go on an update escalation.** Given both SOULs, then each holds, as literal texts
     with the placeholders as written, the **Question** of criterion 7, the **Question** of
@@ -359,6 +364,26 @@ Words used below:
     label and its comments. Excluding `factory:needs-human` in the prechecks themselves is #61,
     out of scope here.
 
+19. **The new test file passes the #37 scan as it is.** On `main`, `tests/no_past_state.sh`
+    check "#37 AC4 — scan of tests/ finds no past-state read" runs
+    `grep -rnE 'merge-base|origin/main|HEAD~|git diff .*main|rev-parse.*main'` (its `NPS_PAT`)
+    over `tests/` and fails on any hit that is a code line, unless it is under `tests/fixtures/`,
+    in `tests/no_past_state.sh`, or a `git update-ref` line of the factory-guard section of
+    `tests/test.sh`; check "#37 AC6" also fails on any code line of `tests/*.sh` that runs
+    `git -C "$KIT"` (or `cd "$KIT"` then `git`) with a history subcommand. Given
+    `tests/update_from_main.sh` and any other new file under `tests/` outside `tests/fixtures/`
+    that this topic adds, then no code line (a line whose first non-blank character is not `#`)
+    matches that pattern: every string the checks need that would match (the SOUL texts of
+    criteria 1, 2, 17 and 18, the scenarios' `git merge-base --is-ancestor <M> HEAD`, the
+    `origin/main` ref the scenarios set, any `HEAD~`) is built from split pieces
+    (`"merge""-base"`, `"origin""/main"`), held in a variable built that way, or read from the
+    rendered SOUL, as `tests/no_past_state.sh` already builds `"origin""/main"`; and no line runs
+    git on the kit (scenarios run in throwaway repos under `$TMP`). Checks: running
+    `grep -nE` with `NPS_PAT` over each such file finds no line that does not start (after
+    blanks) with `#`; "#37 AC4", "#37 AC5" and "#37 AC6" pass; `tests/no_past_state.sh` and
+    `tests/test.sh`'s factory-guard section are unchanged by this topic (so no exemption is
+    added).
+
 ## Out of scope
 
 - Changing the tests and dev prechecks or `issue-take` so that they skip `factory:needs-human`
@@ -383,7 +408,9 @@ Words used below:
 - `squad/FLOW.md`: rule 7 (criterion 15).
 - `docs/bots/tests.md`, `docs/bots/dev.md`, `docs/bots/review.md` (criterion 15).
 - `tests/`: a new `tests/update_from_main.sh` sourced by `tests/test.sh`, check names starting
-  with `#60 ACn`, scenarios in `$TMP` only.
+  with `#60 ACn`, scenarios in `$TMP` only. It holds no code line matching the #37 AC4 scan
+  pattern: strings such as `merge-base` and `origin/main` are built from split pieces or read
+  from the rendered SOULs (criterion 19). No #37 check, pattern or exemption changes.
 - The SOUL and FLOW changes move `tests/fixtures/render.before-54/` (it holds `bots/` and
   `FLOW.md`) and `tests/fixtures/render.before-38.sha256` (it holds the tests, dev and review
   SOULs' sha256). The tests role refreshes them once, as produced by this topic's
@@ -408,6 +435,10 @@ Words used below:
   fixtures have a stable producer.
 - **dev-attempts**: update work is not an attempt (criterion 14), so the rule keeps counting only
   attempts at making the tests pass.
+- **disagreement** (tests): the new checks need git commands and SOUL texts that match the #37
+  scan pattern. Adding an exemption to that scan would change a check's logic; criterion 19
+  avoids it by building those strings from pieces. The cost is test code that is slightly less
+  direct to read; a literal slip turns "#37 AC4" red in `bash tests/test.sh`, before review.
 - **review-rounds**: unchanged; a review → dev return is not a hand-off.
 - A topic held by tests with conflicts in both lanes needs both hand-offs before any surprise;
   anything more (for example a second conflict found while finishing) escalates at once
