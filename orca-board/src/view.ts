@@ -73,6 +73,17 @@ function moved(card: Card, ui: Ui): string {
           : `from ${stationTitle(m.from)}`
 }
 
+/** "waits for #45 and #46": the topics a blocked topic waits for, linked when on GitHub. */
+function waitsFor(card: Card): string {
+  const refs = card.waitsFor ?? []
+  if (refs.length === 0) return 'waits for another topic to ship'
+  const base = card.url.replace(/\/\d+$/, '/')
+  const one = (n: number) => link(`${base}${n}`, `#${n}`)
+  const list =
+    refs.length === 1 ? one(refs[0]) : `${refs.slice(0, -1).map(one).join(', ')} and ${one(refs[refs.length - 1])}`
+  return `waits for ${list} to ship`
+}
+
 /** The one line under a topic's title: who has it, what is wrong, its PR, what changed. */
 function subline(card: Card, now: number, ui: Ui, step: string | null): string {
   const who = card.decided
@@ -84,7 +95,7 @@ function subline(card: Card, now: number, ui: Ui, step: string | null): string {
           ? `<span class="doing">${card.bot} is working on it</span>`
           : `next: ${card.bot}`
         : 'waiting for the next step'
-  const parts = [who]
+  const parts = [card.waitsFor && !card.needsYou && !card.working ? waitsFor(card) : who]
   if (card.gateCheck && !card.needsYou) parts.push('release check')
   if (card.flags.includes('stuck')) parts.push(`<span class="bad">here for ${duration(now - card.since)}</span>`)
   // Only what is not as it should be: a PR in draft with checks passing is the normal course, and
@@ -119,10 +130,11 @@ const ICONS = {
   needs: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>',
   wrong: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M6 3.2v3.3M6 8.4v.1" class="glyph"/></svg>',
   queued: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>',
+  blocked: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" class="dashed"/></svg>',
   shipped: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M3.6 6.2l1.6 1.6 3.2-3.4" class="glyph"/></svg>',
   outside: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>'
 } as const
-const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', shipped: 'Shipped', outside: 'Not in the flow' }
+const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', blocked: 'Waits for another topic', shipped: 'Shipped', outside: 'Not in the flow' }
 /** While a bot works on a topic: its face, in the turning arc. */
 const RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="track-ring"/><path d="M10 1a9 9 0 0 1 9 9a9 9 0 0 1-4.5 7.8" class="arc"/></svg>'
 /** Between two steps: the face of the bot that takes it next, faded, in a slow dotted ring. */
@@ -152,7 +164,15 @@ function pips(step: string | null): string {
 function topic(card: Card, now: number, ui: Ui, step: string | null): string {
   const open = ui.open.includes(card.number)
   // Working wins over wrong: what a bot is doing now matters most; the red stays in the line below.
-  const state = card.needsYou ? 'needs' : card.working ? 'working' : card.flags.length ? 'wrong' : 'queued'
+  const state = card.needsYou
+    ? 'needs'
+    : card.working
+      ? 'working'
+      : card.flags.length
+        ? 'wrong'
+        : card.waitsFor
+          ? 'blocked'
+          : 'queued'
   const since = `<span class="age" title="At this step for ${duration(now - card.since)}">${age(now - card.since)}</span>`
   return `<li class="topic ${state}" id="topic-${card.number}">
   <button type="button" class="row" data-toggle="${card.number}" aria-expanded="${open}">
@@ -226,8 +246,13 @@ function focus(board: Board, now: number, ui: Ui): string {
   const rank = (c: Card) => (c.working ? 0 : c.flags.length ? 1 : 2)
   const working = board.stations
     .flatMap((s) => s.cards)
-    .filter((c) => !c.needsYou)
+    .filter((c) => !c.needsYou && !(c.waitsFor && !c.working))
     .sort((a, b) => rank(a) - rank(b) || a.since - b.since)
+  // Topics filed in advance that wait for another one to ship: no bot takes them meanwhile.
+  const blocked = board.stations
+    .flatMap((s) => s.cards)
+    .filter((c) => !c.needsYou && c.waitsFor && !c.working)
+    .sort((a, b) => a.number - b.number)
   const atWork = working.filter((c) => c.working).length
   const asks = waiting.length + (board.outside.length ? 1 : 0)
   const needs = asks
@@ -240,7 +265,15 @@ function focus(board: Board, now: number, ui: Ui): string {
 <section class="focus" aria-labelledby="work-title">
   <h2 id="work-title">In progress${working.length ? `<span class="count">${working.length}${atWork && atWork < working.length ? `, ${atWork} at work` : ''}</span>` : ''}</h2>
   ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c))).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
+</section>${
+    blocked.length
+      ? `
+<section class="focus blocked-block" aria-labelledby="blocked-title">
+  <h2 id="blocked-title">Waiting for another topic<span class="count">${blocked.length}</span></h2>
+  <ul class="topics">${blocked.map((c) => topic(c, now, ui, stepOf(c))).join('')}</ul>
 </section>`
+      : ''
+  }`
 }
 
 /** What left the flow this week, folded: it opens by itself when something shipped since the last look. */

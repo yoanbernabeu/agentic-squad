@@ -13,6 +13,9 @@ An Orca panel that answers two questions at a glance, without leaving Orca:
   a small track of the seven steps says where it stands (hover a step to see its bots), and the
   line of state says only what is not as it should be: checks failing after Dev (at Tests
   and Dev they fail on purpose: the red phase), a day at one step, a third review round.
+- **Waiting for another topic**: the topics filed in advance with `Depends on #n`, which carry
+  `factory:blocked` until what they wait for ships. Each says which topics it waits for; no bot
+  takes them meanwhile, so they are never flagged as stuck.
 - **Shipped this week**, folded at the end, open by itself when something shipped since your last
   look.
 

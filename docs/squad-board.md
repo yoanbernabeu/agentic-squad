@@ -32,6 +32,11 @@ those between two bots:
   failing after Dev, or on its third review round. At Tests and Dev, failing checks are the plan
   (the tests are written before the code): the line says "tests fail, as planned", without red.
 
+**Waiting for another topic.** The topics filed in advance with `Depends on #n`: they carry
+`factory:blocked`, and no bot takes them until what they wait for ships. Each says which topics
+it waits for ("waits for #45 to ship"), with a dashed mark, and is never flagged as stuck. The
+section shows only when there are some.
+
 Under each topic, a small track of the seven steps, from intake to release: the steps done, the
 one it is at, those to come. Hover a step to see its bots. Beside it, who has the topic and only
 what is not as it should be. A click shows the last step a bot wrote and the links to the issue

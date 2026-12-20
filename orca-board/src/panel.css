@@ -142,6 +142,10 @@ code { font-family: var(--orca-font-mono, ui-monospace, Menlo, monospace); font-
 /* queued topics recede; what moves stands out */
 .topic.queued .title { color: var(--muted); }
 .topic.queued .num { opacity: .8; }
+.topic.blocked .title { color: var(--muted); }
+.topic.blocked .num { opacity: .8; }
+.topic.blocked .step-name { color: var(--muted); }
+.topic.blocked .mark .dashed { stroke-dasharray: 2 2; }
 .sub .doing { color: var(--fg); }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row[aria-expanded="true"] .title { white-space: normal; }

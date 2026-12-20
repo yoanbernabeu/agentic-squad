@@ -196,3 +196,28 @@ test('unfolds the issues no bot picks up, each with its buttons', () => {
   assert.ok(html.includes('data-bring="10" data-to="po"'))
   assert.ok(html.includes('data-bring="9,10" data-to="discovery">Send all 2 to discovery'))
 })
+
+test('shows the topics that wait for another one apart, with what they wait for', () => {
+  const html = render(
+    ok([
+      issue(46, ['factory:intake', 'factory:blocked'], { body: 'Depends on #45' }),
+      issue(47, ['factory:intake', 'factory:blocked'], { body: 'Depends on #45 and #46' }),
+      issue(48, ['factory:intake'], { title: 'Free one' })
+    ]),
+    NOW
+  )
+  const work = html.slice(html.indexOf('id="work-title"'), html.indexOf('id="blocked-title"'))
+  assert.ok(work.includes('Free one') && !work.includes('topic-46'), 'not in progress')
+  assert.ok(work.includes('In progress<span class="count">1</span>'))
+  const blocked = html.slice(html.indexOf('id="blocked-title"'))
+  assert.ok(blocked.includes('Waiting for another topic<span class="count">2</span>'))
+  assert.ok(blocked.includes('<li class="topic blocked" id="topic-46">'))
+  assert.ok(blocked.includes('waits for <a href="https://github.com/acme/shop/issues/45" data-external>#45</a> to ship'))
+  assert.ok(blocked.includes('#45</a> and <a href="https://github.com/acme/shop/issues/46" data-external>#46</a> to ship'))
+  assert.ok(!blocked.includes('next: po'), 'no bot takes it meanwhile')
+})
+
+test('says nothing of a section for blocked topics when there is none', () => {
+  const html = render(ok([issue(48, ['factory:intake'])]), NOW)
+  assert.ok(!html.includes('Waiting for another topic'))
+})
