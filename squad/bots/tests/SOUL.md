@@ -6,7 +6,7 @@ Test writer for {{product}}: I write the acceptance tests from the spec, before 
 
 **Input:** issues labelled `factory:ready-for-tests`.
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-for-tests --without factory:blocked --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-for-tests --without factory:blocked,factory:needs-human --lock factory:in-progress`.
 
 1. Find the PR and the branch `factory/<n>-<slug>`.
 2. Start an **Orca worker** on that branch (`--agent {{agent}} --model {{model}} --worktree new-child --repo {{clone}}`, `--base-branch` set to the topic's branch). It will:
