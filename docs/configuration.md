@@ -78,6 +78,10 @@ Add the rules your project needs, in your own words: "the spec changes the payme
 "the PR touches the database schema". Remove the ones you don't want. The gatekeeper applies
 them as written, so write them as you would for a careful colleague.
 
+The `product-go-no-go` rule takes one optional key, `skip_for_owner_topics: true` (off by
+default): the PO then skips your Go on small topics you opened and labelled `owner:topic`
+yourself. See [the PO's page](bots/po.md#your-own-topics) before turning it on.
+
 ## The guard
 
 The `factory-guard` workflow reads `paths` from `.factory/project.yaml` **on the PR's base
