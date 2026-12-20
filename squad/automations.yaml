@@ -2,7 +2,7 @@
 # No Orca account needed: every bot runs on a schedule, and its precheck (a free `forge.py` call,
 # no agent involved) only wakes it up when there is work. Precheck exits 0 → the run happens;
 # anything else → the run is skipped. The precheck of a bot that locks its topic also takes the
-# oldest free topic with the bot's input label (not blocked) and locks it with factory:in-progress
+# oldest free topic with the bot's input label (not blocked, not human-owned) and locks it with factory:in-progress
 # before the run starts (`forge.py issue-take`); the bot then asks for the topic taken for it
 # (`forge.py issue-taken`). "Run now" in Orca and `orca automations run` skip the precheck: such
 # a run takes a topic itself with `forge.py issue-claim`.
@@ -18,7 +18,7 @@ automations:
     trigger: "{{trigger_triage}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with {{support_label}} --without {{support_label}}:triaged,factory:blocked | grep -q .
+      --with {{support_label}} --without {{support_label}}:triaged,factory:blocked,factory:human-owned | grep -q .
     prompt: "Feedback issues are waiting to be triaged. Apply your SOUL.md: group them, check the code, open opportunities."
 
   - bot: po
@@ -26,7 +26,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:intake --without factory:blocked --lock factory:in-progress
+      --any factory:intake --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A topic is waiting in factory:intake. Apply your SOUL.md to the oldest one."
 
   - bot: spec
@@ -34,7 +34,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:spec-changes,factory:ready-for-spec --without factory:blocked --lock factory:in-progress
+      --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A spec is to write (factory:ready-for-spec) or to fix (factory:spec-changes). Apply your SOUL.md to the oldest one."
 
   - bot: spec-review
@@ -42,7 +42,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:spec-review --without factory:blocked --lock factory:in-progress
+      --any factory:spec-review --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A spec is waiting for review (factory:spec-review). Apply your SOUL.md, in a fresh context."
 
   - bot: gatekeeper
@@ -50,7 +50,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:gate --without factory:blocked --lock factory:in-progress
+      --any factory:gate --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A topic is at a checkpoint (factory:gate). Apply the policy as your SOUL.md says."
 
   - bot: gatekeeper
@@ -58,7 +58,7 @@ automations:
     trigger: "{{trigger_relay}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-count -R {{repo}}
-      --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'
+      --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0$'
     prompt: "A human decided (human:go or human:no-go) on a factory:needs-human topic. Relay the decision as your SOUL.md says."
 
   - bot: tests
@@ -66,7 +66,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:ready-for-tests --without factory:blocked --lock factory:in-progress
+      --any factory:ready-for-tests --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "Acceptance tests are to write (factory:ready-for-tests). Apply your SOUL.md: the Red phase is mandatory."
 
   - bot: dev
@@ -74,7 +74,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:ready-for-dev --without factory:blocked --lock factory:in-progress
+      --any factory:ready-for-dev --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "Code is to write (factory:ready-for-dev). Apply your SOUL.md: never touch the tests or the spec."
 
   - bot: review
@@ -82,7 +82,7 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:in-review --without factory:blocked --lock factory:in-progress
+      --any factory:in-review --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A PR is waiting for review (factory:in-review). Apply your SOUL.md, in a fresh context."
 
   - bot: release
@@ -90,5 +90,5 @@ automations:
     trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
-      --any factory:ready-to-release --without factory:blocked --lock factory:in-progress
+      --any factory:ready-to-release --without factory:blocked,factory:human-owned --lock factory:in-progress
     prompt: "A topic is ready to ship (factory:ready-to-release, after human:go). Apply your SOUL.md."

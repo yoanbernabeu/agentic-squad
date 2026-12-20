@@ -37,6 +37,10 @@ Verbs (the arguments come in this order, options in any order after them):
 <labels> is a comma-separated list of label names (no whitespace, no `"`, no `,` in a name).
 The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and
 issue-claim --lock refuse it, in any letter case (a usage error). Removing it is not refused.
+The label `factory:human-owned` is reserved for the owner, who adds and removes it by hand when
+taking a topic out of the squad: issue-labels --add and --remove and the --lock of issue-claim,
+issue-take and issue-taken refuse it, in any letter case (a usage error). issue-claim, issue-take
+and issue-taken never treat an issue carrying `factory:human-owned` as free, whatever --without says.
 Every option value is one argument and never starts with `-`.
 
 The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}
@@ -75,7 +79,7 @@ issue-taken is run by the bot: under the same lock, it goes through its key's li
 newest take first, and re-reads each issue until one is its own (open, carrying the --lock label,
 at least one --any label and none of the --without labels). It prints "#<n> <label>", <label>
 being the first --any label the issue carries, and removes the number from the file. A number
-that is not its own is dropped (its lock is released first when it was blocked after the take);
+that is not its own is dropped (its lock is released first when it was blocked or taken over after the take);
 one that cannot be read is moved to the front of its list and skipped. For issue-taken, exit 4
 means nothing was taken for the bot, and exit 1 that a number could not be read.
 
@@ -111,6 +115,9 @@ COLOR = re.compile(r"[0-9a-fA-F]{6}")
 LABEL = re.compile(r'[^\s",]+')
 # Labels only the owner adds, by hand: forge.py never adds them (compared with casefold()).
 RESERVED = ("owner:topic",)
+# The label the owner puts on a topic taken out of the squad: forge.py never adds or removes it,
+# and the lock verbs never treat an issue carrying it as free, whatever --without says.
+HUMAN_OWNED = "factory:human-owned"
 
 
 class Usage(Exception):
@@ -260,6 +267,11 @@ def parse(argv):
     for name in added:
         if name.casefold() in RESERVED:
             raise Usage(f"{verb}: the label {name!r} (owner:topic) is reserved for the owner, who adds it by hand")
+    changed = added + (args.get("--remove", []) if verb == "issue-labels" else [])
+    for name in changed:
+        if name.casefold() == HUMAN_OWNED:
+            raise Usage(f"{verb}: the label {name!r} ({HUMAN_OWNED}) is reserved for the owner, "
+                        "who adds and removes it by hand")
     if verb in ("issue-take", "issue-taken"):
         for opt in ("--any", "--without"):
             if args["--lock"] in args.get(opt, []):
@@ -484,6 +496,8 @@ def not_free(is_open, names, a):
     """The reason the issue is not free (the first that applies), or None when it is free."""
     if not is_open:
         return "closed"
+    if HUMAN_OWNED in names:
+        return f"has {HUMAN_OWNED}"
     for name in a["--with"]:
         if name not in names:
             return f"missing {name}"
@@ -724,7 +738,9 @@ def take(backend, repo, a):
 
 def taken(backend, repo, a):
     """issue-taken: 0 the topic taken for the bot, 4 nothing taken, 1 when a number could not be read."""
-    verb, anys, without, lock = "issue-taken", a["--any"], a.get("--without", []), a["--lock"]
+    verb, anys, lock = "issue-taken", a["--any"], a["--lock"]
+    # A topic the owner took over after its precheck is never the bot's own: its lock is released.
+    without = a.get("--without", []) + [HUMAN_OWNED]
     key = queue_key(anys)
     fd = open_lock(verb)
     if fd is None:
@@ -752,7 +768,7 @@ def taken(backend, repo, a):
                     found = (n, next(x for x in anys if x in names))
                     break
                 if mine:
-                    # Blocked after its precheck took it: release the lock the precheck took.
+                    # Blocked or taken over after its precheck took it: release the lock the precheck took.
                     if hasattr(backend, "set_lock"):
                         if not backend.set_lock(verb, repo, n, lock, add=False):
                             state = None
