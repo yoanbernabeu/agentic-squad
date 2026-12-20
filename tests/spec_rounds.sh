@@ -163,8 +163,13 @@ check "#53 AC1 — template policy: one spec-rounds item, first in process, only
   "sr ac1 '$SR_TPL_POLICY' '$SR_LINE'"
 check "#53 AC2 — template policy: dev-attempts and review-rounds keep their exact wording" \
   "sr ac2-exact '$SR_TPL_POLICY'"
+# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
+f0=$fail
 check "#53 AC2 — template policy: every other item unchanged (same sections, ids, when, why, order)" \
   "sr ac2-rest '$SR_FX' '$SR_TPL_POLICY'"
+snap_after "$f0" python3 "$SNAP" policy policy.template.before-53.yaml "$SR_FX" "$SR_TPL_POLICY"
 
 mkdir -p "$SR/t3"; cp -R "$TMP/tpl/.factory" "$SR/t3/"
 check "#53 AC3 — the template still renders" \
