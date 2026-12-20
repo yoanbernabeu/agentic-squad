@@ -35,6 +35,10 @@ When you decide:
   too. Then it closes the feedback issues linked to the topic as not planned, with a short
   message for the user that says the topic will not be done and why, unless another open topic
   links them.
+  Then it runs the same waiting-topics scan as [release](release.md): each topic labelled
+  `factory:blocked` whose dependencies are all closed is unblocked, and you are asked about a
+  dependency closed as not planned. When you say Go to that question, the topic loses
+  `factory:blocked` and resumes where it stopped.
 
 ## What it never does
 

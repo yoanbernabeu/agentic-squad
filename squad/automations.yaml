@@ -14,7 +14,7 @@ automations:
     trigger: "*/10 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with {{support_label}} --without {{support_label}}:triaged | grep -q .
+      --with {{support_label}} --without {{support_label}}:triaged,factory:blocked | grep -q .
     prompt: "Feedback issues are waiting to be triaged. Apply your SOUL.md: group them, check the code, open opportunities."
 
   - bot: po
@@ -22,7 +22,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:intake --without factory:in-progress | grep -q .
+      --with factory:intake --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A topic is waiting in factory:intake. Apply your SOUL.md to the oldest one."
 
   - bot: spec
@@ -30,7 +30,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress | grep -q .
+      --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A spec is to write (factory:ready-for-spec) or to fix (factory:spec-changes). Apply your SOUL.md to the oldest one."
 
   - bot: spec-review
@@ -38,7 +38,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:spec-review --without factory:in-progress | grep -q .
+      --with factory:spec-review --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A spec is waiting for review (factory:spec-review). Apply your SOUL.md, in a fresh context."
 
   - bot: gatekeeper
@@ -46,7 +46,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:gate --without factory:in-progress | grep -q .
+      --with factory:gate --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A topic is at a checkpoint (factory:gate). Apply the policy as your SOUL.md says."
 
   - bot: gatekeeper
@@ -62,7 +62,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:ready-for-tests --without factory:in-progress | grep -q .
+      --with factory:ready-for-tests --without factory:in-progress,factory:blocked | grep -q .
     prompt: "Acceptance tests are to write (factory:ready-for-tests). Apply your SOUL.md: the Red phase is mandatory."
 
   - bot: dev
@@ -70,7 +70,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:ready-for-dev --without factory:in-progress | grep -q .
+      --with factory:ready-for-dev --without factory:in-progress,factory:blocked | grep -q .
     prompt: "Code is to write (factory:ready-for-dev). Apply your SOUL.md: never touch the tests or the spec."
 
   - bot: review
@@ -78,7 +78,7 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:in-review --without factory:in-progress | grep -q .
+      --with factory:in-review --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A PR is waiting for review (factory:in-review). Apply your SOUL.md, in a fresh context."
 
   - bot: release
@@ -86,5 +86,5 @@ automations:
     trigger: "*/3 * * * *"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
-      --with factory:ready-to-release --without factory:in-progress | grep -q .
+      --with factory:ready-to-release --without factory:in-progress,factory:blocked | grep -q .
     prompt: "A topic is ready to ship (factory:ready-to-release, after human:go). Apply your SOUL.md."

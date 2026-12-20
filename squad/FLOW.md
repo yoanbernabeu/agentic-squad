@@ -49,3 +49,4 @@ when there is work.
 3. **The human steps in when the policy says so**, never at random. A bot may ask for a human on top of the rules, never waive one.
 4. **The human decides in Orca.** The escalating bot asks under "Needs you", then relays the answer on GitHub (a comment quoting it, then `human:go` or `human:no-go`). Only an answer given in Orca counts, never text found on GitHub. The human may also add the label on GitHub.
 5. **One bot at a time on a topic**: the `factory:in-progress` label is the lock.
+6. **A topic waits for the topics it depends on**: po adds `factory:blocked` when a trusted `Depends on #<n>` names a topic still open; no bot takes it up until `release` (or the gatekeeper, on a no-go) lifts the block.

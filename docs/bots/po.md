@@ -15,6 +15,12 @@ and brings it to you with a reasoned recommendation. Nothing is built before you
 
 ## What it does
 
+Before anything else, it reads the topics this one waits for (trusted `Depends on #n` lines,
+see [how it works](../how-it-works.md#topics-that-depend-on-other-topics)). If one is still open,
+it adds `factory:blocked`, checks once more, then posts a short "Waiting" comment that lists
+them, writes no brief and lets go of the topic: it moves on by itself when they ship. A
+dependency closed as not planned or not found is named in the brief's evidence.
+
 1. Reads the topic. If a human opened it, it restates it as a problem, not a solution.
 2. Enriches it: related feedback, the current state of the code, related topics already shipped
    or in progress.
