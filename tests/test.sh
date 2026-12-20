@@ -302,7 +302,8 @@ unset -f yq
 
 # Then tests/close_feedback.sh, tests/squads_apart.sh, tests/owner_topic.sh, tests/forge_helper.sh,
 # tests/topic_deps.sh, tests/automation_interval.sh, tests/lock_before_start.sh, tests/board_web.sh,
-# tests/spec_rounds.sh, tests/agent_per_role.sh and tests/stale_lock.sh.
+# tests/spec_rounds.sh, tests/agent_per_role.sh, tests/gitlab_backend.sh, tests/gitlab_guard.sh and
+# tests/stale_lock.sh.
 section_comments() {
 echo "Trusted comments (#16)"
 CM="$KIT/squad/comments.py"
@@ -770,15 +771,17 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 
 # --- Parallel run -----------------------------------------------------------------------------
 # The sections, in the order they print. section_<name> is a section above, <name> alone is
-# tests/<name>.sh. tests/no_past_state.sh comes after them, in this shell, last.
+# tests/<name>.sh. tests/guardrails/mutations.sh (#63, it reads the checks of every section in
+# $TMP/checks.txt), then tests/update_from_main.sh (it reads every check run before it), then
+# tests/no_past_state.sh come after them, in this shell, last.
 T_SECTIONS="base owner_language bot_account update yq guard trailer_placement guard_merge comments
   close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
-  lock_before_start board_web spec_rounds agent_per_role stale_lock"
+  lock_before_start board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks human_owned stale_lock guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
 # $TMP/out2, -comments for the #16 helpers in $C. A section that needs another one's state
-# (guard_merge reads the factory-guard checks, forge_helper and topic_deps use $C, $SA and $FG)
+# (guard_merge and gitlab_guard read the factory-guard checks, forge_helper and topic_deps use $C, $SA and $FG)
 # stays in that one's group.
 T_GROUPS=(
   "-base lock_before_start"
@@ -787,9 +790,13 @@ T_GROUPS=(
   "-base -comments owner_topic"
   "-base board_web agent_per_role"
   "-base spec_rounds"
+  "-base gitlab_backend"
+  "declared_checks"
+  "human_owned"
+  "guardrails"
   "-base stale_lock"
   "base owner_language bot_account update yq"
-  "-base guard trailer_placement guard_merge"
+  "-base guard trailer_placement guard_merge gitlab_guard"
 )
 # What tests/no_past_state.sh needs from the sections, run again here, muted: the renders and
 # tp_soul_example (with the files of tests/trailer_placement.sh it reads).
@@ -806,13 +813,13 @@ t_cd() {
 # t_muted NAME: run a section with its checks and its output muted.
 t_muted() { t_cd "$1"; t_quiet=1; t_section "$1" > /dev/null 2>&1; t_quiet=""; }
 
-# t_sections_check: every tests/*.sh but test.sh and no_past_state.sh is a section of
+# t_sections_check: every tests/*.sh but test.sh, update_from_main.sh and no_past_state.sh is a section of
 # T_SECTIONS, and every section is a section_<name> function or a tests/<name>.sh file. Stops
 # with how to fix it, so that a new file never runs outside the groups or not at all.
 t_sections_check() {
   for t_f in "$KIT"/tests/*.sh; do
     t_s="$(basename "$t_f" .sh)"
-    case "$t_s" in test | no_past_state) continue ;; esac
+    case "$t_s" in test | update_from_main | no_past_state) continue ;; esac
     case " $(echo $T_SECTIONS) " in
       *" $t_s "*) ;;
       *) echo "tests/test.sh: tests/$t_s.sh is not a section: add $t_s to T_SECTIONS (in the order it prints) and to a group of T_GROUPS (see \"Parallel run\")" >&2; exit 2 ;;
@@ -909,6 +916,8 @@ esac
 if [ -n "$t_run" ]; then t_group; exit 0; fi
 t_sections_check
 if [ "$t_jobs" = 1 ]; then t_serial; else t_parallel; fi
+source "$KIT/tests/guardrails/mutations.sh"
+source "$KIT/tests/update_from_main.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo

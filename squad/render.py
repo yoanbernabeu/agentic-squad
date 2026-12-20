@@ -11,6 +11,7 @@ everything the foreman installs into an output directory:
     <out>/deps.py        (the topic-dependencies helper, copied as is: `forge.py issue-deps`)
     <out>/owner.py       (the owner's-topic check, copied as is: `forge.py issue-owner-topic`)
     <out>/forge.py       (the forge helper, copied as is: every forge call of the squad)
+    <out>/forge_gitlab.py (the forge helper's GitLab backend, copied as is, loaded only for GitLab)
     <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
@@ -34,12 +35,19 @@ import unicodedata
 
 import yaml
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from forge import GitHub, gitlab_url_ok  # noqa: E402  (the helper's own url rule and CLI)
+import forge_gitlab  # noqa: E402  (GitLab's CLI)
+
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 REQUIRED = ["repo", "product", "owner", "language", "agent", "model"]
 PREFIX = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LANGUAGE_SHAPE = re.compile(r"L[LM]*(?:SL[LM]*)*")
-# The forges forge.py has a backend for, and the instance URLs each one accepts.
-FORGES = {"github": ("https://github.com",)}
+# The forges forge.py has a backend for, and the instance URLs each one accepts (None: GitLab's
+# url is required and checked by forge.py's own rule, https://<host>[:<port>][/<path>]).
+FORGES = {"github": ("https://github.com",), "gitlab": None}
+REPO = re.compile(r"[\w.-]+/[\w.-]+")
+NESTED_REPO = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
 FORGE_DEFAULT = {"type": "github", "url": "https://github.com"}
 # The policy's opt-in exception to product-go-no-go (#54), and the label it adds when on.
 OWNER_TOPICS_KEY = "skip_for_owner_topics"
@@ -107,10 +115,43 @@ def forge_of(path, data):
     kind = FORGE_DEFAULT["type"] if blank(value.get("type")) else value["type"]
     if not isinstance(kind, str) or kind not in FORGES:
         fail(f"{path}: forge.type {kind!r} is not supported (supported: {', '.join(sorted(FORGES))})")
+    if FORGES[kind] is None:
+        url = value.get("url")
+        if blank(url):
+            fail(f"{path}: forge.url is required for {kind}: https://<host>[:<port>][/<path>]")
+        if not gitlab_url_ok(url):
+            fail(f"{path}: forge.url {url!r} is not supported for {kind} "
+                 f"(expected https://<host>[:<port>][/<path>], with no trailing /, user, query or fragment)")
+        return {"type": kind, "url": url}
     url = FORGES[kind][0] if blank(value.get("url")) else value["url"]
     if url not in FORGES[kind]:
         fail(f"{path}: forge.url {url!r} is not supported for {kind} (supported: {', '.join(FORGES[kind])})")
     return {"type": kind, "url": url}
+
+
+def forge_values(p):
+    """The forge-neutral placeholders: GitHub's values reproduce the kit's text before #45."""
+    forge, repo = forge_of("project.yaml", p), p["repo"]
+    if forge["type"] == "gitlab":
+        return {
+            "forge_name": "GitLab",
+            "forge_cli": forge_gitlab.CLI,
+            "issue_url": f"{forge['url']}/{repo}/-/issues/",
+            "trusted_authors": "`DEVELOPER`, `MAINTAINER` or `OWNER` on the project (the Developer role or "
+                               "above, given directly or inherited from a group)",
+            "squad_authors": "`OWNER` or `MAINTAINER` (owner's token) or as `DEVELOPER` or above (a dedicated "
+                             "bot account, a member of the project)",
+            "forge_terms": " This repo is a GitLab project: a PR is a merge request, and an issue or PR number "
+                           "(`<n>`, `#<n>`) is its iid, the number GitLab shows in the project, never its global id.",
+        }
+    return {
+        "forge_name": "GitHub",
+        "forge_cli": GitHub.CLI,
+        "issue_url": f"https://github.com/{repo}/issues/",
+        "trusted_authors": "`OWNER`, `MEMBER` or `COLLABORATOR` on the repo",
+        "squad_authors": "`OWNER` (owner's token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account)",
+        "forge_terms": "",
+    }
 
 
 EVERY_MINUTES = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
@@ -243,7 +284,12 @@ def load_project(path):
     missing = [k for k in REQUIRED if not str(data.get(k) or "").strip()]
     if missing:
         fail(f"{path}: missing {', '.join(missing)}")
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", data["repo"]):
+    forge = forge_of(path, data)
+    repo = str(data["repo"])
+    if forge["type"] == "gitlab":
+        if not NESTED_REPO.fullmatch(repo) or any(part in (".", "..") for part in repo.split("/")):
+            fail(f"{path}: repo must look like group/project or group/subgroup/.../project, got {data['repo']!r}")
+    elif not REPO.fullmatch(repo):
         fail(f"{path}: repo must look like owner/name, got {data['repo']!r}")
     prefix = str(data.get("bot_prefix") or "")
     if prefix and not PREFIX.fullmatch(prefix):
@@ -254,7 +300,6 @@ def load_project(path):
     every_minutes_of(path, data)
     lock_timeout_hours_of(path, data)
     check_owner_language(path, data)
-    forge_of(path, data)
     check_roles(path, data)
     return data
 
@@ -319,20 +364,22 @@ def variables(p, clone, squad_home, kit):
     release = p.get("release") or {}
     protected = paths.get("protected") or [".github/", ".factory/"]
     lang, owner, to_owner = p["language"], p["owner"], owner_language(p)
+    forge = forge_values(p)
+    on = forge["forge_name"]
     if is_split(p):
         language_rule = (
             f"You write **in {lang}**: issues, comments, PR descriptions and release notes. "
-            f"You write to {owner} **in {to_owner}** in Orca. When you relay {owner}'s answer on GitHub, "
+            f"You write to {owner} **in {to_owner}** in Orca. When you relay {owner}'s answer on {on}, "
             f"quote it word for word, in the language it was given; the rest of the comment is in {lang}."
         )
-        owner_language_rule = f"I write to {owner} in {to_owner}, in Orca. Anything I write on GitHub is in {lang}."
+        owner_language_rule = f"I write to {owner} in {to_owner}, in Orca. Anything I write on {on} is in {lang}."
     else:
         language_rule = f"You write **in {lang}**: issues, comments, PR descriptions, release notes and messages in Orca."
         owner_language_rule = f"I write to {owner} in {lang}."
     steps = [cmds.get(k) for k in ("install", "check", "test", "build") if (cmds.get(k) or "").strip()]
     return {
         "repo": p["repo"],
-        "repo_name": p["repo"].split("/", 1)[1],
+        "repo_name": p["repo"].rsplit("/", 1)[1],
         "product": p["product"],
         "context": (p.get("context") or "").strip() or f"{p['product']} (no context given in .factory/project.yaml).",
         "owner": p["owner"],
@@ -366,6 +413,7 @@ def variables(p, clone, squad_home, kit):
         "lock_timeout_hours": lock_timeout_hours_of("project.yaml", p),
         "bot_name_prefix": f"{p['bot_prefix']}-" if p.get("bot_prefix") else "",
         **triggers(p),
+        **forge,
     }
 
 
@@ -511,6 +559,8 @@ def main():
     (out / "owner.py").chmod(0o755)
     shutil.copyfile(here / "forge.py", out / "forge.py")
     (out / "forge.py").chmod(0o755)
+    shutil.copyfile(here / "forge_gitlab.py", out / "forge_gitlab.py")
+    (out / "forge_gitlab.py").chmod(0o755)
     (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")
 
     to_owner = f", to {p['owner']} in {owner_language(p)}" if is_split(p) else ""

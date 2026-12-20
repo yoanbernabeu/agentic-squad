@@ -108,6 +108,8 @@ Co-Authored-By: A. Person <a.person@example.com>
 ```
 
 On every other branch, commits without a trailer are ignored: your own PRs are never blocked.
+This is where you finish a topic you have taken over (`factory:human-owned`): see
+[Taking a topic over](how-it-works.md#taking-a-topic-over).
 
 A merge commit is checked on what its author changed on top of git's automatic merge of its two
 parents: its conflict resolutions and any extra change, never what the merge brings in from either

@@ -385,7 +385,7 @@ check "#36 AC10 — apply.sh creates it through forge.py label-create: 'gh label
   "[ \$(sa_rc td10r) = 0 ] && [ \$(sa_rc td10) = 0 ] && grep -qxF \"\$(printf 'gh\tlabel\tcreate\tfactory:blocked\t-R\to/plain\t--color\te4e669\t--description\tWaits for another topic to ship (Depends on #n)\t--force')\" '$H36.log'"
 
 # --- AC11: every work precheck skips a blocked topic ------------------------------------------
-td_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:factory:intake -label:factory:in-progress,factory:blocked"
+td_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked,factory:human-owned" "label:factory:intake -label:factory:in-progress,factory:blocked"
   "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress,factory:blocked" "label:factory:spec-review -label:factory:in-progress,factory:blocked"
   "label:factory:gate -label:factory:in-progress,factory:blocked" "-"
   "label:factory:ready-for-tests -label:factory:in-progress,factory:blocked" "label:factory:ready-for-dev -label:factory:in-progress,factory:blocked"
@@ -395,32 +395,34 @@ for i in $(seq 0 9); do
   [ "$i" = 5 ] && continue
   fg_pre "td${i}" "$i" $'12\n' 0
   if [ "$i" = 0 ]; then
-    w="--without $FG_SUP:triaged,factory:blocked"
-    check "#36 AC11 — $name: the precheck's --without list ends with ',factory:blocked' ($w)" \
-      "grep -qF -- '$w |' '$FG/run/td${i}.pre'"
+    # #71 AC2 appends factory:human-owned: the list must name factory:blocked, wherever it sits.
+    check "#36 AC11 — $name: the precheck's --without list names factory:blocked" \
+      "grep -qE -- '--without (\\S+,)?factory:blocked(,\\S+)? \\|' '$FG/run/td${i}.pre'"
     check "#36 AC11 — $name: one gh call, the #33 AC10 argv with '${td_searches[$i]#* }' in the search" \
       "fg_log_is td${i} issue list -R $FG_R --state open --search '${td_searches[$i]}' --json number -q .[0].number"
   else
     # #41 AC21: the precheck is issue-take, which skips factory:blocked with its --without list
     # (and factory:in-progress as its --lock); a blocked issue is never taken (#41 AC4, AC21).
-    check "#36 AC11 — $name: the precheck skips factory:blocked (#41's issue-take … --without factory:blocked --lock factory:in-progress)" \
-      "grep -qF -- ' issue-take -R $FG_R --any ' '$FG/run/td${i}.pre' && grep -qE -- '--without factory:blocked --lock factory:in-progress\$' '$FG/run/td${i}.pre'"
+    check "#36 AC11 — $name: the precheck skips factory:blocked (#41's issue-take … --without <a list naming factory:blocked> --lock factory:in-progress)" \
+      "grep -qF -- ' issue-take -R $FG_R --any ' '$FG/run/td${i}.pre' && grep -qE -- '--without (\\S+,)?factory:blocked(,\\S+)? --lock factory:in-progress\$' '$FG/run/td${i}.pre'"
   fi
 done
 # The Relay precheck must keep picking up a blocked topic's answer: it may skip only the issues
 # locked by factory:in-progress (#40), never factory:blocked ones.
-td_relay_ok() { # td_relay_ok PRECHECK OUT: the #33 Relay precheck, with or without ' --without factory:in-progress'
+td_relay_ok() { # td_relay_ok PRECHECK OUT: the #33 Relay precheck, with ' --without factory:in-progress' (#40) or ' --without factory:in-progress,factory:human-owned' (#71), or without
   local base="python3 $2/forge.py issue-count -R $FG_R --with factory:needs-human --any human:go,human:no-go"
-  [ "$1" = "$base | grep -qv '^0\$'" ] || [ "$1" = "$base --without factory:in-progress | grep -qv '^0\$'" ]
+  [ "$1" = "$base | grep -qv '^0\$'" ] || [ "$1" = "$base --without factory:in-progress | grep -qv '^0\$'" ] || [ "$1" = "$base --without factory:in-progress,factory:human-owned | grep -qv '^0\$'" ]
 }
-td_relay_without() { # td_relay_without PRECHECK: no --without, or exactly one '--without factory:in-progress'
+td_relay_without() { # td_relay_without PRECHECK: no --without, or one whose labels are factory:in-progress (#40) and factory:human-owned (#71) only
   python3 - "$1" <<'PY'
 import re, sys
 w = re.findall(r"--without(?:=|\s+)(\S*)", sys.argv[1])
-assert w in ([], ["factory:in-progress"]), w
+assert len(w) <= 1, w
+names = w[0].split(",") if w else []
+assert "factory:blocked" not in names and set(names) <= {"factory:in-progress", "factory:human-owned"}, w
 PY
 }
-check "#36 AC11 — Relay human decisions: the precheck is the #33 one byte for byte, or the same with ' --without factory:in-progress' (#40) before '| grep'" \
+check "#36 AC11 — Relay human decisions: the precheck is the #33 one byte for byte, or the same with ' --without factory:in-progress' (#40) or ' --without factory:in-progress,factory:human-owned' (#71) before '| grep'" \
   "td_relay_ok \"\$(yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml')\" '$TD_OUT'"
 check "#36 AC11 — exactly nine prechecks name factory:blocked" \
   "[ \"\$(yq -r '.automations[].precheck' '$TD_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
@@ -608,7 +610,7 @@ check "#36 AC14 — gatekeeper: the waiting-topics scan, after the no-go's feedb
 check "#36 AC14 — release and gatekeeper describe the scan in the same words (but the Unblocked heading)" "ts same"
 
 check "#36 AC15 — gatekeeper Input 2: with <!-- factory:unblock -->, one issue-labels --remove factory:needs-human,human:go,factory:blocked (and maybe factory:in-progress) --add <next>; never otherwise" "ts relay"
-check "#36 AC15 — the relay precheck still picks up a blocked topic's answer (no --without, or only '--without factory:in-progress'; never factory:blocked)" \
+check "#36 AC15 — the relay precheck still picks up a blocked topic's answer (no --without, or one naming only factory:in-progress and factory:human-owned; never factory:blocked)" \
   "td_relay_without \"\$(yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml')\""
 
 # --- AC16: the decision table, end to end -----------------------------------------------------
