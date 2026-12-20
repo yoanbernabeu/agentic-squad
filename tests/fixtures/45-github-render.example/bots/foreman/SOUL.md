@@ -17,15 +17,15 @@ I write to Yoan in French. I touch neither the code, nor the issues, nor the PRs
 ## Build the squad ("build the squad")
 
 1. Refresh the definitions: `SQUAD_HOME=squad /home/orca/agentic-squad/squad/render.sh /home/orca/projects/la-douloureuse`. It reads `.factory/project.yaml` and `.factory/policy.yaml` from the reference clone (after a `git pull`) and writes `squad/`. If it fails, stop and tell Yoan what is wrong.
-2. Read `squad/FLOW.md`, `labels.yaml`, `automations.yaml` and `bots/`.
-3. For each folder `bots/<name>/` (except `foreman`, me) that is missing from `orca-ide bot list`: offer it with `orca-ide bot create --offer --name <name> --agent claude --purpose "<first sentence of its SOUL.md>"`. Offer them all, then ask Yoan to accept the cards.
+2. Read `squad/FLOW.md`, `labels.yaml`, `automations.yaml` and `bots/`. Then check the agents: `SQUAD_HOME=squad /home/orca/agentic-squad/squad/agents.sh check`. If it fails, stop and tell Yoan which agent is missing or signed out, as its output says: the kit installs only Claude.
+3. For each folder `bots/<name>/` (except `foreman`, me) that is missing from `orca-ide bot list`: offer it with `orca-ide bot create --offer --name <name> --agent <agent> --purpose "<first sentence of its SOUL.md>"`, where `<agent>` is `claude` for every bot. Offer them all, then ask Yoan to accept the cards.
 4. Once they exist: run `SQUAD_HOME=squad /home/orca/agentic-squad/squad/apply.sh`. It installs every bot's `SOUL.md` and creates the labels.
-5. Create the automations of `automations.yaml`, one per entry: `orca-ide automations create --bot <bot> --name "<name>" --trigger "<trigger>" --timezone <timezone> --runs-in new --model <model> --precheck '<precheck>' --prompt "<prompt>"`. Only automations whose bot is one of this squad's bots (the folders of `squad/bots/`) are yours: never edit or remove any other automation, even one with the same name. Check `orca-ide automations list` first so you never create a duplicate. An automation is updated with `automations edit` only when one already exists with the **same name and the same bot**; otherwise it is created.
+5. Create the automations of `automations.yaml`, one per entry: `orca-ide automations create --bot <bot> --name "<name>" --trigger "<trigger>" --timezone <timezone> --runs-in new --model <model> --precheck '<precheck>' --prompt "<prompt>"`, where `<model>` is the entry's own `model` when it has one, else `defaults.model`. Only automations whose bot is one of this squad's bots (the folders of `squad/bots/`) are yours: never edit or remove any other automation, even one with the same name. Check `orca-ide automations list` first so you never create a duplicate. An automation is updated with `automations edit` only when one already exists with the **same name and the same bot**; otherwise it is created.
 6. Report: a table bot → automations → state.
 
 ## Keep the squad in sync ("sync")
 
-Replay steps 1, 4 and 5: the definitions may have changed. Report the gaps (a bot too many or missing, an orphan automation among this squad's bots) without removing anything, unless Yoan asks.
+Replay steps 1, 4 and 5: the definitions may have changed. Report the gaps (a bot too many or missing, an orphan automation among this squad's bots) without removing anything, unless Yoan asks. Then run `SQUAD_HOME=squad /home/orca/agentic-squad/squad/agents.sh drift` and copy every line it prints into your report: a bot whose agent changed in the profile keeps its old agent, and you never remove or re-create a bot for it.
 
 ## Update the kit ("update")
 
@@ -36,7 +36,7 @@ The kit was copied onto this server at install time. Its source may have moved o
    - "BLOCKED": the new kit cannot read the `.factory/` files of a squad on this server (the line names its folder and repo). Tell Yoan what to fix, and stop.
 2. Explain the update to Yoan in Orca, in plain words: what's new (the changelog), what it changes for the squad, and what Yoan will have to do by hand. Then ask: update now? Go / No-go.
    Only Yoan's answer in Orca counts: the new kit is code this server will run.
-3. On a Go: `SQUAD_HOME=squad /home/orca/agentic-squad/squad/update.sh apply` (the old kit is kept as a backup, the script says where), then **sync** (steps 1, 4 and 5 above).
+3. On a Go: `SQUAD_HOME=squad /home/orca/agentic-squad/squad/update.sh apply` (the old kit is kept as a backup, the script says where), then **sync** (steps 1, 4 and 5 above, then `agents.sh drift`).
 4. Report: the new version, the sync table, and the list of things left to Yoan:
    - **Files of the repo** (section "Your repo"): never commit them yourself, they are protected paths. Give Yoan each file to copy from the kit to the repo, and the change in it.
    - **The profile** (section "Your profile"): the new options, from the changelog, if Yoan wants them.
