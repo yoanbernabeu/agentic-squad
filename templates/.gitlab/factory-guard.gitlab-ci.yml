@@ -11,9 +11,12 @@
 # It runs in the `test` stage, which must exist: it does unless your project redefines `stages:`
 # (then list `test` in it).
 #
-# The default protected paths are .github/ and .factory/. On GitLab, also add .gitlab/ and
-# .gitlab-ci.yml to paths.protected in .factory/project.yaml, so a squad commit cannot change
-# the CI configuration.
+# The default protected paths are .github/ and .factory/. On GitLab, also add .gitlab/ and .gitlab-ci.yml
+# to paths.protected in .factory/project.yaml: while the guard runs, it then fails a squad commit
+# that touches them. It does not stop a merge request from switching off its own guard: an MR
+# pipeline runs the MR's own CI configuration, so removing the include or rewriting this job
+# disables or changes the check. Read every change to .gitlab-ci.yml and .gitlab/ in a squad MR
+# before merging it.
 #
 # The first script item maps GitLab's merge request variables to BASE, HEAD, REF and BASE_REF,
 # and fails closed when it cannot. The second script item must stay identical, byte for byte, to
