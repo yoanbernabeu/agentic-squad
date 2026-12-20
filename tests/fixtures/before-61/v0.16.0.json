@@ -1,0 +1,119 @@
+{
+ "example": {
+  "relay": "python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'",
+  "triage": "python3 <home>/forge.py issue-next -R <repo> --with support --without support:triaged,factory:blocked | grep -q .",
+  "discovery_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <n> --with support --without support:triaged --lock factory:in-progress"
+  ],
+  "gatekeeper_input2_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress"
+  ],
+  "labels": [
+   "support",
+   "support:triaged",
+   "factory:intake",
+   "factory:ready-for-spec",
+   "factory:spec-review",
+   "factory:spec-changes",
+   "factory:gate",
+   "factory:ready-for-tests",
+   "factory:ready-for-dev",
+   "factory:in-review",
+   "factory:ready-to-release",
+   "factory:released",
+   "factory:blocked",
+   "factory:needs-human",
+   "human:go",
+   "human:no-go",
+   "factory:in-progress"
+  ]
+ },
+ "template": {
+  "relay": "python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'",
+  "triage": "python3 <home>/forge.py issue-next -R <repo> --with support --without support:triaged,factory:blocked | grep -q .",
+  "discovery_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <n> --with support --without support:triaged --lock factory:in-progress"
+  ],
+  "gatekeeper_input2_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress"
+  ],
+  "labels": [
+   "support",
+   "support:triaged",
+   "factory:intake",
+   "factory:ready-for-spec",
+   "factory:spec-review",
+   "factory:spec-changes",
+   "factory:gate",
+   "factory:ready-for-tests",
+   "factory:ready-for-dev",
+   "factory:in-review",
+   "factory:ready-to-release",
+   "factory:released",
+   "factory:blocked",
+   "factory:needs-human",
+   "human:go",
+   "human:no-go",
+   "factory:in-progress"
+  ]
+ },
+ "prefixed": {
+  "relay": "python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'",
+  "triage": "python3 <home>/forge.py issue-next -R <repo> --with support --without support:triaged,factory:blocked | grep -q .",
+  "discovery_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <n> --with support --without support:triaged --lock factory:in-progress"
+  ],
+  "gatekeeper_input2_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress"
+  ],
+  "labels": [
+   "support",
+   "support:triaged",
+   "factory:intake",
+   "factory:ready-for-spec",
+   "factory:spec-review",
+   "factory:spec-changes",
+   "factory:gate",
+   "factory:ready-for-tests",
+   "factory:ready-for-dev",
+   "factory:in-review",
+   "factory:ready-to-release",
+   "factory:released",
+   "factory:blocked",
+   "factory:needs-human",
+   "human:go",
+   "human:no-go",
+   "factory:in-progress"
+  ]
+ },
+ "optin": {
+  "relay": "python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'",
+  "triage": "python3 <home>/forge.py issue-next -R <repo> --with support --without support:triaged,factory:blocked | grep -q .",
+  "discovery_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <n> --with support --without support:triaged --lock factory:in-progress"
+  ],
+  "gatekeeper_input2_claims": [
+   "python3 <home>/forge.py issue-claim -R <repo> <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress"
+  ],
+  "labels": [
+   "support",
+   "support:triaged",
+   "factory:intake",
+   "factory:ready-for-spec",
+   "factory:spec-review",
+   "factory:spec-changes",
+   "factory:gate",
+   "factory:ready-for-tests",
+   "factory:ready-for-dev",
+   "factory:in-review",
+   "factory:ready-to-release",
+   "factory:released",
+   "factory:blocked",
+   "factory:needs-human",
+   "human:go",
+   "human:no-go",
+   "factory:in-progress",
+   "owner:topic"
+  ]
+ }
+}

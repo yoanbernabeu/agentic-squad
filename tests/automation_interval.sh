@@ -82,7 +82,7 @@ if what == "v090":
         head = fx[k].split(" issue-next -R ", 1)
         assert len(head) == 2, f"fixture precheck shape of {name}"
         repo = head[1].split(" ", 1)[0]
-        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked --lock factory:in-progress"
+        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked,factory:needs-human --lock factory:in-progress"
     diff = [i for i in range(len(fx)) if fx[i] != got[i]]
     assert diff == sorted([j] + list(takes)), f"lines that differ: {[i + 1 for i in diff]} (expected {sorted(i + 1 for i in [j] + list(takes))})"
     for k, line in takes.items():
@@ -508,7 +508,7 @@ def label_cmds(t):
     return cmds
 
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
-CLAIM = re.compile(re.escape(F + f"issue-claim -R {repo} <n> --with ") + r"<[^>,]+>" + re.escape(" --lock factory:in-progress"))
+CLAIM = re.compile(re.escape(F + f"issue-claim -R {repo} <n> --with ") + r"<[^>,]+>" + re.escape(" --without factory:blocked,factory:needs-human --lock factory:in-progress"))
 
 if what == "step2":
     # #41 AC23 adds a first step (issue-taken) before the protocol's step 1: the claim step is
@@ -602,7 +602,7 @@ else:
 PY
 ai_soul() { python3 "$AI/soul.py" "$1" "$AI_R" "$2"; }
 AI_OUT="$TMP/out"; AI_FB="$AI/r/fb/squad"
-check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
+check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --without factory:blocked,factory:needs-human --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
 check "AC13 — no issue-labels command in a rendered SOUL, FLOW.md or automations.yaml adds factory:in-progress" "ai_soul '$AI_OUT' noadd"
 check "AC13 — control: the scan catches 'issue-labels … --add factory:in-progress'" "ai_soul '$AI_OUT' noadd-control"
 check "AC14 — gatekeeper Input 2 claims with 'issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress' before reading the marker; exit 4 → skip" "ai_soul '$AI_OUT' gk-claim"

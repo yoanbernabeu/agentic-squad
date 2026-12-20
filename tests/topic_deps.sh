@@ -403,8 +403,8 @@ for i in $(seq 0 9); do
   else
     # #41 AC21: the precheck is issue-take, which skips factory:blocked with its --without list
     # (and factory:in-progress as its --lock); a blocked issue is never taken (#41 AC4, AC21).
-    check "#36 AC11 — $name: the precheck skips factory:blocked (#41's issue-take … --without factory:blocked --lock factory:in-progress)" \
-      "grep -qF -- ' issue-take -R $FG_R --any ' '$FG/run/td${i}.pre' && grep -qE -- '--without factory:blocked --lock factory:in-progress\$' '$FG/run/td${i}.pre'"
+    check "#36 AC11 — $name: the precheck skips factory:blocked (#41's issue-take … --without factory:blocked,factory:needs-human --lock factory:in-progress)" \
+      "grep -qF -- ' issue-take -R $FG_R --any ' '$FG/run/td${i}.pre' && grep -qE -- '--without factory:blocked,factory:needs-human --lock factory:in-progress\$' '$FG/run/td${i}.pre'"
   fi
 done
 # The Relay precheck must keep picking up a blocked topic's answer: it may skip only the issues
@@ -438,7 +438,7 @@ def shared(bot):
     t = soul(bot); assert SHARED in t, f"{bot}: no shared rules"; return t.split(SHARED, 1)[1]
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
 assert len(ROLES) == 9 and "discovery" in ROLES, ROLES
-STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`"
+STEP1 = "the oldest one with your input label and **without** `factory:in-progress`, `factory:blocked` **or** `factory:needs-human`"
 RULE = ("A topic labelled `factory:blocked` is never taken from an input label (protocol step 1). "
         "Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the intake "
         "that blocked it (the re-check, then the brief and handover if no dependency is open any more); "
