@@ -3,6 +3,23 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.14.0] - 2026-12-20
+
+### Added
+- An agent and a model per role. `.factory/project.yaml` takes an optional `roles` key: each role
+  (dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests; never the foreman)
+  can set its own `agent` and `model`, and `workers.agent` / `workers.model` for the workers it
+  starts. What you leave out falls back to the top-level `agent` and `model`, so a profile without
+  `roles` renders exactly as before. Examples in docs/configuration.md (a review on another model,
+  a lighter gatekeeper). ([#38](https://github.com/yoanbernabeu/agentic-squad/issues/38))
+- `squad/agents.sh check`: the install and the foreman's "build the squad" check that every agent
+  the profile names is installed and signed in, and say which one is not. The kit installs only
+  Claude: any other agent is yours to install and sign in.
+- Sync warns about a bot whose agent changed in `roles` (`squad/agents.sh drift`): the bot keeps
+  its old agent and is never re-created; to switch, remove it in Orca, then sync.
+- Upgrading: run "update" then "sync" as usual. Nothing changes until you add `roles` to your
+  profile.
+
 ## [0.13.0] - 2026-12-20
 
 ### Fixed
