@@ -94,16 +94,16 @@ exist before).
 
 ### The key
 
-1. **Absent key: v0.8.0 triggers, one known difference.** Three base profiles: the example, the
+1. **Absent key: v0.9.0 triggers, one known difference.** Three base profiles: the example, the
    template, and the example with `bot_prefix: ld`. Each is rendered with exactly these arguments,
    from a fresh, empty working directory that holds only the profile's clone `ld/`:
    `python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
    (`--out` is the relative path `squad`, so every rendered precheck reads `python3 squad/forge.py …`
    in both the fixture and the test, whatever `$TMP` is; `--clone` and `--kit` are the values
    tests/test.sh already uses). The fixtures are three files under `tests/fixtures/`
-   (`automations.v0.8.0.example.yaml`, `automations.v0.8.0.template.yaml`,
-   `automations.v0.8.0.prefixed.yaml`), each the `squad/automations.yaml` produced by the
-   `squad/render.py` of tag `v0.8.0` (`e46dd43`) run with those same arguments on the same base
+   (`automations.v0.9.0.example.yaml`, `automations.v0.9.0.template.yaml`,
+   `automations.v0.9.0.prefixed.yaml`), each the `squad/automations.yaml` produced by the
+   `squad/render.py` of tag `v0.9.0` (`58342de`) run with those same arguments on the same base
    profile; they are committed as produced and the test never rewrites them. For each base
    profile and each of four forms of the key (absent, `schedule:` (null), `schedule: {}`,
    `schedule: {every_minutes: null}`), the test renders with those arguments and compares
@@ -120,15 +120,15 @@ exist before).
    - so the ten `trigger:` lines equal the fixture's: `'*/10 * * * *'` (Triage feedback),
      `'*/2 * * * *'` (Relay human decisions) and `'*/3 * * * *'` for the eight others.
    Null and empty mean absent. Criterion 1 covers only `automations.yaml`: the other rendered
-   files (SOULs, `FLOW.md`, `forge.py`) change versus v0.8.0 as criteria 7 and 12-17 say and are
-   not compared with v0.8.0.
+   files (SOULs, `FLOW.md`, `forge.py`) change versus v0.9.0 as criteria 7 and 12-17 say and are
+   not compared with v0.9.0.
 2. **Set key: one trigger for all ten.** Given the example with `schedule: {every_minutes: n}`,
    when it is rendered, then all ten automations' `trigger` is exactly:
    - `* * * * *` for `n = 1`;
    - `*/n * * * *` for `n` in 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 (e.g. `*/5 * * * *`);
    - `0 * * * *` for `n = 60`.
    "Triage feedback" and "Relay human decisions" included. The reference is the example rendered
-   by the same (new) kit with the key absent, with the arguments of criterion 1 (not the v0.8.0
+   by the same (new) kit with the key absent, with the arguments of criterion 1 (not the v0.9.0
    fixture): rendered with those arguments, `squad/automations.yaml` has the same number of lines
    as that reference, and every line is byte-identical except the ten `trigger:` lines, each of
    which is `  trigger: ` followed by the YAML form `yaml.safe_dump` gives the expected cron
@@ -296,7 +296,7 @@ exist before).
 - `squad/bots/release/SOUL.md`: the topic definition of step 6 (L16) leaves out any issue
   carrying `{{support_label}}` (criterion 16).
 - `templates/.factory/project.yaml`, `docs/configuration.md`, `docs/bots/*.md`, `docs/squad.md`.
-- `tests/`: new acceptance tests and the three v0.8.0 render fixtures (criterion 1).
+- `tests/`: new acceptance tests and the three v0.9.0 render fixtures (criterion 1).
 - `project.yaml` format, optional:
   ```yaml
   schedule:
