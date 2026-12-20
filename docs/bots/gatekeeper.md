@@ -31,6 +31,13 @@ When you decide:
 
 - **Go:** it removes `factory:needs-human`, adds the label of the next step and comments the
   decision, quoting what you wrote.
+- **Go on a split plan:** when the question was the [PO's split plan](po.md#large-topics), it
+  first runs `forge.py issue-split`, which creates the sub-topics from the plan you approved,
+  then labels the topic `factory:split` and comments the numbers. The helper refuses (and
+  creates nothing) when the plan was edited after the question, when the question itself was
+  edited, or when the topic does not carry your Go. On a refusal, or when a forge call fails
+  midway, the gatekeeper asks you again whether to run it on the same plan: a new run completes
+  the sub-topics already created and never creates one twice; a No-go closes the topic.
 - **No-go:** it comments the decision and closes the issue as not planned, and the linked PR
   too. Then it closes the feedback issues linked to the topic as not planned, with a short
   message for the user that says the topic will not be done and why, unless another open topic
@@ -39,6 +46,12 @@ When you decide:
   `factory:blocked` whose dependencies are all closed is unblocked, and you are asked about a
   dependency closed as not planned. When you say Go to that question, the topic loses
   `factory:blocked` and resumes where it stopped.
+- **No-go on a split topic:** its open sub-topics are closed as not planned too. A No-go on one
+  sub-topic is noted on the original topic; on the last one, the original topic is closed.
+
+A sub-topic goes through every other rule of your policy (spec, process, size, `self-change`,
+`security`, `release`) exactly as any topic: only its product Go is covered by your Go on the
+split. A sub-topic written by hand, by discovery or by a bot gets its own Go, as any topic.
 
 ## What it never does
 

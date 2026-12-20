@@ -33,6 +33,9 @@ Verbs (the arguments come in this order, options in any order after them):
     issue-create   -R <repo> --title <title> --body-file <file> [--label <labels>]
     cr-close       -R <repo> <n>
     run-list       -R <repo> [--branch <name>]   (the 20 newest runs, as JSON)
+    split-check    -R <repo> <parent> <comment-id>   (`sha256=<hex>` of a trusted split plan, through split.py)
+    issue-split    -R <repo> <parent>   (creates the sub-topics of the pinned, approved plan, through split.py)
+    issue-part     -R <repo> <n>   (`part of #<p> piece <k> of <N>` or `none`, through split.py)
 
 <labels> is a comma-separated list of label names (no whitespace, no `"`, no `,` in a name).
 The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and
@@ -79,12 +82,26 @@ that is not its own is dropped (its lock is released first when it was blocked a
 one that cannot be read is moved to the front of its list and skipped. For issue-taken, exit 4
 means nothing was taken for the bot, and exit 1 that a number could not be read.
 
+split-check reads one comment of <parent> (trusted authors only, as `comments`) and checks its
+`factory-split` block (see split.py): it prints the block's hash, or refuses. issue-split holds
+claim.lock for its whole run; it reads the last trusted `factory:split-plan` pin of the parent
+(the escalation the owner's Go answered), refuses unless the parent is open with
+factory:needs-human, human:go and factory:in-progress and without human:no-go and factory:split,
+the escalation is unedited and the plan unchanged since, then creates the missing sub-topics
+(no label), hands them over (factory:ready-for-spec, plus factory:blocked when one waits) and
+posts one `### 🧩 Split into sub-topics` comment on the parent. It prints `#<m> <k>/<N> created`
+or `#<m> <k>/<N> existing` per sub-topic; a re-run completes a split and creates none twice. It
+is the only verb that writes a `Depends on`, a `Part of` or a `factory:part` line. issue-part
+only reads: a body by a trusted author (the test of issue-deps) holding one `factory:part` marker.
+
 Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 when the forge's
 command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
 and stderr are the helper's own). For issue-claim, exit 4 means the issue is not free (taken,
 or not in the state asked), and nothing else. Unlike the other verbs, issue-claim never passes
 the forge's exit code through: a failed read or edit exits 1. On GitLab, every verb exits 1 when
 a `glab` call fails or answers an unexpected shape (cr-checks keeps 8 for pending checks).
+split-check and issue-split exit 5 when they refuse (nothing written, one
+`forge: <verb>: refused: <reason>` line), and 1 when a forge call fails, on both forges.
 """
 import fcntl
 import importlib.util
@@ -209,7 +226,11 @@ VERBS = {
     "issue-create": ([], {"--title": (text, True), "--body-file": (text, True), "--label": (labels, False)}),
     "cr-close": ([("n", number)], {}),
     "run-list": ([], {"--branch": (text, False)}),
+    "split-check": ([("parent", number), ("comment_id", number)], {}),
+    "issue-split": ([("parent", number)], {}),
+    "issue-part": ([("n", number)], {}),
 }
+SPLIT_VERBS = ("split-check", "issue-split", "issue-part")
 
 
 def parse(argv):
@@ -448,6 +469,148 @@ class GitHub:
             raise ValueError("unexpected issue shape")
         names = [x["name"] for x in data["labels"] if isinstance(x, dict) and isinstance(x.get("name"), str)]
         return str(data.get("state", "")).upper() == "OPEN", names
+
+
+class GitHubSplit:
+    """The GitHub adapter of split.py: `gh api` reads, and the write forms of issue-create,
+    issue-labels and comment-create."""
+
+    TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
+
+    def __init__(self, repo, split):
+        self.repo = repo
+        self.split = split
+
+    def gh(self, argv):
+        """gh's stdout (bytes). Raises split.NotFound on HTTP 404/410, split.Fail otherwise."""
+        try:
+            proc = subprocess.run(["gh", *argv], check=False, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as e:
+            raise self.split.Fail(f"could not run gh: {e.strerror or type(e).__name__}") from None
+        if proc.returncode != 0:
+            err = proc.stderr.decode("utf-8", "replace")
+            if "(HTTP 404)" in err or "(HTTP 410)" in err:
+                raise self.split.NotFound()
+            sys.stderr.write(err)
+            raise self.split.Fail(f"gh exited with code {proc.returncode} on {argv[-1]}")
+        return proc.stdout
+
+    def json(self, argv):
+        try:
+            return json.loads(self.gh(argv).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise self.split.Fail(f"unexpected answer: not JSON from {argv[-1]}") from None
+
+    def pages(self, endpoint):
+        try:
+            return self.split.parse_pages(self.gh(["api", "--paginate", endpoint]).decode("utf-8"))
+        except (self.split.GhError, UnicodeDecodeError) as e:
+            raise self.split.Fail(f"unexpected answer from {endpoint}: {e}") from None
+
+    def shape_comment(self, c):
+        if not isinstance(c, dict) or type(c.get("id")) is not int:
+            raise self.split.Fail("unexpected answer: a comment has no id")
+        m = re.search(r"/issues/([1-9][0-9]*)$", str(c.get("issue_url") or ""))
+        return {"id": c["id"], "issue": int(m.group(1)) if m else None,
+                "trusted": c.get("author_association") in self.TRUSTED,
+                "body": c.get("body") or "", "created_at": c.get("created_at"),
+                "updated_at": c.get("updated_at") or c.get("created_at")}
+
+    def shape_issue(self, i):
+        if not isinstance(i, dict) or type(i.get("number")) is not int or not isinstance(i.get("labels"), list):
+            raise self.split.Fail("unexpected answer: not an issue")
+        return {"number": i["number"], "open": i.get("state") == "open",
+                "labels": [x.get("name") for x in i["labels"] if isinstance(x, dict)],
+                "body": i.get("body") or "", "created_at": i.get("created_at"),
+                "pr": "pull_request" in i, "trusted": i.get("author_association") in self.TRUSTED}
+
+    def comment(self, parent, cid):
+        return self.shape_comment(self.json(["api", f"repos/{self.repo}/issues/comments/{cid}"]))
+
+    def comments(self, n):
+        return [self.shape_comment(c) for c in self.pages(f"repos/{self.repo}/issues/{n}/comments")]
+
+    def issue(self, n):
+        return self.shape_issue(self.json(["api", f"repos/{self.repo}/issues/{n}"]))
+
+    @staticmethod
+    def body_trusted(item):
+        return item["trusted"]
+
+    def issues_since(self, since):
+        items = self.pages(f"repos/{self.repo}/issues?state=all&since={since}&per_page=100")
+        return [x for x in (self.shape_issue(i) for i in items) if not x["pr"]]
+
+    def plan_url(self, parent, cid):
+        return f"https://github.com/{self.repo}/issues/{parent}#issuecomment-{cid}"
+
+    def body_file(self, body):
+        fd, path = tempfile.mkstemp(prefix="forge-split-", suffix=".md")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(body)
+        return path
+
+    def write(self, verb, args, body=None):
+        path = self.body_file(body) if body is not None else None
+        try:
+            if path:
+                args["--body-file"] = path
+            return self.gh(GitHub.command(verb, self.repo, args)[1:]).decode("utf-8", "replace")
+        except self.split.NotFound:
+            raise self.split.Fail(f"{verb}: not found") from None
+        finally:
+            if path:
+                os.unlink(path)
+
+    def create_issue(self, title, body):
+        out = self.write("issue-create", {"--title": title}, body)
+        m = re.search(r"/issues/([1-9][0-9]*)\s*$", out)
+        if not m:
+            raise self.split.Fail("unexpected answer: gh issue create printed no issue URL")
+        return int(m.group(1))
+
+    def add_labels(self, n, names):
+        self.write("issue-labels", {"n": str(n), "--add": names})
+
+    def create_comment(self, n, body):
+        self.write("comment-create", {"kind": "issue", "n": str(n)}, body)
+
+
+def split_verb(verb, kind, backend, repo, a):
+    """split-check, issue-split and issue-part, on either forge (their logic is split.py's)."""
+    path = os.path.join(HERE, "split.py")
+    try:
+        spec = importlib.util.spec_from_file_location("split", path)
+        split = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(split)
+    except Exception as e:
+        sys.stderr.write(f"forge: {path} cannot be loaded ({type(e).__name__}): render the squad again (render.sh)\n")
+        return 3
+    fx = backend.split_adapter(repo, split) if kind == "gitlab" else GitHubSplit(repo, split)
+    try:
+        if verb == "split-check":
+            out = split.split_check(fx, a["parent"], a["comment_id"])
+        elif verb == "issue-part":
+            out = split.issue_part(fx, a["n"])
+        else:
+            fd = open_lock(verb)
+            if fd is None:
+                return 1
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                out = split.issue_split(fx, a["parent"])
+            finally:
+                os.close(fd)
+    except split.Refused as e:
+        sys.stderr.write(f"forge: {verb}: refused: {e}\n")
+        return 5
+    except (split.Fail, split.NotFound) as e:
+        sys.stderr.write(f"forge: {verb}: {e or 'not found'}\n")
+        return 1
+    sys.stdout.buffer.write(out.encode("utf-8"))
+    sys.stdout.flush()
+    return 0
 
 
 class GitLabLoader:
@@ -814,6 +977,8 @@ def main(argv):
         return take(backend, repo, args)
     if verb == "issue-taken":
         return taken(backend, repo, args)
+    if verb in SPLIT_VERBS:
+        return split_verb(verb, kind, backend, repo, args)
     if hasattr(backend, "run"):
         return backend.run(verb, repo, args)
     command = backend.command(verb, repo, args)

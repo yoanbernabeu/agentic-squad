@@ -12,6 +12,7 @@ everything the foreman installs into an output directory:
     <out>/owner.py       (the owner's-topic check, copied as is: `forge.py issue-owner-topic`)
     <out>/forge.py       (the forge helper, copied as is: every forge call of the squad)
     <out>/forge_gitlab.py (the forge helper's GitLab backend, copied as is, loaded only for GitLab)
+    <out>/split.py       (the split-plan helper, copied as is: `forge.py split-check`, `issue-split`, `issue-part`)
     <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
@@ -534,6 +535,8 @@ def main():
     (out / "forge.py").chmod(0o755)
     shutil.copyfile(here / "forge_gitlab.py", out / "forge_gitlab.py")
     (out / "forge_gitlab.py").chmod(0o755)
+    shutil.copyfile(here / "split.py", out / "split.py")
+    (out / "split.py").chmod(0o755)
     (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")
 
     to_owner = f", to {p['owner']} in {owner_language(p)}" if is_split(p) else ""

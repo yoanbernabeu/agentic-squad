@@ -642,3 +642,117 @@ class GitLab:
                         "url": string(run.get("web_url"), "a web_url")})
         emit(dumps(out))
         return 0
+
+    # --- split-check, issue-split, issue-part (their logic is split.py's) ------------------------
+
+    def split_adapter(self, repo, split):
+        return GitLabSplit(self, repo, split)
+
+
+class GitLabSplit:
+    """The GitLab adapter of split.py: GET reads, POST projects/<P>/issues, POST .../notes and
+    PUT projects/<P>/issues/<n> {add_labels} (the calls of issue-create, comment-create and
+    issue-labels)."""
+
+    def __init__(self, gl, repo, split):
+        self.gl, self.repo, self.split = gl, repo, split
+        self.P = gl.project(repo)
+
+    def call(self, fn, *args):
+        """Run one GitLab call, turning a 404 into split.NotFound and any failure into split.Fail."""
+        try:
+            return fn(*args)
+        except Fail as e:
+            if "(HTTP 404)" in str(e) or "(HTTP 410)" in str(e):
+                raise self.split.NotFound() from None
+            raise self.split.Fail(str(e)) from None
+
+    def get(self, endpoint, query=()):
+        return self.call(self.read, endpoint, query)
+
+    def read(self, endpoint, query=()):
+        """A read whose stderr is kept, so that a 404 is told from a failure."""
+        argv = ["api", "--hostname", self.gl.host, self.gl.full(endpoint, query)]
+        try:
+            proc = subprocess.run([CLI, *argv], check=False, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as e:
+            raise Fail(f"could not run glab: {e.strerror or type(e).__name__}") from None
+        if proc.returncode != 0:
+            err = proc.stderr.decode("utf-8", "replace")
+            if "(HTTP 404)" in err or "(HTTP 410)" in err or "404 Not Found" in err:
+                raise Fail("(HTTP 404)")
+            sys.stderr.write(err)
+            raise Fail(f"glab exited with code {proc.returncode} on {argv[-1]}")
+        try:
+            return json.loads(proc.stdout.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise Fail(f"unexpected answer: not JSON from {argv[-1]}") from None
+
+    def note(self, n, item):
+        item = self.call(obj, item, "a note")
+        if not is_int(item.get("id")):
+            raise self.split.Fail("unexpected answer: a note has no id")
+        return {"id": item["id"], "issue": n, "trusted": self.call(self.gl.trusted, self.P, item.get("author")),
+                "body": self.call(string, item.get("body"), "a note body", True),
+                "created_at": item.get("created_at"), "updated_at": item.get("updated_at") or item.get("created_at"),
+                "system": item.get("system") is True}
+
+    def comment(self, parent, cid):
+        item = self.get(f"{self.P}/issues/{parent}/notes/{cid}")
+        c = self.note(parent, item)
+        if c["system"]:
+            raise self.split.NotFound()
+        if item.get("noteable_iid") not in (None, parent):
+            c["issue"] = item.get("noteable_iid")
+        return c
+
+    def all_notes(self, n):
+        return self.call(lambda: list(self.gl.pages(f"{self.P}/issues/{n}/notes",
+                                                    [("sort", "asc"), ("order_by", "created_at")])))
+
+    def comments(self, n):
+        return [c for c in (self.note(n, x) for x in self.all_notes(n)) if not c["system"]]
+
+    def shape(self, item):
+        item = self.call(obj, item, "an issue")
+        state = item.get("state")
+        if state not in ("opened", "closed"):
+            raise self.split.Fail(f"unexpected answer: an issue has the state {state!r}")
+        return {"number": self.call(iid, item, "an issue"), "open": state == "opened",
+                "labels": self.call(label_names, item, "an issue"),
+                "body": self.call(string, item.get("description"), "a description", True),
+                "created_at": item.get("created_at"), "pr": False, "author": item.get("author")}
+
+    def issue(self, n):
+        return self.shape(self.get(f"{self.P}/issues/{n}"))
+
+    def body_trusted(self, item):
+        """The test of issue-deps: the author, and every editor of the description, are trusted."""
+        if not self.call(self.gl.trusted, self.P, item.get("author")):
+            return False
+        for note in self.all_notes(item["number"]):
+            if note.get("system") is True and str(note.get("body") or "").startswith("changed the description"):
+                if not self.call(self.gl.trusted, self.P, note.get("author")):
+                    return False
+        return True
+
+    def issues_since(self, since):
+        query = [("created_after", since), ("scope", "all"), ("order_by", "created_at"), ("sort", "asc")]
+        return [self.shape(i) for i in self.call(lambda: list(self.gl.pages(f"{self.P}/issues", query)))]
+
+    def plan_url(self, parent, cid):
+        return f"{self.gl.url}/{self.repo}/-/issues/{parent}#note_{cid}"
+
+    def write(self, method, endpoint, body):
+        return self.call(self.gl.write, method, endpoint, body)
+
+    def create_issue(self, title, body):
+        item = self.call(obj, self.write("POST", f"{self.P}/issues", {"title": title, "description": body}), "the issue")
+        return self.call(iid, item, "the issue")
+
+    def add_labels(self, n, names):
+        self.write("PUT", f"{self.P}/issues/{n}", {"add_labels": ",".join(names)})
+
+    def create_comment(self, n, body):
+        self.write("POST", f"{self.P}/issues/{n}/notes", {"body": body})
