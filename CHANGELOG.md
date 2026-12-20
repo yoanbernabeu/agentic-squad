@@ -3,6 +3,16 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.10.0] - 2026-12-20
+
+### Changed
+- Tests never compare with the code before their change. The tests bot no longer writes a test
+  that reads a merge-base, a previous commit, `origin/main` or a diff against main, which held on
+  its own topic's branch and then blocked every later topic that changed the same files; to prove
+  that a behaviour did not change, it compares with a frozen copy kept in the tests folder's
+  `fixtures/`. Review checks this under test integrity.
+  ([#37](https://github.com/yoanbernabeu/agentic-squad/issues/37))
+
 ## [0.9.0] - 2026-12-20
 
 ### Added

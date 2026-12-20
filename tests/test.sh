@@ -5,8 +5,9 @@ set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
-ok()  { pass=$((pass + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
-ko()  { fail=$((fail + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; }
+# Each check line is also kept, without colour, in $TMP/checks.txt (#37 AC7 compares the lists).
+ok()  { pass=$((pass + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; printf '  ✓ %s\n' "$1" >> "$TMP/checks.txt"; }
+ko()  { fail=$((fail + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; printf '  ✗ %s\n' "$1" >> "$TMP/checks.txt"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else ko "$1"; fi; }
 
 echo "Shell scripts"
@@ -738,6 +739,7 @@ source "$KIT/tests/squads_apart.sh"
 source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"
+source "$KIT/tests/no_past_state.sh"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi
