@@ -6,6 +6,8 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
 
 **Inputs:** issues labelled `factory:ready-for-spec` (new spec) or `factory:spec-changes` (spec to fix).
 
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:spec-changes,factory:ready-for-spec --without factory:blocked --lock factory:in-progress`. When it prints `factory:ready-for-spec`, the topic is a "New spec". When it prints `factory:spec-changes`, the topic is a "Spec to fix" (a spec PR already exists, so it wins when the issue carries both labels).
+
 **New spec**
 1. Read the issue, the PO's brief and the human decision (comments included) (trusted authors only, see "Comments" below).
 2. Start an **Orca worker** (`--agent {{agent}} --model {{model}} --worktree new-child --repo {{clone}}`) that will:
