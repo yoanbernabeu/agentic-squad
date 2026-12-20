@@ -3,6 +3,46 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.14.0] - 2026-12-20
+
+### Added
+- An agent and a model per role. `.factory/project.yaml` takes an optional `roles` key: each role
+  (dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests; never the foreman)
+  can set its own `agent` and `model`, and `workers.agent` / `workers.model` for the workers it
+  starts. What you leave out falls back to the top-level `agent` and `model`, so a profile without
+  `roles` renders exactly as before. Examples in docs/configuration.md (a review on another model,
+  a lighter gatekeeper). ([#38](https://github.com/yoanbernabeu/agentic-squad/issues/38))
+- `squad/agents.sh check`: the install and the foreman's "build the squad" check that every agent
+  the profile names is installed and signed in, and say which one is not. The kit installs only
+  Claude: any other agent is yours to install and sign in.
+- Sync warns about a bot whose agent changed in `roles` (`squad/agents.sh drift`): the bot keeps
+  its old agent and is never re-created; to switch, remove it in Orca, then sync.
+- Upgrading: run "update" then "sync" as usual. Nothing changes until you add `roles` to your
+  profile.
+
+## [0.13.0] - 2026-12-20
+
+### Fixed
+- The guard now checks merge commits. A merge is checked on what its author changed on top of
+  git's automatic merge (conflict resolutions and extra changes), against the author's lane; a
+  roleless merge on a squad branch is held to the dev's lane, an octopus merge fails, and git 2.36
+  or later is needed. Owners: copy the template into your repo's `.github/workflows/`
+  (`cp templates/.github/workflows/factory-guard.yml .github/workflows/factory-guard.yml`).
+  ([#48](https://github.com/yoanbernabeu/agentic-squad/issues/48))
+- Upgrading: run "update" then "sync" as usual, then copy the guard template into your repo's
+  `.github/workflows/` (the command above) so the `guard` check uses the new version.
+
+## [0.12.0] - 2026-12-20
+
+### Added
+- The squad board on your phone: the server can serve the board as a web page, read-only, to your
+  tailnet only (`squad/board-web.sh install`, needs Node.js on the server). The install and the
+  foreman's "update" offer it; every sync rebuilds it. See docs/squad-board.md.
+- Squad board: topics that wait for another topic (`factory:blocked`) have their own section,
+  each with what it waits for and where that topic stands; they are never flagged as stuck.
+- Upgrading: run "update" then "sync" as usual; then ask the foreman for the "web board" if you
+  want it.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

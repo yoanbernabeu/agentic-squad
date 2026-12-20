@@ -13,6 +13,10 @@ An Orca panel that answers two questions at a glance, without leaving Orca:
   a small track of the seven steps says where it stands (hover a step to see its bots), and the
   line of state says only what is not as it should be: checks failing after Dev (at Tests
   and Dev they fail on purpose: the red phase), a day at one step, a third review round.
+- **Waiting for another topic**: the topics filed in advance with `Depends on #n`, which carry
+  `factory:blocked` until what they wait for ships. Each shows, instead of the track of steps, a
+  chip per topic it waits for with where that one stands now ("#45 Spec, at work", "#41 needs
+  you"); no bot takes them meanwhile, so they are never flagged as stuck.
 - **Shipped this week**, folded at the end, open by itself when something shipped since your last
   look.
 
@@ -20,6 +24,10 @@ A click on a topic shows its last step, where to answer and its links. Orca's st
 what waits for you, and a notification tells you when a topic starts waiting.
 
 It refreshes every minute, and at once with the refresh button.
+
+The same board also runs as a read-only web page served by the squad's server, for the phone:
+`web/` (its server and page), installed by `squad/board-web.sh`. See
+[the docs page](../docs/squad-board.md#on-your-phone-the-web-board).
 
 ## How it works
 

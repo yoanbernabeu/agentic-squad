@@ -17,6 +17,8 @@ export const STEP_LABELS = [
 export const NEEDS_HUMAN = 'factory:needs-human'
 const IN_PROGRESS = 'factory:in-progress'
 const RELEASED = 'factory:released'
+/** Waits for other topics to ship (`Depends on #n`, squad/FLOW.md): no bot takes it meanwhile. */
+export const BLOCKED = 'factory:blocked'
 
 /** A bot role; its avatar is assets/bots/<role>.png. */
 export type Role =
@@ -63,6 +65,7 @@ export type GhIssue = {
   title: string
   url: string
   updatedAt: string
+  body?: string
   labels: { nodes: { name: string }[] }
   timelineItems: { nodes: ({ createdAt: string; label?: { name: string } } | null)[] }
   comments: { nodes: { body: string; createdAt: string }[] }
@@ -133,6 +136,9 @@ export type Card = {
   bot: Role | null
   /** It holds the `factory:in-progress` lock: working on it right now. */
   working: boolean
+  /** It carries `factory:blocked`: the topics it waits for, as its `Depends on` lines name them
+   *  (empty when none is found in what the board reads); null when it is not blocked. */
+  waitsFor: number[] | null
   /** When the topic reached this station (ms since the epoch). */
   since: number
   /** Round trips back to dev after a review (0 on the first pass). */
@@ -215,6 +221,25 @@ function escalation(comments: { body: string }[]): { question: string | null; ru
   return { question: null, rule: null }
 }
 
+/** The topics a `Depends on #n` line names, as the squad reads it (squad/FLOW.md): the line starts
+ *  with `Depends on` (a list mark and up to 3 spaces allowed), then `#n` references separated by
+ *  commas, spaces or `and`, up to the first word that is not one. */
+export function dependsOn(texts: string[]): number[] {
+  const out: number[] = []
+  for (const text of texts) {
+    for (const line of text.split('\n')) {
+      const m = line.match(/^ {0,3}(?:[-*] +)?depends on\s*:?\s+(.*)$/i)
+      if (!m) continue
+      for (const token of m[1].split(/\s*,\s*|\s+and\s+|\s+/i)) {
+        const ref = token.replace(/[.;]$/, '').match(/^#([1-9]\d*)$/)
+        if (!ref) break
+        if (!out.includes(Number(ref[1]))) out.push(Number(ref[1]))
+      }
+    }
+  }
+  return out
+}
+
 function pullRequest(issue: GhIssue): PullRequest | null {
   const prs = issue.closedByPullRequestsReferences?.nodes ?? []
   const pr = prs.find((p) => p.state === 'OPEN') ?? prs.find((p) => p.state === 'MERGED') ?? prs[0]
@@ -248,6 +273,7 @@ function card(issue: GhIssue, bot: Role | null, sinceLabels: string[], now: numb
     url: issue.url,
     bot,
     working: labels.has(IN_PROGRESS),
+    waitsFor: labels.has(BLOCKED) ? dependsOn([issue.body ?? '', ...comments.map((c) => c.body)]) : null,
     since: time(entered?.createdAt, time(issue.updatedAt, now)),
     reviewRounds: Math.max(0, count('factory:ready-for-dev') - 1),
     specRounds: count('factory:spec-changes'),
@@ -279,18 +305,20 @@ function stationOf(step: string, history: string[]): { index: number; gateCheck:
  *  fail before any code exists, and they fail until dev makes them pass (the red phase). */
 export const RED_PHASE = ['tests', 'dev']
 
-/** The flags of a topic on the line; one waiting for the owner is not stuck, it waits. */
+/** The flags of a topic on the line; one waiting for the owner, or for another topic, is not
+ *  stuck: it waits. */
 function flagsOf(c: Card, station: string, now: number): Flag[] {
   const out: Flag[] = []
-  if (!c.needsYou && now - c.since > STUCK_MS) out.push('stuck')
+  if (!c.needsYou && c.waitsFor === null && now - c.since > STUCK_MS) out.push('stuck')
   if (c.pr?.checks === 'fail' && !RED_PHASE.includes(station)) out.push('checks')
   if (c.reviewRounds >= 2) out.push('rounds')
   return out
 }
 
 /** The order of a station: waiting for the owner, then what looks wrong, then at work, then the
- *  queue; the longest there first. */
-const rank = (c: Card) => (c.needsYou ? 0 : c.flags.length > 0 ? 1 : c.working ? 2 : 3)
+ *  queue, then what waits for another topic; the longest there first. */
+const rank = (c: Card) =>
+  c.needsYou ? 0 : c.flags.length > 0 ? 1 : c.working ? 2 : c.waitsFor === null ? 3 : 4
 
 /** The bot behind a label, wherever it sits on the line. */
 function roleOf(label: string): Role | null {

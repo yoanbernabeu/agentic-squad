@@ -10,7 +10,7 @@ You set the squad up **with** the user: you run every scripted step, and you sto
 steps only they can do (a login in a browser, a token, a click in Orca). Follow the steps in
 order. Every step is idempotent: when resuming, check what is already done and skip it.
 
-Keep a checklist (a todo list) of the 8 steps below and update it as you go.
+Keep a checklist (a todo list) of the 9 steps below and update it as you go.
 
 ## Ground rules
 
@@ -139,6 +139,16 @@ The last command must print "Rendered 10 bots…" and the foreman's name: `forem
 `/home/orca/.squad-<prefix>` with a `bot_prefix`. Keep that `SQUAD_HOME` for step 7. It fails if `.factory/project.yaml` is not on
 the default branch yet: go back to step 2.
 
+Then check the agents the profile names, with that `SQUAD_HOME`:
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/agents.sh check"
+```
+
+Go to step 7 only on exit 0. On exit 1, tell the user each agent named on a ❌ line (not installed,
+or not signed in): the kit installs only Claude, so any other agent is theirs to install and sign
+in on the server (`orca-ide account add --agent <agent>`, then `orca-ide account select --agent <agent>`).
+
 ## 7. The foreman, then the squad
 
 1. Ask the user to create the first bot in Orca: **Bots → + → New bot**, named exactly as the foreman's name from step 6,
@@ -156,7 +166,20 @@ the default branch yet: go back to step 2.
    installs every SOUL and creates the 10 automations, and reports a table. Wait for it
    (`orca orchestration check`) and relay the table.
 
-## 8. First run
+## 8. The web board (optional)
+
+**Offer** the web board: the squad board, served by the server as a page, read-only, to the
+user's tailnet only, to follow the squad from a phone (the Orca mobile app shows no plugin). It
+needs Node.js on the server: if `NODE_MAJOR` was empty in step 3, run the bootstrap again with
+`NODE_MAJOR=24` first. On a yes:
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/board-web.sh install"
+```
+
+Give the address it prints. Every sync rebuilds it; `board-web.sh remove` takes it away.
+
+## 9. First run
 
 Check the automations exist: `ssh ... "sudo -iu orca orca-ide automations list"`.
 

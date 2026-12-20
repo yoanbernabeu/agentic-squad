@@ -16,6 +16,8 @@ everything the foreman installs into an output directory:
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
        render.py --project <repo-clone> --print-home    (the squad's home: $HOME/.squad[-<bot_prefix>])
        render.py --project <repo-clone> --claim <dir>   (prints "absent" or "same", else refuses)
+       render.py --project <repo-clone> --print-agents  (one line per bot, then per role's workers:
+                                                         "bot|worker <TAB> <bot name> <TAB> <agent>")
 Refuses an --out that holds another squad (another repo or bot_prefix in its project.yaml).
 Fails loudly on a missing field or an unknown placeholder: a half-rendered SOUL is
 worse than no SOUL.
@@ -38,6 +40,10 @@ LANGUAGE_SHAPE = re.compile(r"L[LM]*(?:SL[LM]*)*")
 # The forges forge.py has a backend for, and the instance URLs each one accepts.
 FORGES = {"github": ("https://github.com",)}
 FORGE_DEFAULT = {"type": "github", "url": "https://github.com"}
+# An agent or model name of `roles`: it ends up in shell commands, so no space, quote or sign.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]*")
+NAME_RULE = "must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit"
+BOTS_DIR = pathlib.Path(__file__).resolve().parent / "bots"
 
 
 def fail(msg):
@@ -134,6 +140,72 @@ def triggers(data):
     return {k: cron for k in TRIGGERS_DEFAULT}
 
 
+def all_bots():
+    """The kit's bots: the folder names of squad/bots/, sorted (the foreman included)."""
+    return sorted(d.name for d in BOTS_DIR.iterdir() if d.is_dir())
+
+
+def role_names():
+    """The roles: the bots except the foreman, which is created by hand and starts no workers."""
+    return [b for b in all_bots() if b != "foreman"]
+
+
+def check_name(path, where, value):
+    if not (isinstance(value, str) and NAME.fullmatch(value)):
+        fail(f"{path}: {where} {NAME_RULE}, got {value!r}")
+
+
+def check_roles(path, data):
+    """`roles` is optional (null means absent): per role, agent, model and workers.{agent,model}."""
+    value = data.get("roles")
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        fail(f"{path}: roles must be a mapping of role names, got {value!r}")
+    roles = role_names()
+    for role in sorted(value, key=str):
+        if role == "foreman":
+            fail(f"{path}: roles.foreman cannot be set: the foreman is created by hand in Orca and starts no workers")
+        if not isinstance(role, str) or role not in roles:
+            fail(f"{path}: roles has an unknown role {role!r} (roles: {', '.join(roles)})")
+        conf = value[role]
+        if not isinstance(conf, dict):
+            fail(f"{path}: roles.{role} must be a mapping with agent, model or workers, got {conf!r}")
+        for key in sorted(conf, key=str):
+            if key in ("agent", "model"):
+                check_name(path, f"roles.{role}.{key}", conf[key])
+            elif key == "workers":
+                workers = conf[key]
+                if not isinstance(workers, dict):
+                    fail(f"{path}: roles.{role}.workers must be a mapping with agent or model, got {workers!r}")
+                for wkey in sorted(workers, key=str):
+                    if wkey not in ("agent", "model"):
+                        fail(f"{path}: roles.{role}.workers has an unknown key {wkey!r} (only agent and model)")
+                    check_name(path, f"roles.{role}.workers.{wkey}", workers[wkey])
+            else:
+                fail(f"{path}: roles.{role} has an unknown key {key!r} (only agent, model and workers)")
+
+
+def role_setup(p, role):
+    """A role's (bot agent, bot model, worker agent, worker model), the defaults filling the gaps.
+
+    The foreman's bot agent and model are always the defaults."""
+    conf = {} if role == "foreman" else ((p.get("roles") or {}).get(role) or {})
+    workers = conf.get("workers") or {}
+    bot_agent = conf.get("agent", p["agent"])
+    bot_model = conf.get("model", p["model"])
+    return bot_agent, bot_model, workers.get("agent", bot_agent), workers.get("model", bot_model)
+
+
+def bot_agents(p):
+    """The foreman's step-3 sentence: which agent each bot is created with."""
+    default = p["agent"]
+    items = [f"`{role_setup(p, r)[0]}` for `{bot_name(p, r)}`" for r in role_names() if role_setup(p, r)[0] != default]
+    if not items:
+        return f"`{default}` for every bot"
+    return ", ".join(items) + f", and `{default}` for every other bot"
+
+
 def load_project(path):
     if not path.exists():
         fail(f"{path} not found. Copy templates/.factory/project.yaml into the repo and fill it in.")
@@ -152,6 +224,7 @@ def load_project(path):
     every_minutes_of(path, data)
     check_owner_language(path, data)
     forge_of(path, data)
+    check_roles(path, data)
     return data
 
 
@@ -257,6 +330,7 @@ def variables(p, clone, squad_home, kit):
         "kit": kit,
         "bot_prefix": p.get("bot_prefix") or "",
         "foreman": bot_name(p, "foreman"),
+        "bot_agents": bot_agents(p),
         "large_diff_lines": p.get("large_diff_lines", 1000),
         **triggers(p),
     }
@@ -279,6 +353,7 @@ def main():
     ap.add_argument("--out", type=pathlib.Path)
     ap.add_argument("--print-home", action="store_true", help="check the profile and print the squad's home")
     ap.add_argument("--claim", type=pathlib.Path, help='print "absent" or "same" for a home, or refuse it')
+    ap.add_argument("--print-agents", action="store_true", help="check the profile and print each bot's and workers' agent")
     ap.add_argument("--kit", default=str(here.parent), help="kit path, as the bots will see it")
     ap.add_argument("--clone", help="clone path, as the bots will see it (default: --project)")
     a = ap.parse_args()
@@ -287,6 +362,14 @@ def main():
     p = load_project(project_file)
     if a.print_home:
         print(home_of(p))
+        return
+    if a.print_agents:
+        bots = all_bots()
+        for b in bots:
+            print(f"bot\t{bot_name(p, b)}\t{role_setup(p, b)[0]}")
+        for b in bots:
+            if b != "foreman":
+                print(f"worker\t{bot_name(p, b)}\t{role_setup(p, b)[2]}")
         return
     if a.claim:
         state = guard(a.claim, p, strict=True)
@@ -303,12 +386,16 @@ def main():
         shutil.rmtree(out / "bots")
     (out / "bots").mkdir(parents=True, exist_ok=True)
 
-    common = fill((here / "bots" / "COMMON.md").read_text(), v, "COMMON.md")
-    roles = sorted(d.name for d in (here / "bots").iterdir() if d.is_dir())
+    roles = all_bots()
     for role in roles:
-        soul = fill((here / "bots" / role / "SOUL.md").read_text(), v, f"bots/{role}/SOUL.md")
+        # A role's SOUL and its COMMON part give its workers' agent and model; the foreman's, the defaults.
+        rv = v
         if role != "foreman":
-            soul = soul.rstrip() + "\n\n" + common
+            _, _, worker_agent, worker_model = role_setup(p, role)
+            rv = {**v, "agent": worker_agent, "model": worker_model}
+        soul = fill((here / "bots" / role / "SOUL.md").read_text(), rv, f"bots/{role}/SOUL.md")
+        if role != "foreman":
+            soul = soul.rstrip() + "\n\n" + fill((here / "bots" / "COMMON.md").read_text(), rv, "COMMON.md")
         (out / "bots" / bot_name(p, role)).mkdir()
         (out / "bots" / bot_name(p, role) / "SOUL.md").write_text(soul)
 
@@ -320,6 +407,9 @@ def main():
                 for auto in data["automations"]:
                     if auto["bot"] not in roles:
                         fail(f"automations.yaml: unknown bot {auto['bot']!r}")
+                    bot_model = role_setup(p, auto["bot"])[1]
+                    if bot_model != p["model"]:
+                        auto["model"] = bot_model
                     auto["bot"] = bot_name(p, auto["bot"])
                     if prefix_of(p):
                         auto["name"] = f"{prefix_of(p)}: {auto['name']}"

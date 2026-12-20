@@ -22,7 +22,9 @@ automations and their state.
 
 **Sync.** After you change `.factory/project.yaml` or `.factory/policy.yaml` and merge it, ask
 it to sync: it renders the definitions again, updates the bots and the automations, and reports
-any gap without removing anything, unless you ask.
+any gap without removing anything, unless you ask. It also warns about a bot whose agent changed
+in `roles`: the bot keeps its old agent, the foreman never re-creates it (its conversation history
+would be lost); to switch, remove the bot in Orca, then sync.
 
 **Update.** The kit is copied onto your server once, at install time. Ask the foreman to
 update: it downloads the latest version of the kit, compares it with yours and tells you, in
