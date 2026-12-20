@@ -38,6 +38,19 @@ How the code works today (checked on `main` at `ca2ce77`, v0.15.0, with #41 merg
 - `squad/bots/COMMON.md`, "The issue protocol": a bot removes only the lock it holds (step 4
   hand-over, step 5 escalation, both in one `issue-labels` command). No instruction removes a lock
   another run set. Only discovery cleans up, and only its own claims after a forge error.
+- **A question can be pending under a stale lock.** Step 5 (and the gatekeeper's Input 1, which
+  escalates through it) posts the "Needs a human", then removes the lock and adds
+  `factory:needs-human`: the input label stays. Every `issue-take` precheck leaves out only
+  `factory:blocked` and the lock, not `factory:needs-human`. So a topic waiting for the owner's
+  answer to an ordinary question is locked again by its input bot's precheck, and if that run
+  dies, the stale lock sits on top of a pending question. The scan must then not post a second
+  "Needs a human": the owner's next `human:go`/`human:no-go` must keep its meaning for the
+  earlier question (Input 2's `factory:next`, or the close on no-go). That case gets a "Stale
+  lock" notice instead (criterion 10 case 6, criteria 20 and 22).
+- `squad/bots/COMMON.md`, "Blocked topics": "A topic labelled `factory:blocked` … Only these
+  actions touch it: …" lists the gatekeeper's relay, po's intake, the waiting-topics scan and
+  discovery's duplicate link. COMMON.md is appended to every role's rendered SOUL except the
+  foreman's (`render.py`), so a change to it changes those nine files.
 - `squad/forge.py`: verbs `issue-take`, `issue-taken` (with `taken.json`), `issue-claim`,
   `issue-labels`, `comments` (through `comments.py`, trusted authors only). `take_list(repo,
   label)` lists the open issues carrying a label (`gh issue list -R <repo> --state open --label
@@ -122,18 +135,23 @@ renders it.
 3. **Valid values render.** Given the example with the key absent, `null`, `0`, `1`, `6` and
    `168`, the render succeeds, and the eleventh automation's precheck (criterion 4) holds
    `--hours 6`, `--hours 6`, `--hours 0`, `--hours 1`, `--hours 6` and `--hours 168` respectively.
-   With the key absent, every file of `--out` except `automations.yaml`, `FLOW.md`,
-   `bots/<gatekeeper>/SOUL.md` and `forge.py` (copied as is, and it gains `issue-stale`) is byte
-   for byte what `main` at `ca2ce77` renders. Both renders are given the same `--out`, `--clone`
-   and `--kit` values (the rendered text holds them: `{{squad_home}}`, `{{clone}}` and
-   `{{kit}}`), so the comparison does not depend on the checkout either render runs from.
+   With the key absent, every file of `--out` except `automations.yaml`, `FLOW.md`, the
+   `bots/<role>/SOUL.md` of the nine roles other than the foreman, and `forge.py` (copied as is,
+   and it gains `issue-stale`) is byte for byte what **the reference** renders; each of those
+   eight role SOULs other than the gatekeeper's differs from the reference's only in the COMMON.md
+   "Blocked topics" paragraph (criterion 24). **The reference** is the kit at the merge base of
+   the implementation branch and `main` (`git merge-base HEAD origin/main`, checked out in a
+   temporary worktree), not a fixed commit, so the specs merged meanwhile (#45, #53, #54, …) are
+   in both renders. Both renders are given the same `--out`, `--clone` and `--kit` values (the
+   rendered text holds them: `{{squad_home}}`, `{{clone}}` and `{{kit}}`), so the comparison does
+   not depend on the checkout either render runs from.
 
 ### The automation
 
 4. **An eleventh automation, last.** Given the example rendered (key absent), then
-   `automations.yaml` holds **eleven** automations; the first ten are, in order, the ten of
-   `main` at `ca2ce77` (rendered with the same `--out`, `--clone` and `--kit` values, as in
-   criterion 3), each key unchanged (bot, name, trigger, precheck, prompt, model when set); the
+   `automations.yaml` holds **eleven** automations; the first ten are, in order, the ten of the
+   reference of criterion 3 (the merge base with `main`, rendered with the same `--out`,
+   `--clone` and `--kit` values), each key unchanged (bot, name, trigger, precheck, prompt, model when set); the
    eleventh is exactly:
    - `bot`: the gatekeeper's bot name (`gatekeeper`, or `<prefix>-gatekeeper`);
    - `name`: `Stale locks` (`<prefix>: Stale locks` with a `bot_prefix`, as #24 names the others);
@@ -164,7 +182,7 @@ renders it.
    usage error. Usage errors exit 2 and config errors exit 3, with no `gh` call, as for every
    verb. The docstring at the head of `forge.py` lists the verb, says what it prints and gives its
    exit codes (0: at least one line printed; 4: nothing to do, or the check is off; 1: a forge
-   failure and nothing printed).
+   failure and nothing printed; 3: a config error, a GitLab `forge.json` included, criterion 30).
 8. **What it reads.** With `--hours` ≥ 1, the verb runs, in this order: the list
    `gh issue list -R <repo> --state open --label <lock> --limit 1000 --json number,labels`; then,
    for each listed issue carrying `<lock>`, in ascending number order, `gh api --paginate
@@ -192,27 +210,34 @@ renders it.
     first case that applies. `<M>` is a trusted comment that holds, on a line of its own
     (surrounding whitespace ignored), `<!-- factory:stale-lock=<set> -->` with this lock's
     `<set>`; when several do, the latest one. `<R>` is the same for
-    `<!-- factory:stale-relay=<set> -->`.
-    1. `<R>` exists → nothing (the relay notice is given, criterion 20).
+    `<!-- factory:stale-relay=<set> -->`, and `<D>` for `<!-- factory:stale-decided=<set> -->`
+    (the no-go relay of criterion 17). "Carries a human label" means it carries `--go` or
+    `--no-go`.
+    1. `<R>` exists → nothing (the "Stale lock" notice is given, criterion 20).
     2. `<M>` exists, and the issue carries `--asked` and `--no-go` (with or without `--go`) →
        action `no-go`, `<label>` the value of `<M>`'s `<!-- factory:next=<label> -->` line, or
        `-` when it has none.
     3. `<M>` exists, and the issue carries `--asked` and `--go` → action `go`, `<label>` as in 2.
-    4. `<M>` exists otherwise → nothing (the owner was asked once for this lock; it waits for
+    4. `<M>` exists, the issue carries neither `--asked` nor a human label, and no `<D>` exists →
+       action `ask`, `<label>` as in 2 (a scan posted the escalation comment and died before
+       adding `--asked`, criterion 15).
+    5. `<M>` exists otherwise → nothing (the owner was asked once for this lock; it waits for
        them, or they answered No-go).
-    5. No `<M>`, and the issue carries `--asked` and `--go` or `--no-go` → action
+    6. No `<M>`, and the issue carries `--asked` (with or without a human label) → action
        `escalate-relay`, `<label>` the first label of `--inputs`, in the order given, that the
-       issue carries, or `-` when it carries none, as in 6 (the owner already decided on the
-       topic, and a run holding the lock died: a gatekeeper relay run after its claim, or the
-       input label's bot, which `COMMON.md` step 5 leaves next to `factory:needs-human` and whose
-       `issue-take` does not leave out `factory:needs-human`; criterion 20).
-    6. Otherwise → action `escalate`, `<label>` the first label of `--inputs`, in the order
-       given, that the issue carries, or `-` when it carries none. This holds whether or not the
-       issue carries `--asked` or `factory:blocked`.
+       issue carries, or `-` when it carries none, as in 7. The issue carries an **earlier**
+       question that is not this lock's (no `<M>`: the scan always posts its comment before it
+       adds `--asked`, criterion 15), and a run holding the lock died: a gatekeeper relay run
+       after its claim (a human label is there), or the input label's bot, which `COMMON.md`
+       step 5 leaves next to `factory:needs-human` and whose `issue-take` does not leave out
+       `factory:needs-human` (see Context). No second "Needs a human" is posted (criterion 20).
+    7. Otherwise → action `escalate`, `<label>` the first label of `--inputs`, in the order
+       given, that the issue carries, or `-` when it carries none. The issue carries no
+       `--asked` here; this holds whether or not it carries `factory:blocked` or a human label.
     A marker for **another** set time (an earlier lock of the same issue) does not count: a later
     lock is escalated again, once. Only trusted comments count: given the marker in a comment by
-    an author with `author_association` `NONE` or `CONTRIBUTOR`, the lock is escalated
-    (action `escalate`).
+    an author with `author_association` `NONE` or `CONTRIBUTOR` on an issue without `--asked`,
+    the lock is escalated (action `escalate`).
 11. **Exit codes.** At least one line printed → exit 0. None, and every read succeeded → exit 4,
     nothing on stdout, `forge: issue-stale: no stale lock to act on` on stderr. A failed list (non
     zero, or not the expected JSON) → exit 1 with `forge: issue-stale: could not list the issues
@@ -233,11 +258,18 @@ renders it.
       `human:no-go`, no marker;
     - #9 locked 12 h ago, with `factory:intake` and `factory:blocked`, and a trusted marker for a
       set time 30 h ago (an earlier lock);
+    - #10 locked 8 h ago, with `factory:ready-for-dev` and `factory:needs-human`, no human label,
+      and a trusted earlier "Needs a human" holding `<!-- factory:next=factory:in-review -->` and
+      no stale marker (an ordinary question, then a lock taken again by dev's precheck);
+    - #11 locked 9 h ago, with `factory:ready-for-tests`, no `factory:needs-human`, no human
+      label, and a trusted comment holding `<!-- factory:stale-lock=<#11's set> -->` and
+      `<!-- factory:next=factory:ready-for-tests -->` (a scan that died after its comment);
     then stdout is exactly, in this order:
     `#3 escalate <set3> 420 factory:ready-for-dev`, `#5 escalate <set5> 480 support`,
     `#7 go <set7> 600 factory:ready-for-tests`, `#8 escalate-relay <set8> 600 factory:ready-for-dev`,
-    `#9 escalate <set9> 720 factory:intake`; exit 0; #4 got no comments call; #6 printed nothing
-    (case 4).
+    `#9 escalate <set9> 720 factory:intake`, `#10 escalate-relay <set10> 480 factory:ready-for-dev`,
+    `#11 ask <set11> 540 factory:ready-for-tests`; exit 0; #4 got no comments call; #6 printed
+    nothing (case 5).
     (Ages allow ±1 minute for the time the test takes.)
 
 ### The gatekeeper's scan (Input 3 of its SOUL)
@@ -258,14 +290,17 @@ example's home, repo and support label filled).
     tests; `factory:ready-for-dev` → dev; `factory:in-review` → review;
     `factory:ready-to-release` → release; the support label → discovery; `-` → "a role I cannot
     tell". The bot name shown to the owner carries the `bot_prefix`, as everywhere.
-15. **`escalate`.** Input 3 says: first add `factory:needs-human` with exactly `python3
+15. **`escalate` and `ask`.** For `escalate`, Input 3 says: first post a comment in the policy's
+    format (template below), then add `factory:needs-human` with exactly `python3
     <home>/forge.py issue-labels -R <repo> <n> --add factory:needs-human` (no `--remove`: the
-    lock, the input label and `factory:blocked` stay), then post a comment in the policy's format,
-    then ask the owner in Orca, as for every escalation. The label goes **before** the comment: a
-    run that dies between the two leaves no marker, so the next scan escalates the lock again
-    (criterion 10, case 6 applies whether or not the issue carries `--asked`) and the issue gets
-    exactly one comment; the reverse order would leave a marker with no label and no question,
-    which no later scan acts on. The comment template in the SOUL is:
+    lock, the input label and `factory:blocked` stay), then ask the owner in Orca, as for every
+    escalation. The comment goes **before** the label: a run that dies between the two leaves
+    `<M>` with no `factory:needs-human`, which the next scan prints as `ask` (criterion 10 case
+    4), and an issue that carries `factory:needs-human` without `<M>` can then only hold an
+    earlier question (case 6). For `ask`, Input 3 says: post **no** comment, run exactly the same
+    `issue-labels … --add factory:needs-human` command, then ask the owner in Orca with the
+    question of the comment that holds `<M>` (linked). Either way the issue ends with exactly one
+    escalation comment for this lock. The comment template in the SOUL is:
     ```
     ### 🛡️ Needs a human
     **Rule:** none: stale lock  ·  **Question:** <role> (`<bot name>`) has held `factory:in-progress` on this issue since <set> (<age>): release the lock?
@@ -293,7 +328,11 @@ example's home, repo and support label filled).
     input label and `factory:blocked` stay; the issue is **not** closed, no PR or feedback issue is
     closed, and the waiting-topics scan is not run (unlike Input 2's no-go). Then comment
     `### 🛡️ gatekeeper — Decision relayed`: "Human decision: No-go, the lock stays; it will not be
-    raised again". The verb then prints nothing more for this lock (criterion 10, case 4).
+    raised again", with the line `<!-- factory:stale-decided=<set> -->` (`<set>` as printed).
+    The verb then prints nothing more for this lock (criterion 10, case 5: `<M>` and `<D>` exist).
+    A run that dies between the label change and this comment leaves `<M>` with no `--asked`, no
+    human label and no `<D>`: the next scan prints `ask` and the owner is asked again, without a
+    second comment (see Risks).
 18. **A live run that finishes after the escalation.** Nothing in this spec changes the hand-over
     (`COMMON.md` steps 4 and 5): a run that is in fact alive removes its own lock as usual. Then
     the stale lock is gone, the issue is no longer listed by `issue-stale`, and its
@@ -309,35 +348,57 @@ example's home, repo and support label filled).
     label>,factory:in-progress`; add **no** `next` label; close nothing; comment
     `### 🛡️ gatekeeper — Decision relayed` saying the lock was already released (its run
     finished, or by hand) and nothing else changes. The rest of Input 2 is unchanged.
-20. **`escalate-relay`: a dead run on a decided topic.** Input 3 says: post a comment
-    `### 🛡️ gatekeeper — Stale lock` (not a "Needs a human", so Input 2's "last escalation" and
-    its `factory:next` stay those of the owner's earlier question) that says `factory:in-progress`
-    has been held since `<set>` (`<age>`) while the owner's decision waits; that the lock is held
-    either by <role> (`<bot name>`), from the printed `<label>` through the criterion 14 table, or
-    by the gatekeeper's relay of the decision (`<gatekeeper bot name>`); that the decision label
-    stays; that the owner should check in Orca that no run of **either** bot is still working on
-    the issue before saying Go; and that the decision will be relayed once the lock is gone: by
-    the owner's Go in Orca, or by removing `factory:in-progress` by hand once neither run is
-    alive; with the last trusted comment's link and the line
-    `<!-- factory:stale-relay=<set> -->`. With `<label>` `-`, the first holder is "a role I
-    cannot tell", and the gatekeeper relay is still named. No label change.
-    Then ask the owner in Orca. On a Go **in Orca**, the gatekeeper relays it (a `### 🛡️
-    gatekeeper — Decision relayed` comment quoting the answer) and removes the lock only:
-    exactly `python3 <home>/forge.py issue-labels -R <repo> <n> --remove factory:in-progress`;
-    then "Relay human decisions" relays the earlier decision as usual. On a No-go: the relayed
+20. **`escalate-relay`: a dead run on a topic with an earlier question.** Input 3 says: post a
+    comment `### 🛡️ gatekeeper — Stale lock` (not a "Needs a human", so Input 2's "last
+    escalation" and its `factory:next` stay those of the earlier question) that says
+    `factory:in-progress` has been held since `<set>` (`<age>`) while an earlier question to the
+    owner waits (linked: the last trusted "Needs a human"), answered or not; that the lock is held
+    either by <role> (`<bot name>`), from the printed `<label>` through the criterion 14 table, or,
+    when the issue carries a human label, by the gatekeeper's relay of the decision (`<gatekeeper
+    bot name>`); that `factory:needs-human` and any human label stay; that the owner should check
+    in Orca that no run of the bot(s) named is still working on the issue before saying Go; and
+    that once the lock is gone (by the owner's Go in Orca, or by removing `factory:in-progress` by
+    hand once no such run is alive) the earlier question is handled as usual: a decision already
+    given is relayed, and a `human:go`/`human:no-go` added later "answers the earlier question,
+    not the lock" (Input 2: its `factory:next` on Go, the close on No-go); with the last trusted
+    comment's link and the line `<!-- factory:stale-relay=<set> -->`. With `<label>` `-`, the
+    first holder is "a role I cannot tell". No label change, and the owner is not asked to add
+    a label for the lock.
+    Then ask the owner in Orca, saying the lock is released only by a Go given there. On a Go
+    **in Orca**, the gatekeeper relays it (a `### 🛡️ gatekeeper — Decision relayed` comment
+    quoting the answer) and removes the lock only: exactly `python3 <home>/forge.py issue-labels
+    -R <repo> <n> --remove factory:in-progress`; then "Relay human decisions" relays the earlier
+    question's decision as usual, now or when the owner gives it. On a No-go in Orca: the relayed
     comment, no label change.
 21. **Exactly once, end to end.** With the fake `gh` and comments that the test appends as the
     SOUL would post them (the comment of criterion 15, by an `OWNER` author): given #3 of the
-    worked example, a first `issue-stale` prints `#3 escalate …`; after `factory:needs-human`
-    and then the comment are added, a second and a third run print nothing for #3 (exit 4 when
+    worked example, a first `issue-stale` prints `#3 escalate …`; after the comment and then
+    `factory:needs-human` are added, a second and a third run print nothing for #3 (exit 4 when
     alone). After `human:go` is added: `#3 go … factory:ready-for-dev`. After the criterion 16
     command: #3 is no longer listed (no lock). After a new lock 7 h later (a new `labeled` event):
-    `#3 escalate <new set> …` again, once. Given `factory:needs-human` added but the comment not
-    posted (a run that died in between): the next run prints `#3 escalate …` once more (case 6:
-    no marker, whatever `--asked`), and after the comment is added, nothing; #3 ends with exactly
-    one comment.
-22. **Feedback issues.** Given an open issue with `support` and the lock, set 7 h ago, and the
-    `escalate` → `factory:needs-human` → comment → `human:go` sequence of criterion 21, then the
+    `#3 escalate <new set> …` again, once. Given the comment posted but `factory:needs-human` not
+    added (a run that died in between): the next run prints `#3 ask <set> <age>
+    factory:ready-for-dev` (case 4), a second run prints the same line (nothing changed), and
+    after `factory:needs-human` is added, nothing; #3 ends with exactly one comment holding
+    `factory:stale-lock`. After a no-go relay whose labels were removed but whose comment was not
+    posted: `#3 ask …`; once the comment with `<!-- factory:stale-decided=<set> -->` is added:
+    nothing.
+22. **An earlier question is not swallowed.** With the fake `gh` and comments appended as the
+    SOULs would post them (by an `OWNER` author): given #10 of the worked example (an ordinary
+    "Needs a human" with `<!-- factory:next=factory:in-review -->`, then a lock taken 7 h ago),
+    a first `issue-stale` prints `#10 escalate-relay <set> 420 factory:ready-for-dev`; after the
+    criterion 20 comment (with `<!-- factory:stale-relay=<set> -->`, no "Needs a human" heading)
+    is added, a second run prints nothing for #10 (exit 4 when alone), and so does a run after
+    `human:go` or `human:no-go` is then added. The issue holds exactly one comment whose first
+    line is `### 🛡️ Needs a human`, and it holds no `factory:stale-lock` marker, so the last
+    escalation Input 2 reads still names `factory:in-review`. After the criterion 20 Go command
+    (`--remove factory:in-progress`): #10 is not listed by `issue-stale`, and with `human:go` or
+    `human:no-go` on it the "Relay human decisions" precheck (`issue-count --with
+    factory:needs-human --any human:go,human:no-go --without factory:in-progress`) prints `1`.
+    The rendered gatekeeper SOUL's Input 3 holds the fixed string `answers the earlier question,
+    not the lock` (criterion 20), and the `### 🛡️ gatekeeper — Stale lock` template.
+23. **Feedback issues.** Given an open issue with `support` and the lock, set 7 h ago, and the
+    `escalate` → comment → `factory:needs-human` → `human:go` sequence of criterion 21, then the
     `go` line's label is `support`, and the criterion 16 command is `--remove
     factory:needs-human,human:go,factory:in-progress --add support` (the issue keeps `support`,
     without `support:triaged`, so discovery triages it again). With a custom `support_label:
@@ -345,41 +406,72 @@ example's home, repo and support label filled).
 
 ### Shared rules, flow and docs
 
-23. **The squad never releases a lock on its own.** The rendered gatekeeper SOUL's Input 3 says
-    the scan never removes `factory:in-progress` except on the owner's Go (criterion 16) or a Go
-    in Orca (criterion 20). `COMMON.md`'s rule "only `issue-claim` and the precheck's
-    `issue-take` add `factory:in-progress`" is unchanged.
-24. **FLOW.md.** The rendered `FLOW.md` rule 5 adds that a lock older than `lock_timeout_hours`
+24. **The squad never releases a lock on its own; COMMON.md names the scan.** The rendered
+    gatekeeper SOUL's Input 3 says the scan never removes `factory:in-progress` except on the
+    owner's Go (criterion 16) or a Go in Orca (criterion 20). `COMMON.md`'s rule "only
+    `issue-claim` and the precheck's `issue-take` add `factory:in-progress`" is unchanged. In
+    `COMMON.md`'s "Blocked topics" paragraph, the list after "Only these actions touch it:" gains,
+    before "These actions are not work on the topic: do them.", exactly: `the gatekeeper's
+    stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", or a "Stale lock"
+    notice when an earlier question waits) and acts on {{owner}}'s decision (Go releases the lock,
+    No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock only), never
+    removing factory:blocked;` (with `factory:blocked` in backticks, and `{{owner}}` filled). Given
+    the example rendered, each of the nine rendered `bots/<role>/SOUL.md` other than the
+    foreman's holds that sentence once, with the example's owner, and the rest of the paragraph
+    is the reference's (criterion 3).
+25. **FLOW.md.** The rendered `FLOW.md` rule 5 adds that a lock older than `lock_timeout_hours`
     (6 by default) is brought to the owner once by the gatekeeper's "Stale locks" automation, and
     is released only on the owner's Go. The team table's gatekeeper row lists stale locks among
     what it watches.
-25. **`docs/configuration.md`** has a `lock_timeout_hours` row: optional, 6 by default; whole
+26. **`docs/configuration.md`** has a `lock_timeout_hours` row: optional, 6 by default; whole
     hours from 1 to 168; 0 turns the check off (the "Stale locks" automation stays and is
     skipped); any other value stops the render; takes effect on the next sync; a lock older than
     the limit is brought to you once as a "Needs a human", and Go releases it. The
     `schedule.every_minutes` row says it sets the ten work automations, and that "Stale locks"
-    runs every 10 minutes, or every `every_minutes` when that is larger.
-26. **`docs/troubleshooting.md`**, "A topic keeps `factory:in-progress` and no bot works on it":
+    runs every 10 minutes, or every `every_minutes` when that is larger. It also says the check
+    runs on GitHub only: on a GitLab forge, the "Stale locks" precheck fails on every run with
+    `forge: issue-stale: GitLab is not supported, the check runs on GitHub only` and nothing is
+    scanned (criterion 30); the manual fix of `docs/troubleshooting.md` applies.
+27. **`docs/troubleshooting.md`**, "A topic keeps `factory:in-progress` and no bot works on it":
     no longer says "an automatic cleanup is #35"; says that with the check on, the gatekeeper
     brings a lock older than `lock_timeout_hours` to you once (a "Needs a human" naming the role,
     since when and the last comment), Go releases it and the topic goes back to its input label,
-    No-go keeps it; and that with the check off (`0`), or before the limit, the manual fix stays.
+    No-go keeps it; that when the topic already waits for your answer to an earlier question,
+    you get a "Stale lock" notice instead, the lock is released by your Go in Orca, and your
+    `human:go`/`human:no-go` still answers the earlier question; and that with the check off
+    (`0`), on a GitLab forge, or before the limit, the manual fix stays.
     The rest of the entry (`taken.json`) is unchanged.
-27. **Template and skill.** `templates/.factory/project.yaml` has a `lock_timeout_hours: 6` line
+28. **Template and skill.** `templates/.factory/project.yaml` has a `lock_timeout_hours: 6` line
     with a comment (whole hours, 0 turns it off), and its `schedule` comment no longer says "all
     ten automations" without naming "Stale locks". `.claude/skills/install-squad/SKILL.md` says
     11 automations where it said 10. The template still renders (criterion 3).
-28. **No forbidden line.** No file this change adds or edits (the SOULs, FLOW, docs, template,
+29. **No forbidden line.** No file this change adds or edits (the SOULs, COMMON.md, FLOW, docs, template,
     this spec) holds a line that, after up to 3 spaces and an optional `- ` or `* `, starts with
     the words "depends on" (case ignored); the comment templates of criteria 15, 16, 17, 19 and 20
     hold none either.
+30. **A GitLab home.** Given a home whose `forge.json` is `{"type": "gitlab", "url":
+    "https://gitlab.com"}` (the home also holds a copy of `forge_gitlab.py` when the kit has one,
+    #45), when `forge.py issue-stale` runs with the arguments of criterion 4 and `--hours 6`, and
+    again with `--hours 0`, then each time it exits **3**, prints nothing on stdout, prints
+    exactly one line on stderr, and no `gh` or `glab` call is logged (a fake `glab`, first on
+    `PATH`, logs its calls). When the kit's `forge.py` accepts a GitLab `forge.json` (#45 merged:
+    `forge.py issue-list -R group/project` on the same home does not fail with `unknown forge
+    type`), the line is exactly `forge: issue-stale: GitLab is not supported, the check runs on
+    GitHub only`: the verb checks the forge type after the usage checks of criterion 7 and the
+    reading of `forge.json`, and before the `--hours 0` check and any call, so `--hours 0` gives
+    the same exit. Otherwise (#45 not merged), the line is
+    `load_config()`'s own `forge: <home>/forge.json: unknown forge type "gitlab"; supported:
+    github`. The test holds both branches, so it passes whichever of #35 and #45 merges first.
+    A non-zero exit skips the run and leaves the failure visible in the automation's precheck;
+    it is never silent and never exit 4.
 
 ## Out of scope
 
 - Releasing a lock without the owner, after any delay.
 - Telling a live run from a dead one: killing, probing or reading Orca runs (see Context).
 - Cleaning up `taken.json`: `issue-taken` already drops a number that is no longer its own.
-- GitLab or any other forge: the verb has a GitHub backend only, like the others.
+- A GitLab backend for `issue-stale` (it would read the issue's label events): on a GitLab home
+  the verb exits 3 with a clear message (criterion 30); no other forge.
 - Changes to `.github/` or `.factory/` in this repo (its own profile keeps the default 6 h).
 - The fact that `COMMON.md` step 5 leaves a bot's input label next to `factory:needs-human`.
 - A guard against two "Stale locks" runs acting on the same line at the same moment, beyond the
@@ -397,16 +489,24 @@ example's home, repo and support label filled).
   like `take()`), and two backend methods: `stale_events(repo, n)` → `["gh", "api",
   "--paginate", f"repos/{repo}/issues/{n}/events"]` and the reuse of `take_list(repo, lock)`.
   The pages are parsed as `comments.py`'s `parse_pages` does (one JSON array per page). Comments
-  are read by running `comments.py`, as the `comments` verb does. No new runtime dependency (the
-  standard library and `gh`, already used).
-- `squad/bots/gatekeeper/SOUL.md`: Input 3 (criteria 13-17, 20, 23); one paragraph in Input 2
+  are read by running `comments.py`, as the `comments` verb does. On a forge other than GitHub
+  (a GitLab `forge.json`, once #45 is merged) the verb stops with exit 3 before any call
+  (criterion 30); no GitLab backend method is added. No new runtime dependency (the standard
+  library and `gh`, already used).
+- `squad/bots/gatekeeper/SOUL.md`: Input 3 (criteria 13-17, 20, 22, 24); one paragraph in Input 2
   (criterion 19).
+- `squad/bots/COMMON.md`: one item added to the "Blocked topics" list (criterion 24); nothing
+  else in it changes.
 - `squad/FLOW.md` (rule 5, table), `docs/configuration.md`, `docs/troubleshooting.md`,
   `templates/.factory/project.yaml`, `.claude/skills/install-squad/SKILL.md`.
 - Tests: a new `tests/stale_lock.sh` sourced by `tests/test.sh`. The checks of earlier specs that
   count **ten** automations or triggers (`tests/test.sh` "automations parse", #33 AC10, #40 AC1,
   AC2 and AC6, #41 AC21, and any other) are rewritten to check the first ten as before and the
-  eleventh as criterion 4 says; the frozen v0.9.0 fixtures stay as they are.
+  eleventh as criterion 4 says; the frozen v0.9.0 fixtures stay as they are. Criteria 3 and 4
+  render the reference from a temporary `git worktree` at `git merge-base HEAD origin/main`
+  (removed after the test); no rendered copy of it is committed. Checks of earlier specs that
+  compare rendered SOULs byte for byte with a frozen copy take the criterion 24 sentence into
+  account the same way.
 - **Stored data:** no new file; `taken.json`, `claim.lock` and every existing file format are
   unchanged. The only new data is on GitHub: the comment markers `<!-- factory:stale-lock=<set>
   -->` and `<!-- factory:stale-relay=<set> -->`, `<set>` being GitHub's `created_at` of the
@@ -423,7 +523,7 @@ example's home, repo and support label filled).
   verb or `forge.py comments`); a marker in an untrusted comment does not count (criterion 10),
   so nobody outside the repo can stop an escalation or fake a decision. The escalation quotes no
   issue or comment text (criterion 15); if a later change quotes untrusted text, it is quoted
-  with `>`. No text written holds a line starting with "depends on" (criterion 28), so the scan
+  with `>`. No text written holds a line starting with "depends on" (criterion 29), so the scan
   never creates a dependency.
 - **`user-data`:** no stored file format changes (Technical impact).
 - **`new-dependency`:** none.
@@ -435,6 +535,15 @@ example's home, repo and support label filled).
 - **Two "Stale locks" runs at once:** Orca can start a run while the previous one goes on (#40).
   The re-check before acting (criterion 13) narrows the window; a double comment is the worst
   outcome, never a released lock without a decision.
+- **A run that dies in the middle of an action (accepted):** every action is two steps at most,
+  ordered so that a crash leaves a state the next scan finishes: after an `escalate` comment
+  without its label, `ask` adds the label (criterion 15); after a no-go relay's label change
+  without its comment, `ask` asks the owner again for this lock, without a second comment
+  (criterion 17), and the owner answers No-go again. Never a released lock without a decision.
+- **An earlier question under a stale lock:** the scan never posts a second "Needs a human" on a
+  topic that already carries `factory:needs-human` without this lock's marker (criterion 10 case
+  6), so the owner's `human:go`/`human:no-go` keeps the meaning of the question it answers
+  (criterion 22).
 - **GitHub's events:** the lock time comes from the issue events API. A missing event is
   treated as stale (criterion 9), so a gap leads to an early question, never to silence.
 - **`large-diff` (watch):** the verb, its tests and fixtures, and the rewrite of the "ten
