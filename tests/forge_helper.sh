@@ -378,11 +378,12 @@ sys.exit(1 if hits else 0)
 PY
 fg_scan_files() {
   find "$KIT/squad" -type f \( -name '*.md' -o -name '*.yaml' -o -name '*.sh' -o -name '*.py' \) \
-    ! -path "$KIT/squad/forge.py" ! -path "$KIT/squad/comments.py" ! -path "$KIT/squad/deps.py" | sort
+    ! -path "$KIT/squad/forge.py" ! -path "$KIT/squad/comments.py" ! -path "$KIT/squad/deps.py" \
+    ! -path "$KIT/squad/owner.py" | sort
   printf '%s\n' "$TMP"/out/bots/*/SOUL.md "$TMP/out/automations.yaml" "$TMP/out/labels.yaml" "$TMP/out/FLOW.md"
 }
 fg_scan_all() { local -a f; mapfile -t f < <(fg_scan_files); python3 "$FG/scan.py" "${f[@]}"; }
-check "#33 AC9 — no file under squad/ (but forge.py, comments.py and deps.py, #36) nor rendered SOUL, automations.yaml, labels.yaml, FLOW.md calls gh directly" "fg_scan_all"
+check "#33 AC9 — no file under squad/ (but forge.py, comments.py, deps.py, #36, and owner.py, #54) nor rendered SOUL, automations.yaml, labels.yaml, FLOW.md calls gh directly" "fg_scan_all"
 fg_scan_files > "$FG/scan-files.txt"
 check "#33 AC9 — the scan covers render.sh, update.sh, apply.sh and every rendered SOUL" \
   "grep -qx '$KIT/squad/render.sh' '$FG/scan-files.txt' && grep -qx '$KIT/squad/update.sh' '$FG/scan-files.txt' && grep -qx '$KIT/squad/apply.sh' '$FG/scan-files.txt' && [ \"\$(grep -c '/out/bots/.*/SOUL.md\$' '$FG/scan-files.txt')\" = 10 ]"

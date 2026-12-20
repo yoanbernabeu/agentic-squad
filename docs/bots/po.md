@@ -11,7 +11,10 @@ and brings it to you with a reasoned recommendation. Nothing is built before you
 - **May change:** issues only, by commenting. It reads the code, it never changes it.
 - **Hands over to:** you, with `factory:needs-human`. After your Go, the
   [gatekeeper](gatekeeper.md) sends the topic to [spec](spec.md).
-- **Asks you:** always, for every topic (rule `product-go-no-go`).
+- **Asks you:** always, for every topic (rule `product-go-no-go`), unless you turned
+  `skip_for_owner_topics` on and the topic carries `owner:topic` added by you: then, when the
+  size is S or M, the recommendation is Go, the brief has no question and no other rule applies,
+  it sends the topic straight to spec (see [your own topics](#your-own-topics)).
 
 ## What it does
 
@@ -36,6 +39,50 @@ dependency closed as not planned or not found is named in the brief's evidence.
 5. Asks for your decision, in Orca under "Needs you" and on the issue.
 
 If you answer its questions and put `factory:intake` back, it updates the brief and asks again.
+
+## Your own topics
+
+By default the PO asks you for a Go on every topic, even one you opened yourself and already
+want. You can let it skip that question on topics you mark as yours. It is off by default.
+
+**Opt in.** In `.factory/policy.yaml`, add the key to the `product-go-no-go` rule, then run the
+squad's update (ask the foreman for "update", then "sync") so the bots are rendered again; until
+then the PO keeps asking:
+
+```yaml
+always:
+  - id: product-go-no-go
+    when: "a new topic leaves intake (the PO's opportunity brief)"
+    why: "Prioritising is a product decision, not an agent's."
+    skip_for_owner_topics: true
+```
+
+Only `true` or `false` are accepted, and only on that rule: anything else stops the render.
+
+**Mark a topic.** On an issue you opened, add the label `owner:topic` by hand, as yourself (on
+the forge's web page or with your own `gh`). The PO still posts its brief. It then runs
+`forge.py issue-owner-topic`, which reads the forge's own record: the topic counts only when the
+repo belongs to your personal account, the issue is open, you opened it, and the last time
+`owner:topic` was added, it was by you, in person (not through an app). Issues opened by the
+bots (discovery's opportunities included), by members or by collaborators never count, nor does
+the label when a bot, a member or a collaborator added it. On an organisation-owned repo the
+check always says `no`: there is no single owner account. Any error also counts as `no`.
+
+When the topic counts **and** the brief's size is S or M, its recommendation is Go, it asks you
+no question and no other rule of your policy applies at intake (for example
+`untrusted-instructions`), the PO moves the topic to `factory:ready-for-spec` with no "Needs a
+human" and no "Needs you". Its brief ends with a `**Decision:** skipped` line that says why. In
+every other case it asks you, as usual, and says which condition kept the decision with you.
+
+**Say No-go afterwards.** Until the spec is approved, add both `factory:needs-human` and
+`human:no-go` to the issue: the gatekeeper closes it as not planned, with its PR, as for any
+No-go. `human:no-go` alone is not picked up on a topic that is past intake.
+
+**How sure the check is.** The bots are never told to add `owner:topic`, and `forge.py` refuses
+to add it, in any letter case. With a dedicated bot account (#26), a label a bot adds shows the
+bot's login, so the check tells your act apart from a bot's for certain: if you turn the key on,
+use one. With your own token, the forge records you as the author of whatever the bots do, so
+the check relies on the bots not adding the label outside `forge.py`.
 
 ## What it never does
 

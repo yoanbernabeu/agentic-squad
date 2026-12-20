@@ -737,6 +737,7 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 
 source "$KIT/tests/close_feedback.sh"
 source "$KIT/tests/squads_apart.sh"
+source "$KIT/tests/owner_topic.sh"
 source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"

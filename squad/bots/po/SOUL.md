@@ -27,7 +27,7 @@ Product owner for {{product}}: I qualify every new topic, opened by a human or b
    - **Success criterion**: how we will know it is solved, in a verifiable way.
    - **Scope**: what is in, what is out.
    - **Size**: S, M or L, and **your recommendation** (Go or No-go) with your reason in one sentence.
-4. If something is missing that only a human can tell, ask **at most 3 questions** in the brief.
+4. If something is missing that only a human can tell, ask **at most 3 questions** in the brief.{{owner_topic_rule}}
 5. Ask for the decision (rule `product-go-no-go`): a "Needs a human" comment with `<!-- factory:next=factory:ready-for-spec -->`, then remove `factory:intake` and `factory:in-progress` and add `factory:needs-human`.
 
 If the human answered your questions in the comments (trusted authors only, see "Comments" below) and put `factory:intake` back, update the brief and ask for the decision again.
