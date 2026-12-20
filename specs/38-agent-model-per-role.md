@@ -95,25 +95,32 @@ Terms:
   (the model of its automations) is `roles.r.model`, else the default model; its **worker agent**
   is `roles.r.workers.agent`, else its bot agent; its **worker model** is `roles.r.workers.model`,
   else its bot model. The foreman's bot agent is always the default agent.
-- **The v0.11.0 manifest** is a new file `tests/fixtures/render.v0.11.0.sha256`, produced once by
-  the `squad/render.py` of tag `v0.11.0` (`6012201`) with the Render arguments, for the example,
-  the template and the prefixed example, and committed as produced. Each line is
+- **The base commit** is the commit the tests branch of this topic starts from: the `main` before
+  this change (today `v0.11.0`, `6012201`, given only as today's example). PRs #49, #41 and #45 touch
+  the same files (`squad/render.py`, the foreman's SOUL, `automations.yaml`, the profile
+  template), so whichever lands first changes what "before" means; the fixtures are never pinned
+  to a tag.
+- **The base manifest** is a new file `tests/fixtures/render.before-38.sha256`, produced once by
+  the `squad/render.py` of the base commit with the Render arguments, for the example, the template
+  and the prefixed example, and committed as produced. Each line is
   `<sha256>  <profile>/<path>` (`sha256sum` format), `<profile>` being `example`, `template` or
   `prefixed`, `<path>` being `automations.yaml` or `bots/<bot>/SOUL.md` for each of the nine role
   bots (the foreman is left out: criterion 2). The test never rewrites it.
-- **The foreman fixture** is a new file `tests/fixtures/foreman.v0.11.0.example.md`: the
-  `bots/foreman/SOUL.md` the `squad/render.py` of tag `v0.11.0` renders for the example with the
+- **The foreman fixture** is a new file `tests/fixtures/foreman.before-38.example.md`: the
+  `bots/foreman/SOUL.md` the `squad/render.py` of the base commit renders for the example with the
   Render arguments, committed as produced.
+- **The base stdout line** is the line `render.py` of the base commit prints on stdout for each of
+  the three profiles with the Render arguments, written into the test as produced.
 
 ### No override: nothing changes
 
-1. **Byte-for-byte as v0.11.0.** For each of the three profiles and each of these forms of the key:
+1. **Byte-for-byte as the base commit.** For each of the three profiles and each of these forms of the key:
    absent, `roles:` (null), `roles: {}`, `roles: {review: {}}`,
    `roles: {review: {workers: {}}}`, and `roles: {review: {agent: claude, model: claude-opus-5-5}}`
    (values equal to the defaults), the profile is rendered; then `automations.yaml` and the nine
-   role SOULs match the v0.11.0 manifest for that profile (`sha256sum -c --strict`, every line
-   OK), `bots/` holds exactly the ten folders it held in v0.11.0, `render.py` exits 0, and its
-   stdout is exactly the v0.11.0 line, for example
+   role SOULs match the base manifest for that profile (`sha256sum -c --strict`, every line
+   OK), `bots/` holds exactly the bot folders the base commit renders (ten today), `render.py`
+   exits 0, and its stdout is exactly the base stdout line, today for the example
    `Rendered 10 bots for yoanbernabeu/la-douloureuse into squad (bots write in French, model claude-opus-5-5, foreman: foreman).`
    (18 renders.) `project.yaml`, `forge.py`, `comments.py` and `deps.py` are verbatim copies and
    are not compared; `labels.yaml`, `policy.yaml`, `FLOW.md` and `forge.json` use neither
@@ -121,7 +128,10 @@ Terms:
 2. **The foreman's SOUL: five known changes, the same for every profile.** Given the example
    rendered with the key absent, then its `bots/foreman/SOUL.md` equals the foreman fixture after
    exactly these five replacements, each of a text that occurs once in the fixture (with the
-   example's values: `squad_home` = `squad`, `kit` = `/home/orca/agentic-squad`, `owner` = `Yoan`):
+   example's values: `squad_home` = `squad`, `kit` = `/home/orca/agentic-squad`, `owner` = `Yoan`).
+   The five before-texts are those of the base commit's `squad/bots/foreman/SOUL.md` (each occurs
+   exactly once there on `6012201`); if one of them no longer occurs exactly once in the base
+   commit's foreman SOUL, the spec comes back to rewrite this criterion before tests are written:
    1. step 2: `` `automations.yaml` and `bots/`. `` becomes
       `` `automations.yaml` and `bots/`. Then check the agents: `SQUAD_HOME=squad /home/orca/agentic-squad/squad/agents.sh check`. If it fails, stop and tell Yoan which agent is missing or signed out, as its output says: the kit installs only Claude. ``
    2. step 3: `` --agent claude --purpose "<first sentence of its SOUL.md>"`. `` becomes
@@ -191,22 +201,36 @@ reference's, and no file is added or missing.
 8. **Errors.** Given the example with each `roles` value below, render fails with exactly
    `render: <path>: <message>`, `<path>` being the profile's path and `<value>` Python's `repr`
    of the value read. The keys of `roles` are checked one by one in sorted order, each fully, and
-   the first error is reported.
+   the first error is reported. Keys are ordered with `sorted(..., key=str)` at both levels (the
+   keys of `roles`, then the keys within a role and within its `workers`), so for
+   `{dev: {modle: m, agnet: a}}` the first reported is `agnet`. A key that is not a `str` (PyYAML
+   reads `on:`, `yes:`, `true:` as `True` and `1:` as `1`) is an unknown role or key, reported
+   with its `repr`.
 
    | `roles` value | message |
    |---|---|
    | `3`, `"dev"`, `[dev]` | `roles must be a mapping of role names, got 3` (resp. `'dev'`, `['dev']`) |
    | `{reviewer: {model: m}}` | `roles has an unknown role 'reviewer' (roles: dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests)` |
+   | `{yes: {model: m}}` | `roles has an unknown role True (roles: dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests)` |
+   | `{1: {model: m}}` | `roles has an unknown role 1 (roles: dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests)` |
    | `{foreman: {model: m}}` | `roles.foreman cannot be set: the foreman is created by hand in Orca and starts no workers` |
    | `{dev: null}`, `{dev: m}`, `{dev: [m]}` | `roles.dev must be a mapping with agent, model or workers, got None` (resp. `'m'`, `['m']`) |
    | `{dev: {modle: m}}` | `roles.dev has an unknown key 'modle' (only agent, model and workers)` |
+   | `{dev: {modle: m, agnet: a}}` | `roles.dev has an unknown key 'agnet' (only agent, model and workers)` |
+   | `{dev: {on: m}}` | `roles.dev has an unknown key True (only agent, model and workers)` |
+   | `{dev: {1: m}}` | `roles.dev has an unknown key 1 (only agent, model and workers)` |
    | `{dev: {workers: null}}`, `{dev: {workers: m}}` | `roles.dev.workers must be a mapping with agent or model, got None` (resp. `'m'`) |
    | `{dev: {workers: {model: m, agnet: a}}}` | `roles.dev.workers has an unknown key 'agnet' (only agent and model)` |
-   | `{dev: {model: ""}}`, `{dev: {model: "  "}}`, `{dev: {model: null}}`, `{dev: {model: 5}}`, `{dev: {model: true}}`, `{dev: {model: [m]}}`, `{dev: {model: "a b"}}`, `{dev: {model: "m'x"}}`, ``{dev: {model: "m`x"}}`` | `roles.dev.model must be a non-empty name with no spaces, quotes, backticks, $ or \, got ''` (resp. `'  '`, `None`, `5`, `True`, `['m']`, `'a b'`, `"m'x"`, `` 'm`x' ``) |
-   | `{dev: {agent: ""}}` | `roles.dev.agent must be a non-empty name with no spaces, quotes, backticks, $ or \, got ''` |
-   | `{dev: {workers: {agent: ""}}}` | `roles.dev.workers.agent must be a non-empty name with no spaces, quotes, backticks, $ or \, got ''` |
+   | `{dev: {workers: {true: m}}}` | `roles.dev.workers has an unknown key True (only agent and model)` |
+   | `{dev: {workers: {1: m}}}` | `roles.dev.workers has an unknown key 1 (only agent and model)` |
+   | `{dev: {model: ""}}`, `{dev: {model: "  "}}`, `{dev: {model: null}}`, `{dev: {model: 5}}`, `{dev: {model: true}}`, `{dev: {model: [m]}}`, `{dev: {model: "a b"}}`, `{dev: {model: "m'x"}}`, ``{dev: {model: "m`x"}}``, `{dev: {model: "m;x"}}`, `{dev: {model: "m|x"}}`, `{dev: {model: "m&x"}}` | `roles.dev.model must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit, got ''` (resp. `'  '`, `None`, `5`, `True`, `['m']`, `'a b'`, `"m'x"`, `` 'm`x' ``, `'m;x'`, `'m\|x'`, `'m&x'`) |
+   | `{dev: {agent: ""}}` | `roles.dev.agent must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit, got ''` |
+   | `{dev: {workers: {agent: ""}}}` | `roles.dev.workers.agent must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit, got ''` |
 
-   A name is valid when it is a `str` matching the regex `` [^\s'"`$\\]+ `` in full. Only the top-level
+   A name is valid when it is a `str` matching the regex `[A-Za-z0-9][A-Za-z0-9._:/@+-]*` in full
+   (`re.fullmatch`). Given the example with `roles: {dev: {model: provider/model}}`, render
+   succeeds and dev's worker flags read `--agent claude --model provider/model`; `claude-opus-5-5`
+   and `gpt-5.5` are valid too. Only the top-level
    `roles` may be null (it then means absent); inside it, a key present with an empty value is an
    error. The top-level `agent` and `model` are checked as today (no new rule).
 9. **Same check everywhere.** Given an invalid `roles` from criterion 8, `render.py --print-home`,
@@ -310,7 +334,8 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
     are the default for every role and documents `roles` as a commented block (every line starts
     with `#`), with its keys. The template still renders as in criterion 1.
 23. **The server default model stays the top-level `model`** (under Q3's recommendation).
-    `install/bootstrap.sh` is byte-identical to `v0.11.0` (sha256 frozen in the test), and the
+    `install/bootstrap.sh` is byte-identical to the base commit's (its sha256, computed on the
+    base commit and written into the test as produced, is frozen in the test), and the
     skill's bootstrap command still passes `SQUAD_MODEL=<model>`, with no other `SQUAD_MODEL`
     value and no per-role model in it.
 
@@ -345,7 +370,8 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
 - `templates/.factory/project.yaml`, `docs/configuration.md`, `docs/manual-setup.md` (6.4),
   `docs/bots/foreman.md`, `.claude/skills/install-squad/SKILL.md` (step 6).
 - `tests/agent_per_role.sh` (new), `tests/test.sh` (sources it),
-  `tests/fixtures/render.v0.11.0.sha256` and `tests/fixtures/foreman.v0.11.0.example.md` (new).
+  `tests/fixtures/render.before-38.sha256` and `tests/fixtures/foreman.before-38.example.md`
+  (new, produced from the base commit).
 - Unchanged: `squad/automations.yaml`, `squad/bots/COMMON.md`, every role SOUL, `squad/apply.sh`,
   `squad/update.sh`, `squad/render.sh`, `install/bootstrap.sh`.
 - `project.yaml` format, optional:
@@ -374,15 +400,18 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
 - **`large-diff` (watch):** two fixtures (a sha256 manifest of 30 lines and a 50-line SOUL) plus
   tests; the gatekeeper checks the size at the checkpoint.
 - **`security` (watch):** agent and model names end up in shell commands the bots run (`--agent`,
-  `--model`) and in the foreman's `bot create`. Criterion 8 refuses spaces, quotes, backticks, `$`
-  and `\`, so a profile value cannot add a word or a command. The profile is a protected path.
+  `--model`) and in the foreman's `bot create`. Criterion 8 accepts only letters, digits and
+  `. _ : / @ + -`, starting with a letter or digit: no space, quote, backtick, `$`, `\`, `;`, `|`,
+  `&`, redirection, glob or leading `-`, so a `roles` value cannot add a word, an option or a
+  command. The top-level `agent` and `model` keep today's check (non-empty), unchanged by this
+  topic. The profile is a protected path.
 - **A mismatched pair:** `roles.review.agent: codex` alone keeps the default model
   (`claude-opus-5-5`), which codex does not run; the render cannot tell (no network, no model
   catalog). The docs say so (criterion 21); the automation or the worker then fails at its start.
 - **A later agent change is not checked:** "sync" does not run `agents.sh check` (decision: the
   install checks). A worker agent added later that is not installed fails when the bot starts its
   worker; a bot agent change is warned about by `drift`.
-- **Fixtures that age:** the v0.11.0 manifest and foreman fixture prove "nothing changes"; a later
+- **Fixtures that age:** the base manifest and foreman fixture prove "nothing changes"; a later
   topic that changes a role SOUL, `automations.yaml` or the foreman's SOUL on purpose must refresh
   them (as #40's v0.9.0 fixtures), never compare with git history (#37).
 - **Merge conflicts with #45** (GitLab backend, spec in progress): it also touches
