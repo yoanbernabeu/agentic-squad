@@ -57,14 +57,13 @@ if what == "v090":
     fx, got, want = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
     # #41 AC22: the head comment of the rendered file may grow; its first line stays, and the
     # comparison starts after the head comment of each file.
-    assert got[0] == fx[0], f"first line is {got[0]!r}"
     def body(ls):
         k = 0
         while k < len(ls) and ls[k].startswith("#"):
             k += 1
         return ls[k:]
+    first, gfirst, ghead = fx[0], got[0], got[1:len(got) - len(body(got))]
     fx, got = body(fx), body(got)
-    assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
     def pre(name):
         names = [i for i, l in enumerate(fx) if l.startswith("  name: ") and name in l]
         assert len(names) == 1, f"no single {name} name line in the fixture"
@@ -83,6 +82,15 @@ if what == "v090":
         assert len(head) == 2, f"fixture precheck shape of {name}"
         repo = head[1].split(" ", 1)[0]
         takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked --lock factory:in-progress"
+    if len(sys.argv) > 5:
+        # #63: the expected text (fixture body with its known differences), for the diff.
+        exp = list(fx)
+        for k, line in takes.items():
+            exp[k] = line
+        exp[j] = fx[j][: -len(SUFFIX)] + LOCK + SUFFIX
+        open(sys.argv[5], "w", encoding="utf-8").write("\n".join([first] + ghead + exp))
+    assert gfirst == first, f"first line is {gfirst!r}"
+    assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
     diff = [i for i in range(len(fx)) if fx[i] != got[i]]
     assert diff == sorted([j] + list(takes)), f"lines that differ: {[i + 1 for i in diff]} (expected {sorted(i + 1 for i in [j] + list(takes))})"
     for k, line in takes.items():
@@ -121,6 +129,9 @@ check "AC1 — the three v0.9.0 fixtures are committed under tests/fixtures" \
   "[ -s '$AI_FX/automations.v0.9.0.example.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.template.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.prefixed.yaml' ]"
 check "AC1 — the fixtures hold v0.9.0's ten triggers (*/10 Triage, */2 Relay, */3 the others)" \
   "for b in example template prefixed; do python3 '$AI/cmp.py' triggers '$AI_FX/automations.v0.9.0.'\$b'.yaml' '$AI_V09_TRIG' || exit 1; done"
+# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
 AI_FORMS=("absent|" "schedule: (null)|schedule:" "schedule: {}|schedule: {}" "schedule: {every_minutes: null}|schedule: {every_minutes: null}")
 for base in example template prefixed; do
   if [ $base = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
@@ -128,8 +139,10 @@ for base in example template prefixed; do
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
+    f0=$fail
     check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress, and the eight locking prechecks, which become issue-take (#41)" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    snap_after "$f0" eval "python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
     check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
   done

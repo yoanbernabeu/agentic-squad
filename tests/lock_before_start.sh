@@ -544,8 +544,13 @@ for x, y in zip(a, b):
     for k in ("bot", "name", "prompt", "trigger"):
         assert x[k] == y[k], (k, x[k], y[k])
 PY
+# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
+f0=$fail
 check "AC21 — the ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example)" \
   "python3 '$LB/same.py' '$LB_V09' '$LB_OUT/automations.yaml'"
+snap_after "$f0" python3 "$SNAP" fields automations.v0.9.0.example.yaml "$LB_V09" "$LB_OUT/automations.yaml" bot name prompt trigger
 check "AC21 — exactly nine prechecks still name factory:blocked" \
   "[ \"\$(yq -r '.automations[].precheck' '$LB_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
 

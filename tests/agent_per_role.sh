@@ -5,7 +5,8 @@
 #
 # "Before this change" is only the frozen copies in tests/fixtures/ (render.before-38.sha256,
 # foreman.before-38.example.md), produced once by the squad/render.py of the base commit, and
-# the base stdout lines and the install/bootstrap.sh sha256 written below as produced. #41
+# the base stdout lines written below and the install/bootstrap.sh sha256 in
+# tests/fixtures/files.sha256, as produced. #41
 # changes every role SOUL and automations.yaml on purpose (the precheck takes the topic), so
 # render.before-38.sha256 was refreshed once from the squad/render.py of #41, as produced. No
 # network: a fake `orca-ide` and a fake `gh` come first in PATH and log their calls.
@@ -22,8 +23,11 @@ AP_GH_LOG="$AP/gh.log"; : > "$AP_GH_LOG"
 AP_BASE_OUT_example='Rendered 10 bots for yoanbernabeu/la-douloureuse into squad (bots write in French, model claude-opus-5-5, foreman: foreman).'
 AP_BASE_OUT_template='Rendered 10 bots for your-org/your-repo into squad (bots write in English, model claude-opus-5-5, foreman: foreman).'
 AP_BASE_OUT_prefixed='Rendered 10 bots for yoanbernabeu/la-douloureuse into squad (bots write in French, model claude-opus-5-5, foreman: ld-foreman).'
-# sha256 of install/bootstrap.sh on the base commit, as produced.
-AP_BOOTSTRAP_SHA=df35f38aba50cd8213abe3e22e86da4ea8fd11e058aa418e3602671a53a4e2fb
+# The sha256 of install/bootstrap.sh on the base commit, as produced, is its line in
+# tests/fixtures/files.sha256 (#63). A failing snapshot check prints its diff or file list just
+# after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
 
 # --- Fakes ------------------------------------------------------------------------------------
 # orca-ide: logs "$*" to $AP_LOG; answers `agent installed`, `account list` and `bot list` from
@@ -184,6 +188,8 @@ elif mode == "foreman":
     for old, new in reps:
         assert fx.count(old) == 1, f"{old!r} occurs {fx.count(old)} times in the fixture"
         want = want.replace(old, new)
+    if len(sys.argv) > 7:
+        open(sys.argv[7], "w", encoding="utf-8").write(want)
     if got != want:
         g, w = got.split("\n"), want.split("\n")
         bad = [(i + 1, a, b) for i, (a, b) in enumerate(zip(w, g)) if a != b]
@@ -287,8 +293,10 @@ for base in example template prefixed; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ap_render "ac1-$base-$k" "$base" "$extra"
     v="AP_BASE_OUT_$base"
+    f0=$fail
     check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest" \
       "ap_ok ac1-$base-$k && ap_manifest ac1-$base-$k $base"
+    snap_after "$f0" python3 "$SNAP" sha "$AP_FX/render.before-38.sha256" "$base" "$AP/r/ac1-$base-$k/squad"
     check "#38 AC1 — $base, $label: bots/ holds exactly the ten bot folders of the base commit" \
       "ap_ok ac1-$base-$k && ap_bots ac1-$base-$k $base"
     check "#38 AC1 — $base, $label: exit 0 and stdout is exactly the base stdout line" \
@@ -298,8 +306,10 @@ done
 
 # --- AC2: the foreman's SOUL, five known changes ----------------------------------------------
 check "#38 AC2 — the foreman fixture is committed" "[ -s '$AP_FX/foreman.before-38.example.md' ]"
+f0=$fail
 check "#38 AC2 — example, key absent: bots/foreman/SOUL.md is the fixture after exactly the five replacements" \
   "ap_ok ac1-example-1 && ap_py foreman '$AP_FX/foreman.before-38.example.md' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' '$AP_KITP' Yoan squad"
+snap_after "$f0" eval "ap_py foreman '$AP_FX/foreman.before-38.example.md' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' '$AP_KITP' Yoan squad '$AP/foreman.want' >/dev/null 2>&1; python3 '$SNAP' text foreman.before-38.example.md '$AP/foreman.want' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)'"
 check "#38 AC2 — template, key absent: the foreman holds the five after-texts with its own values" \
   "ap_ok ac1-template-1 && ap_py after '$(ap_f ac1-template-1 bots/foreman/SOUL.md)' '$AP_KITP' Alex squad"
 check "#38 AC2 — prefixed example, key absent: the foreman (ld-foreman) holds the five after-texts" \
@@ -650,8 +660,12 @@ check "#38 AC17 — docs/manual-setup.md has step 6.4 running agents.sh check" \
   "grep -E '^\| 6\.4 \|' '$KIT/docs/manual-setup.md' | grep -qF 'squad/agents.sh check'"
 check "#38 AC17 — the foreman's 'build the squad' step 2 runs agents.sh check" \
   "ap_ok ac1-example-1 && grep -E '^2\. ' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' | grep -qF 'SQUAD_HOME=squad /home/orca/agentic-squad/squad/agents.sh check'"
+f0=$fail
 check "#38 AC17 — install/bootstrap.sh still installs only claude (byte-identical to the base commit)" \
-  "[ \"\$(sha256sum '$KIT/install/bootstrap.sh' | cut -d' ' -f1)\" = '$AP_BOOTSTRAP_SHA' ]"
+  "python3 '$SNAP' file '$KIT' install/bootstrap.sh"
+snap_after "$f0" python3 "$SNAP" file "$KIT" install/bootstrap.sh
+check "#38 AC17 — install/bootstrap.sh installs Claude Code and no other agent" \
+  "[ \$(grep -cF 'https://claude.ai/install.sh' '$KIT/install/bootstrap.sh') -eq 1 ] && ! grep -qiE 'codex|gemini|opencode|aider|cursor-agent|@openai/|@google/' '$KIT/install/bootstrap.sh'"
 
 # AC18: drift, a bot whose agent changed
 AP_BOTS18='{"ok": true, "result": {"bots": [{"name": "ld-review", "agent": "claude"}, {"name": "ld-dev", "agent": "claude"}, {"name": "review", "agent": "claude"}]}}'
@@ -737,12 +751,18 @@ check "#38 AC22 — template, The agents: roles is documented as a commented blo
   "grep -qE '^#[[:space:]]*roles:' '$AP/tpl-agents.txt' && grep -qE '^#[[:space:]]+[a-z-]+:' '$AP/tpl-agents.txt' && grep -qE '^#.*workers:' '$AP/tpl-agents.txt' && grep -qE '^#[[:space:]]+(agent|model):' '$AP/tpl-agents.txt'"
 check "#38 AC22 — template: every line of the roles block is a comment (the template sets no roles)" \
   "! grep -qE '^[[:space:]]*roles:' '$AP_TPL' && python3 -c 'import sys,yaml; assert \"roles\" not in yaml.safe_load(open(sys.argv[1]))' '$AP_TPL'"
+f0=$fail
 check "#38 AC22 — the template still renders as in criterion 1" \
   "ap_ok ac1-template-1 && ap_manifest ac1-template-1 template && [ \"\$(cat '$AP/run/ac1-template-1/stdout')\" = \"\$AP_BASE_OUT_template\" ]"
+snap_after "$f0" python3 "$SNAP" sha "$AP_FX/render.before-38.sha256" template "$AP/r/ac1-template-1/squad"
 
 # --- AC23: the server default model stays the top-level model ---------------------------------
+f0=$fail
 check "#38 AC23 — install/bootstrap.sh is byte-identical to the base commit's (frozen sha256)" \
-  "[ \"\$(sha256sum '$KIT/install/bootstrap.sh' | cut -d' ' -f1)\" = '$AP_BOOTSTRAP_SHA' ]"
+  "python3 '$SNAP' file '$KIT' install/bootstrap.sh"
+snap_after "$f0" python3 "$SNAP" file "$KIT" install/bootstrap.sh
+check "#38 AC23 — install/bootstrap.sh sets the default model from SQUAD_MODEL" \
+  "grep -qxF 'SQUAD_MODEL=\"\${SQUAD_MODEL:-claude-opus-5-5}\"' '$KIT/install/bootstrap.sh' && grep -F 'jq --arg m \"\$SQUAD_MODEL\"' '$KIT/install/bootstrap.sh' | grep -qF '.model = \\\$m'"
 check "#38 AC23 — the skill's bootstrap command still passes SQUAD_MODEL=<model>, no per-role model" \
   "grep -F 'bash bootstrap.sh' '$KIT/.claude/skills/install-squad/SKILL.md' | grep -F 'SQUAD_MODEL=<model>' | grep -qvi 'role'"
 check "#38 AC23 — the skill gives SQUAD_MODEL no other value" \

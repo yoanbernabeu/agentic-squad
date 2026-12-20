@@ -211,8 +211,13 @@ for cs in fgmixi:"issue, trusted and untrusted authors" fgmixp:"pr, trusted and 
 done
 check "#33 AC3 — control: the parity cases are not all alike (mix prints comments, failure exits 1)" \
   "[ -s '$FG/run/fgmixi.cm.out' ] && [ -s '$FG/run/fgmixp.cm.out' ] && [ \"\$(cat '$FG/run/fgfaili.cm.rc')\" = 1 ] && [ \"\$(cat '$FG/run/fgbadp.cm.rc')\" = 1 ] && grep -qx 'No comments from trusted authors.' '$FG/run/fgnonei.cm.out'"
+# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
+f0=$fail
 check "#33 AC3 — squad/comments.py is byte-identical to main at 2d6397d" \
-  "[ \"\$(sha256sum '$KIT/squad/comments.py' | cut -d' ' -f1)\" = a60189595cd4fd9d38c55011ef6708a1d9afe3f87221da071fb21ab1c0ab0ec2 ]"
+  "python3 '$SNAP' file '$KIT' squad/comments.py"
+snap_after "$f0" python3 "$SNAP" file "$KIT" squad/comments.py
 
 # --- AC4: usage errors call nothing -----------------------------------------------------------
 u=0
@@ -616,8 +621,10 @@ check "#33 AC12 — forge.py removed: apply.sh exits 1, installs no SOUL.md, mak
   "[ \$(sa_rc fg12br) = 0 ] && [ \$(sa_rc fg12b) = 1 ] && [ -z \"\$(find '$H12b.bots' -name SOUL.md)\" ] && ! grep -q '^gh' '$H12b.log'"
 check "#33 AC12 — forge.py removed: an 'apply.sh: ' line on stderr names forge.py and render.sh" \
   "grep '^apply.sh: ' '$(sa_err fg12b)' | grep 'forge.py' | grep -q 'render.sh'"
+f0=$fail
 check "#33 AC12 — tests/squads_apart.sh is unchanged" \
-  "[ \"\$(sha256sum '$KIT/tests/squads_apart.sh' | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
+  "python3 '$SNAP' file '$KIT' tests/squads_apart.sh"
+snap_after "$f0" python3 "$SNAP" file "$KIT" tests/squads_apart.sh
 
 # --- AC13: everything else passes -------------------------------------------------------------
 check "#33 AC13 — every check of tests/test.sh before this one passes" "[ $fail -eq 0 ]"
