@@ -7,7 +7,9 @@
 # foreman.before-38.example.md), produced once by the squad/render.py of the base commit, and
 # the base stdout lines and the install/bootstrap.sh sha256 written below as produced. #41
 # changes every role SOUL and automations.yaml on purpose (the precheck takes the topic), so
-# render.before-38.sha256 was refreshed once from the squad/render.py of #41, as produced. No
+# render.before-38.sha256 was refreshed once from the squad/render.py of #41, as produced; #61
+# changes them again (every input-label precheck also skips factory:needs-human), so it was
+# refreshed once more from the squad/render.py of #61, as produced. No
 # network: a fake `orca-ide` and a fake `gh` come first in PATH and log their calls.
 
 echo "Agent and model per role (#38)"

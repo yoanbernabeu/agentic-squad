@@ -6,7 +6,10 @@
 #
 # "As today" (criterion 1) is read from a frozen copy of today's render, committed under
 # tests/fixtures/render.before-54/ (as #30 does): the example profile rendered with
-# --clone /clone --kit /kit, the --out path written @OUT@. No test reads the kit's history.
+# --clone /clone --kit /kit, the --out path written @OUT@. #61 changes the role SOULs,
+# automations.yaml and FLOW.md on purpose (every input-label precheck also skips
+# factory:needs-human), so the copy was refreshed once from the squad/render.py of #61, as
+# produced. No test reads the kit's history.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
@@ -808,8 +811,17 @@ elif what == "usage":
     assert re.search(r"^ +issue-owner-topic +-R <repo> <n>", doc, re.M), "usage header lacks issue-owner-topic"
     assert re.search(r"owner:topic", doc) and re.search(r"reserved", doc, re.I), "usage header does not say owner:topic is reserved"
 elif what == "changelog":
-    top = t.split("\n## ")[1]
-    assert "skip_for_owner_topics" in top or "owner:topic" in top, "no entry in the latest section"
+    # The #54 entry is in whichever section holds it (later topics add newer sections above it):
+    # exactly one bullet of a "## " section links issue #54, and that bullet names the key or label.
+    secs = t.split("\n## ")[1:]
+    assert secs, "no section"
+    hits = []
+    for sec in secs:
+        for e in re.split(r"\n(?=- )", sec):
+            if e.startswith("- ") and re.search(r"\[#54\]\([^)]*/issues/54\)", e):
+                hits.append(e)
+    assert len(hits) == 1, f"{len(hits)} entries link #54, not one"
+    assert "skip_for_owner_topics" in hits[0] or "owner:topic" in hits[0], "the #54 entry names neither skip_for_owner_topics nor owner:topic"
 PY
 check "#54 AC15 — docs/bots/po.md 'Asks you': always, unless skip_for_owner_topics is on and the topic carries owner:topic added by you (S or M, Go, no question, no other rule)" \
   "python3 '$OT/docs.py' asks '$KIT/docs/bots/po.md'"
@@ -821,4 +833,4 @@ check "#54 AC15 — templates/.factory/policy.yaml holds '# skip_for_owner_topic
   "python3 '$OT/docs.py' template '$KIT/templates/.factory/policy.yaml'"
 check "#54 AC15 — the usage header of squad/forge.py lists 'issue-owner-topic -R <repo> <n>' and says owner:topic is reserved" \
   "python3 '$OT/docs.py' usage '$KIT/squad/forge.py'"
-check "#54 AC15 — CHANGELOG.md has an entry for it in its latest section" "python3 '$OT/docs.py' changelog '$KIT/CHANGELOG.md'"
+check "#54 AC15 — CHANGELOG.md has an entry for it (in the section that holds it)" "python3 '$OT/docs.py' changelog '$KIT/CHANGELOG.md'"
