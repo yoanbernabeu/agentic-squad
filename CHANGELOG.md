@@ -3,6 +3,24 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.11.0] - 2026-12-20
+
+### Added
+- You can choose how often the squad looks for work. Set `schedule.every_minutes` in
+  `.factory/project.yaml` (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60) and it applies to all ten
+  automations on the next sync, so a manual change in Orca is no longer undone by "sync". Without
+  it, nothing changes: every 3 minutes, Relay human decisions every 2 and Triage feedback every 10.
+  At 1 minute the prechecks make about 600 GitHub API calls per hour, shared by every squad using
+  the same token. ([#40](https://github.com/yoanbernabeu/agentic-squad/issues/40))
+
+### Changed
+- Two runs can no longer take the same topic at once. Bots now take the `factory:in-progress`
+  lock with a new forge helper verb, `issue-claim`, which re-reads the issue under a local lock
+  and only claims it if it is still free; a run that finds it taken moves on to the next one.
+  Relay human decisions also skips a topic that is already locked.
+  ([#40](https://github.com/yoanbernabeu/agentic-squad/issues/40))
+- Upgrading: run "update" then "sync" as usual.
+
 ## [0.10.0] - 2026-12-20
 
 ### Changed
