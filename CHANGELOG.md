@@ -14,6 +14,49 @@ from its first release.
   docs/bots/po.md. ([#54](https://github.com/yoanbernabeu/agentic-squad/issues/54))
 - Upgrading: run "update" then "sync" as usual. Nothing changes unless you turn the key on.
 
+## [0.15.0] - 2026-12-20
+
+### Fixed
+- Two bot runs can no longer take the same topic. The `factory:in-progress` lock is now taken by
+  the automation's precheck, before the bot's agent starts (`forge.py issue-take`), instead of by
+  the bot once it is running; the bot then works on the topic its precheck locked
+  (`forge.py issue-taken`). A run started by hand ("Run now") still takes the lock itself with
+  `forge.py issue-claim`. Both re-read the issue under the same file lock and refuse an issue
+  already taken, so this holds even when the automations run every minute.
+  ([#41](https://github.com/yoanbernabeu/agentic-squad/issues/41))
+- A run that locked a topic but did not start, or stopped early, can leave `factory:in-progress`
+  behind: docs/troubleshooting.md says how to check and remove it by hand.
+- Upgrading: run "update" then "sync" as usual, so every automation gets its new precheck.
+
+## [0.14.0] - 2026-12-20
+
+### Added
+- An agent and a model per role. `.factory/project.yaml` takes an optional `roles` key: each role
+  (dev, discovery, gatekeeper, po, release, review, spec, spec-review, tests; never the foreman)
+  can set its own `agent` and `model`, and `workers.agent` / `workers.model` for the workers it
+  starts. What you leave out falls back to the top-level `agent` and `model`, so a profile without
+  `roles` renders exactly as before. Examples in docs/configuration.md (a review on another model,
+  a lighter gatekeeper). ([#38](https://github.com/yoanbernabeu/agentic-squad/issues/38))
+- `squad/agents.sh check`: the install and the foreman's "build the squad" check that every agent
+  the profile names is installed and signed in, and say which one is not. The kit installs only
+  Claude: any other agent is yours to install and sign in.
+- Sync warns about a bot whose agent changed in `roles` (`squad/agents.sh drift`): the bot keeps
+  its old agent and is never re-created; to switch, remove it in Orca, then sync.
+- Upgrading: run "update" then "sync" as usual. Nothing changes until you add `roles` to your
+  profile.
+
+## [0.13.0] - 2026-12-20
+
+### Fixed
+- The guard now checks merge commits. A merge is checked on what its author changed on top of
+  git's automatic merge (conflict resolutions and extra changes), against the author's lane; a
+  roleless merge on a squad branch is held to the dev's lane, an octopus merge fails, and git 2.36
+  or later is needed. Owners: copy the template into your repo's `.github/workflows/`
+  (`cp templates/.github/workflows/factory-guard.yml .github/workflows/factory-guard.yml`).
+  ([#48](https://github.com/yoanbernabeu/agentic-squad/issues/48))
+- Upgrading: run "update" then "sync" as usual, then copy the guard template into your repo's
+  `.github/workflows/` (the command above) so the `guard` check uses the new version.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

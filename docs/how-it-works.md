@@ -23,9 +23,10 @@ only your tailnet can reach, and works on one GitHub repo with a token limited t
 6. **Gatekeeper** again, then **you**: ship it?
 7. **Release** merges, tags, writes the notes and answers the people who reported the problem.
 
-Each bot has a scheduled automation that checks, for free and without waking an agent, whether
-an issue carries its label. If one does, the bot takes the oldest, locks it with
-`factory:in-progress`, does its part and hands over by changing the label.
+Each bot has a scheduled automation whose precheck checks, for free and without waking an agent,
+whether an issue carries its label. If one does, the precheck takes the oldest free issue with
+the bot's label (not locked, not blocked) and locks it with `factory:in-progress` before the bot
+starts. The bot then works on that issue, does its part and hands over by changing the label.
 
 ## The roles
 
