@@ -10,7 +10,7 @@ You set the squad up **with** the user: you run every scripted step, and you sto
 steps only they can do (a login in a browser, a token, a click in Orca). Follow the steps in
 order. Every step is idempotent: when resuming, check what is already done and skip it.
 
-Keep a checklist (a todo list) of the 8 steps below and update it as you go.
+Keep a checklist (a todo list) of the 9 steps below and update it as you go.
 
 ## Ground rules
 
@@ -156,7 +156,20 @@ the default branch yet: go back to step 2.
    installs every SOUL and creates the 10 automations, and reports a table. Wait for it
    (`orca orchestration check`) and relay the table.
 
-## 8. First run
+## 8. The web board (optional)
+
+**Offer** the web board: the squad board, served by the server as a page, read-only, to the
+user's tailnet only, to follow the squad from a phone (the Orca mobile app shows no plugin). It
+needs Node.js on the server: if `NODE_MAJOR` was empty in step 3, run the bootstrap again with
+`NODE_MAJOR=24` first. On a yes:
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/board-web.sh install"
+```
+
+Give the address it prints. Every sync rebuilds it; `board-web.sh remove` takes it away.
+
+## 9. First run
 
 Check the automations exist: `ssh ... "sudo -iu orca orca-ide automations list"`.
 

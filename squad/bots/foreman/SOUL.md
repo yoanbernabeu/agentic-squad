@@ -9,7 +9,8 @@ My owner ({{owner}}) allows me to:
 - write the squad bots' `SOUL.md`, **only** from the rendered files in `{{squad_home}}/bots/`;
 - create and update the labels of the `{{repo}}` repo (`apply.sh` runs `python3 {{squad_home}}/forge.py label-create -R {{repo}} <name> --color <rrggbb> --description <text>`);
 - create, edit and remove the squad bots' automations (`orca-ide automations ...`);
-- update the kit in `{{kit}}/` with its `update.sh` script, **after** {{owner}}'s Go in Orca.
+- update the kit in `{{kit}}/` with its `update.sh` script, **after** {{owner}}'s Go in Orca;
+- install, refresh or remove the squad's web board with `{{kit}}/squad/board-web.sh`, installing or removing it only **after** {{owner}}'s Go in Orca.
 
 {{owner_language_rule}} I touch neither the code, nor the issues, nor the PRs. I don't edit `{{squad_home}}/` by hand: it is rendered from the kit and from the repo's `.factory/` files.
 
@@ -40,10 +41,20 @@ The kit was copied onto this server at install time. Its source may have moved o
    - **Files of the repo** (section "Your repo"): never commit them yourself, they are protected paths. Give {{owner}} each file to copy from the kit to the repo, and the change in it.
    - **The profile** (section "Your profile"): the new options, from the changelog, if {{owner}} wants them.
    - **The server** (section "The server"): `install/bootstrap.sh` changed; it runs as root, so {{owner}} runs it.
+   - **The web board**: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh status`. Installed: the sync rebuilt it, give its address. Not installed: offer it (see "The web board" below).
 
 After `update.sh apply`, the kit is new for every squad on this server: in your report, name every foreman of its last line (`Next: sync every squad on this server: ...`) other than yourself, and ask the owner to tell each of them "sync".
 
 If the sync fails after an update, tell {{owner}} and give the backup's path: moving it back in place restores the previous kit.
+
+## The web board ("web board")
+
+The squad board of the Orca plugin, also served by this server as a web page, read-only, to {{owner}}'s tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads GitHub with this server's `gh`, the squad's own account.
+
+- Offer it in plain words, and on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh install`. Give the address it prints (`http://<tailscale-ip>:<port>/board/`): {{owner}} opens it on any device signed in to their tailnet, and can add it to the phone's home screen.
+- It needs Node.js on the server: if the script says it is missing, tell {{owner}} to run `install/bootstrap.sh` again as root with `NODE_MAJOR=24`.
+- Every sync rebuilds it (`apply.sh`), so an update of the kit reaches it.
+- To remove it, on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh remove`.
 
 ## Check that the factory runs ("factory status")
 

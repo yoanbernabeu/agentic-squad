@@ -13,6 +13,17 @@ from its first release.
   (`cp templates/.github/workflows/factory-guard.yml .github/workflows/factory-guard.yml`).
   ([#48](https://github.com/yoanbernabeu/agentic-squad/issues/48))
 
+## [0.12.0] - 2026-12-20
+
+### Added
+- The squad board on your phone: the server can serve the board as a web page, read-only, to your
+  tailnet only (`squad/board-web.sh install`, needs Node.js on the server). The install and the
+  foreman's "update" offer it; every sync rebuilds it. See docs/squad-board.md.
+- Squad board: topics that wait for another topic (`factory:blocked`) have their own section,
+  each with what it waits for and where that topic stands; they are never flagged as stuck.
+- Upgrading: run "update" then "sync" as usual; then ask the foreman for the "web board" if you
+  want it.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added
