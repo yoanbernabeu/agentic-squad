@@ -5,12 +5,24 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-20
+
 ### Added
 - factory-guard on GitLab CI: `templates/.gitlab/factory-guard.gitlab-ci.yml` runs the same lane
   checks as the GitHub workflow in merge request pipelines (GitLab Free). Copy it into your project
   as `.gitlab/factory-guard.gitlab-ci.yml`, include it from `.gitlab-ci.yml`, and add `.gitlab/` and
   `.gitlab-ci.yml` to `paths.protected`. Nothing changes for a GitHub squad.
   ([#46](https://github.com/yoanbernabeu/agentic-squad/issues/46))
+- A test runs the GitHub guard and the GitLab guard on the same commits and checks that they
+  agree. The GitHub workflow is unchanged, byte for byte.
+
+### Notes
+- This release covers the guard only. Installing a squad on GitLab (the install question, the bot
+  sign-in and the GitLab setup docs) comes in a later release.
+- A GitLab merge request pipeline runs the merge request's own CI configuration: protecting
+  `.gitlab/` and `.gitlab-ci.yml` fails a squad commit that touches them, but it cannot stop a
+  merge request from switching its own guard off. Read every change to those files in a squad
+  merge request before merging.
 
 ## [0.20.0] - 2026-12-20
 
