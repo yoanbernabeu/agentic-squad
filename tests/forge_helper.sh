@@ -420,8 +420,10 @@ for i in $(seq 0 9); do
   check "#33 AC10 — $name: the precheck starts with 'python3 <out>/forge.py ' and holds '-R $FG_R '" \
     "[ \"\$(head -c \${#FG_PFX} '$FG/run/p${i}yes.pre')\" = \"\$FG_PFX\" ] && grep -qF -- '-R $FG_R ' '$FG/run/p${i}yes.pre'"
   if [ "$i" = 5 ]; then
-    check "#33 AC10 — $name: exactly one gh call, with today's argv" \
-      "fg_log_is p${i}yes issue list -R $FG_R --state open --label factory:needs-human --json labels -q '$JQ'"
+    # #40 AC12: the Relay precheck gains --without factory:in-progress, so its jq filter also
+    # leaves out locked issues; the rest of the argv is today's.
+    check "#33 AC10 — $name: exactly one gh call, with today's argv but a jq filter that also skips factory:in-progress (#40)" \
+      "[ \"\$(sed -n '1,11p' '$FG/run/p${i}yes.log')\" = \"\$(printf '%s\n' issue list -R $FG_R --state open --label factory:needs-human --json labels -q)\" ] && [ \"\$(wc -l < '$FG/run/p${i}yes.log')\" = 13 ] && sed -n 12p '$FG/run/p${i}yes.log' | grep -q 'factory:in-progress' && [ \"\$(sed -n 13p '$FG/run/p${i}yes.log')\" = ---END--- ]"
     fg_pre "p${i}two" "$i" $'2\n' 0; fg_pre "p${i}zero" "$i" $'0\n' 0; fg_pre "p${i}fail" "$i" '' 1
     check "#33 AC10 — $name: exit 0 on '2', non-zero on '0', non-zero on nothing with gh exit 1" \
       "fg_rc p${i}two 0 && ! fg_rc p${i}zero 0 && ! fg_rc p${i}fail 0"
@@ -488,8 +490,8 @@ if what == "shared":
         t = soul(bot)
         assert t.count(SHARED) == 1, f"{bot}: shared rules"
         sh = t.split(SHARED, 1)[1]
+        # #40 AC13: the lock is taken with issue-claim, no longer with issue-labels --add.
         has(sh, f"issue-view -R {repo} <n>", f"cr-view -R {repo} <n>",
-            f"issue-labels -R {repo} <n> --add factory:in-progress",
             f"issue-labels -R {repo} <n> --remove <your-label>,factory:in-progress --add <next-label>",
             f"issue-labels -R {repo} <n> --remove factory:in-progress --add factory:needs-human")
 elif what == "comments":
@@ -545,7 +547,7 @@ else:
 PY
 fs() { python3 "$FG/soul.py" "$TMP/out" "$FG_R" "$1"; }
 check "#33 AC11 — every SOUL but the foreman's: Comments section gives forge.py comments issue/pr, no comments.py call" "fs comments"
-check "#33 AC11 — every SOUL but the foreman's: shared rules give issue-view, cr-view, the lock, the hand-over and the escalation through forge.py" "fs shared"
+check "#33 AC11 — every SOUL but the foreman's: shared rules give issue-view, cr-view, the hand-over and the escalation through forge.py (the lock: #40 issue-claim)" "fs shared"
 check "#33 AC11 — every SOUL but the foreman's: a sentence says every label change on an issue goes through issue-labels" "fs sentence"
 check "#33 AC11 — dev: cr-checks <pr> --watch and cr-ready <pr>" "fs dev"
 check "#33 AC11 — discovery: issue-view <t>, issue-body <t> --body-file <file>, issue-close <n> --reason not-planned" "fs discovery"
