@@ -321,13 +321,30 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
     `agent: claude`, and no `ld-spec`, when `agents.sh drift` runs, then it prints exactly one line,
     `⚠️  bot ld-review runs claude, the profile says codex: it keeps claude. The kit never re-creates a bot (its conversation history would be lost); to switch, remove it in Orca, then sync.`,
     exits 0, and the fake logged exactly one call, `bot list --json` (no `bot create`, `bot rm`,
-    `automations` or any other call). Bots absent from Orca and bots not in `--print-agents` are
-    ignored. Only bot agents are compared (workers start with the new agent on their own).
+    `automations` or any other call). `drift` compares only the nine role bots (the `bot` lines of
+    `--print-agents` except the foreman's): the foreman, created by hand with Claude
+    (`docs/manual-setup.md` 7.1) and never created by a sync, is ignored even though
+    `--print-agents` lists it (criterion 10). Bots absent from Orca and bots not in
+    `--print-agents` are ignored. Only bot agents are compared (workers start with the new agent on
+    their own).
 19. **`drift`: nothing changed.** Given the same fake with `ld-review` at `agent: codex`, `drift`
     prints exactly `✅ every bot runs the agent the profile gives it` and exits 0. Given the fake
     failing on `bot list`, it prints on stderr
     `agents.sh: cannot read the bots from Orca (orca-ide bot list: <error>). Nothing was checked.`
-    and exits 4.
+    and exits 4. The same happens when
+    `bot list --json` exits 0 but its output is not JSON, or has no `result.bots` list: `drift`
+    prints on stderr exactly
+    `agents.sh: cannot read the bots from Orca (orca-ide bot list: unexpected JSON). Nothing was checked.`,
+    nothing on stdout (no `✅`/`❌`/`⚠️` line), and exits 4. One test per shape of `bot list`
+    output: `not json`, `{"ok": true}`, `{"result": {"bots": {}}}`; each asserts that exact stderr
+    line, an empty stdout and exit 4.
+
+    The foreman is ignored (criterion 18): given the prefixed example with top-level
+    `agent: codex` and no `roles`, and a fake whose `bot list --json` returns `ld-foreman` with
+    `agent: claude` and each of the nine role bots (`ld-dev`, `ld-discovery`, `ld-gatekeeper`,
+    `ld-po`, `ld-release`, `ld-review`, `ld-spec`, `ld-spec-review`, `ld-tests`) with
+    `agent: codex`, `drift` prints exactly `✅ every bot runs the agent the profile gives it` and
+    exits 0.
 20. **"update" warns through "sync".** An existing bot's agent changes only when the owner edits
     the profile and the squad syncs; the foreman's "update" ends with a sync. The rendered
     foreman's "sync" runs `agents.sh drift` and copies its lines into the report, and "update"
