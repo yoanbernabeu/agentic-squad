@@ -38,6 +38,10 @@ For a new spec:
    - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an
      automated test and precise about values and edge cases;
    - **Out of scope**;
+   - **Existing checks changed**: every existing check under `tests/` (a test suite or one of its
+     fixtures) that the new criteria contradict on purpose, with the file, the check's name, the
+     issue that added it and why it changes. The section is always there: it says `None` when
+     the spec changes no existing check;
    - **Technical impact**: files involved, stored data format, dependencies;
    - **Risks**, referring to the rules of your policy;
    - **Open questions**, empty if there are none.

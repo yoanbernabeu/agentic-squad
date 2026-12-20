@@ -24,7 +24,8 @@ that they fail for the right reason.
   ```
 
 - **Hands over to:** [dev](dev.md), with `factory:ready-for-dev`.
-- **Asks you:** when a criterion of the spec cannot be tested (rule `disagreement`), or when
+- **Asks you:** when a criterion of the spec cannot be tested, or when it would need to change
+  an existing check not listed in the spec's "Existing checks changed" (rule `disagreement`), or when
   `factory-guard` fails (rule `guard-violation`).
 
 ## What it does
@@ -37,8 +38,12 @@ that they fail for the right reason.
      behaviour is missing or wrong, not because of a syntax or import error. This is the *Red*
      phase. A test that already passes is reported: either the criterion is already covered, or
      the test is wrong;
+   - changes an existing check only when the spec lists it under "Existing checks changed":
+     exactly the listed checks and what follows directly from them (their fixtures, a frozen
+     copy). Any other existing check it would need to change, it asks you (rule `disagreement`);
    - commits and pushes.
-3. Comments on the PR with a "criterion → test" table and an excerpt of the failures.
+3. Comments on the PR with a "criterion → test" table and an excerpt of the failures, and lists
+   every existing check it changed, next to the line of "Existing checks changed" that allows it.
 
 ## What it never does
 
