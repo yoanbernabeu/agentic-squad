@@ -107,6 +107,19 @@ Terms used below:
 - **The key** is `skip_for_owner_topics`, a field of the rule whose `id` is `product-go-no-go`
   in `.factory/policy.yaml`. **On** means its value, as `yaml.safe_load` reads it, is the boolean
   `true`. **Off** means the key is absent, `false` or `null`.
+- **Where the key is looked for** (the policy is owner-edited, so any shape must be handled):
+  in the filled policy as `yaml.safe_load` reads it, on every item that is a mapping, of every
+  top-level section whose value is a list. Anything else is skipped without error: a document
+  that is not a mapping (an empty file reads as `None`), a section whose value is not a list, an
+  item that is not a mapping. An item is a `product-go-no-go` item when its `id` is exactly the
+  string `product-go-no-go`, in whatever section. The key is **on** when at least one
+  `product-go-no-go` item carries it with `true` and none carries it with `false` or `null`;
+  it is **off** in every other valid case: no `product-go-no-go` item, no item carrying the key,
+  or every item carrying it with `false` or `null`. `product-go-no-go` items without the key are
+  ignored for this. The refusals are those of criterion 3: an invalid value, the key on another
+  rule, or two `product-go-no-go` items carrying it, one with `true` and one with `false` or
+  `null`. Several items carrying the same value (`true` twice) give that value. Render never
+  ends in a traceback on a policy that renders today.
 - **The label** is `owner:topic`.
 - **R** is `o/r`; **the home** is a folder holding copies of `squad/forge.py`,
   `squad/comments.py`, `squad/deps.py` and `squad/owner.py` and a GitHub `forge.json`, as in
@@ -128,12 +141,17 @@ Terms used below:
 
 ### The setting
 
-1. **Off renders exactly as before.** Given the example profile rendered four times: its policy
+1. **Off renders exactly as before.** Given the example profile rendered nine times: its policy
    as shipped (no key), with `skip_for_owner_topics: false` on `product-go-no-go`, with
-   `skip_for_owner_topics: null`, and with no `.factory/policy.yaml` at all (the template is
-   used),
-   then every file under `<out>/bots/`, `<out>/labels.yaml`, `<out>/automations.yaml` and
-   `<out>/FLOW.md` is byte-identical across the four renders; in none of the four renders do
+   `skip_for_owner_topics: null`, with no `.factory/policy.yaml` at all (the template is
+   used), and with these owner-edited shapes (see Terms, "Where the key is looked for"), one
+   case each: an empty `.factory/policy.yaml` (zero bytes); the shipped policy with its `always`
+   section removed; the shipped policy with the `product-go-no-go` rule removed; `always` whose
+   value is a string (`always: "none"`) instead of a list; and an `always` list with one extra
+   item that is a string (`- just a note`) besides the shipped rules,
+   then each render exits 0 and its stderr holds no `Traceback`; every file under `<out>/bots/`,
+   `<out>/labels.yaml`, `<out>/automations.yaml` and
+   `<out>/FLOW.md` is byte-identical across the nine renders; in none of the nine renders do
    the rendered instructions and config (see Terms; not `policy.yaml` nor the helpers) hold the
    strings `owner:topic`, `issue-owner-topic` or `skip_for_owner_topics`; no rendered SOUL holds a `{{`; and the rendered po SOUL holds
    today's step 5 sentence, whitespace collapsed: "Ask for the decision (rule
@@ -152,14 +170,17 @@ Terms used below:
    one case each: `skip_for_owner_topics: "true"` (a quoted string), `skip_for_owner_topics: 1`,
    `skip_for_owner_topics: [true]`, `skip_for_owner_topics: maybe`, or
    `skip_for_owner_topics: true` on a rule other than `product-go-no-go` (for example
-   `release`),
+   `release`), or two items with `id: product-go-no-go` (the shipped one in `always`, a second
+   one added to `always`) carrying `skip_for_owner_topics: true` and
+   `skip_for_owner_topics: false`,
    when `render.py --project <copy> --out <empty dir>` runs,
    then it exits non-zero, stderr holds one line starting `render: ` that names `policy.yaml`
    and `skip_for_owner_topics`, and `<empty dir>` is still empty (the policy is checked before
    any file is written). With `--out` pointing at a home rendered earlier, that home's
    `bots/po/SOUL.md` is unchanged. (`yes`/`no`/`on`/`off` unquoted are read by
    `yaml.safe_load` as booleans and behave as `true`/`false`; the docs show only `true` and
-   `false`.)
+   `false`.) Not refused: two `product-go-no-go` items both carrying
+   `skip_for_owner_topics: true` render as on, byte-identical to the render of criterion 2.
 
 ### The label
 
@@ -388,9 +409,15 @@ Terms used below:
       skip_for_owner_topics: true   # opt-in; absent, false or null: off
   ```
   `when` and `why` are unchanged. The key is valid only on the rule with `id:
-  product-go-no-go`; its value must be a YAML boolean or `null`.
+  product-go-no-go`; its value must be a YAML boolean or `null`. Other shapes the owner may
+  leave (an empty file, no `always`, the rule moved, removed or written twice) are handled as
+  in Terms, "Where the key is looked for".
 - **`squad/render.py`:** after filling and parsing the policy, and **before** writing anything
-  in `--out`, read the key (criteria 1-3); expose one placeholder to `squad/bots/po/SOUL.md`
+  in `--out`, read the key (criteria 1-3), as in Terms, "Where the key is looked for": today
+  render only checks that the filled policy parses (`yaml.safe_load`, `squad/render.py`
+  L333-334 on `origin/main`) and reads none of its fields, so every shape that parses renders;
+  the lookup skips what is not a mapping or a list, treats nothing found as off (criterion 1),
+  and reports a refusal as one `render: ` line, never a traceback (criterion 3); expose one placeholder to `squad/bots/po/SOUL.md`
   (for example `{{owner_topic_rule}}`) that fills to the empty string when off and to the
   criterion 9-11 section when on, placed so that the off render is byte-identical to today's;
   when on, add the `owner:topic` entry to the rendered `labels.yaml` (text appended, so the off
