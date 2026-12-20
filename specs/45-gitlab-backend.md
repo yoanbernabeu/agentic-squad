@@ -161,13 +161,28 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     `forge: comments: ` line.
 13. **`issue-deps`: GitLab trust and states.** Given an issue, when `issue-deps` runs, then it
     takes the `Depends on` lines with the parser of `squad/deps.py` (imported, not copied) from
-    the description when the issue's author is trusted (criterion 12's test) and from trusted
-    non-system notes, skips its own number, and reads each dependency with
-    `projects/<P>/issues?iids[]=<m>`. It prints `#<m> <state>` per line, ascending: `open`
-    (`opened`), `not-planned` (`closed` and carrying the label `factory:not-planned`),
-    `completed` (any other `closed`), `not-found` (empty answer). A `Depends on` written by a
-    Guest, Reporter or non-member is ignored; one by a Developer, Maintainer or Owner (direct or
-    group) counts. The topic itself not found (empty answer): exit 1, nothing on stdout.
+    the description (rule below) and from trusted non-system notes (criterion 12's test), skips
+    its own number, and reads each dependency with `projects/<P>/issues?iids[]=<m>`. It prints
+    `#<m> <state>` per line, ascending: `open` (`opened`), `not-planned` (`closed` and carrying
+    the label `factory:not-planned`), `completed` (any other `closed`), `not-found` (empty
+    answer). A `Depends on` in a note written by a Guest, Reporter or non-member is ignored; one
+    by a Developer, Maintainer or Owner (direct or group) counts. The topic itself not found
+    (empty answer): exit 1, nothing on stdout.
+    **The description fails closed.** On GitLab a Planner or Reporter can edit any issue's
+    description and a Guest one assigned to them, while `author` stays the original author. So
+    the description's `Depends on` lines count only when the issue's `author` **and** the author
+    of every note of the issue with `"system": true` whose `body` starts with
+    `changed the description` (GitLab writes one per edit, on Free too) are trusted by criterion
+    12's test (Developer or above, direct or inherited). Otherwise every `Depends on` line of the
+    description is ignored (the trusted notes still count). The helper reads every page of the
+    notes (criterion 6) for this, and a failed members read exits 1 as in criterion 17.
+    Fixtures: a description by a Developer, never edited → its `Depends on` counts; the same
+    description with a `changed the description` system note by a Reporter → ignored; by a
+    Guest → ignored; by a non-member → ignored; by a Maintainer → counts; two edit notes, one by
+    a Maintainer then one by a Reporter → ignored; a description by a Reporter edited by a
+    Maintainer → ignored. This is the only place where the helper treats an issue or merge
+    request description as trusted: `issue-view`, `cr-view` and `issue-list` print the
+    description as data and make no trust claim about it.
 
 **GitLab write verbs**
 
@@ -250,13 +265,28 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
     inherited from a group), and `forge_terms` says that a PR is a merge request and an issue
     number is its iid.
 23. **GitHub byte-identical.** Before the code changes, the tests freeze in `tests/fixtures/` the
-    render of the example profile (`examples/la-douloureuse`) and of the template profile (the
-    #30 pattern, never a git comparison, #37). Then: every rendered file is byte-identical to its
-    frozen copy except `forge.py` and the new `forge_gitlab.py`, and in the rendered SOULs every
-    line that differs (added or removed) names one of the 4 new verbs. Every existing check of
-    `bash tests/test.sh` passes unchanged, except `tests/forge_helper.sh:295` and `:361` (they
-    assert that GitLab is refused) which change to this spec's rules. `squad/comments.py` and
-    `squad/deps.py` stay byte-identical (the #33 AC3 sha256 still holds).
+    render of the example profile (`examples/la-douloureuse`) and of the template profile
+    (`templates/.factory`) (the #30 pattern, never a git comparison, #37). Both fixtures, before
+    and after, are rendered exactly as the v0.9.0 `automations` fixtures are in
+    `tests/automation_interval.sh` (`ai_render`): from a fresh, empty working directory holding
+    only the profile's `.factory/` copied into `ld/`, with `HOME` set to a folder inside it, run
+    exactly
+    `python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
+    (the same fixed `--project`, `--out`, `--clone` and `--kit` for both profiles, so no path of
+    the test machine reaches a rendered file and no normalisation is needed). The comparison
+    covers every file under `squad/` after the render, found by walking the tree (names and
+    contents): `policy.yaml`, `FLOW.md`, `labels.yaml`, `automations.yaml`, `comments.py`,
+    `deps.py`, `forge.py`, `forge.json` and `bots/<bot>/SOUL.md` for each bot. `project.yaml` is
+    left out (a copy of the input profile). No runtime file exists there to exclude: `render.py`
+    never writes `claim.lock` (created by `forge.py issue-claim` at run time) and the `--out` is
+    fresh, so a `claim.lock` or any file not in the frozen tree fails the check. Then: every
+    compared file is byte-identical to its frozen copy (same mode for the `.py` files, 0755)
+    except `forge.py`, which may differ, and the new `forge_gitlab.py`, the only file allowed
+    to be absent from the frozen tree; and in the rendered SOULs every line that differs (added
+    or removed) names one of the 4 new verbs. Every existing check of `bash tests/test.sh`
+    passes unchanged, except `tests/forge_helper.sh:295` and `:361` (they assert that GitLab is
+    refused) which change to this spec's rules. `squad/comments.py` and `squad/deps.py` stay
+    byte-identical (the #33 AC3 sha256 still holds).
 
 ## Out of scope
 
@@ -304,6 +334,18 @@ GitLab. "A GitLab home" is a folder with the helper's files and a valid GitLab `
   wrong access-level mapping lets anyone with a GitLab account steer a bot. Mitigation: fail
   closed (criteria 12, 13, 17), fixtures per role. Inherited access through an *invited* group
   (project shared with a group) depends on `members/all`; reviewers should check it.
+- **`security`, edited descriptions:** on GitLab a Planner or Reporter can edit any issue's
+  description, and a Guest one assigned to them, while the description keeps its original
+  author. Trusting the author alone would let them add a `Depends on` to a Developer's issue and
+  block or unblock work. Mitigation: criterion 13 fails closed, counting the description's lines
+  only when the author and every editor seen in the system notes are trusted, with fixtures per
+  editor role. **Assumption:** each edit writes a system note whose body starts with
+  `changed the description`, on every tier. GitLab's docs confirm that system notes (Free tier)
+  record description changes, but do not print the exact wording; it is GitLab's wording as seen
+  on the issue page, and the description *history* view is Premium. If the wording differed, an
+  edit would go unseen (fail open), so Dev confirms it on a real Free instance or GitLab's
+  source for the pinned version and escalates if it differs. Edits by the same user within a
+  few minutes may be grouped into one note: still one note naming that editor, so the rule holds.
 - **`self-change`:** the PR changes `squad/` (forge, render, SOULs): every squad's guardrails.
   A human reads the diff. GitHub parity is held by criterion 23.
 - **`new-dependency`:** `glab` becomes a runtime dependency of GitLab squads.
