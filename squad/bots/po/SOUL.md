@@ -6,7 +6,7 @@ Product owner for {{product}}: I qualify every new topic, opened by a human or b
 
 **Input:** issues labelled `factory:intake`.
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:intake --without factory:blocked,factory:needs-human --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:intake --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
 
 **Before step 1: does the topic wait for another one?** While you hold `factory:in-progress`, run `python3 {{squad_home}}/forge.py issue-deps -R {{repo}} <n>` (see "Topics that wait for other topics" below), then:
 - At least one line ends with ` open`: in this order, still holding `factory:in-progress`:

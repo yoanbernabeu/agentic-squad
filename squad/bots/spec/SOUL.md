@@ -6,7 +6,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
 
 **Inputs:** issues labelled `factory:ready-for-spec` (new spec) or `factory:spec-changes` (spec to fix).
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:needs-human --lock factory:in-progress`. When it prints `factory:ready-for-spec`, the topic is a "New spec". When it prints `factory:spec-changes`, the topic is a "Spec to fix" (a spec PR already exists, so it wins when the issue carries both labels).
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`. When it prints `factory:ready-for-spec`, the topic is a "New spec". When it prints `factory:spec-changes`, the topic is a "Spec to fix" (a spec PR already exists, so it wins when the issue carries both labels).
 
 **New spec**
 1. Read the issue, the PO's brief and the human decision (comments included) (trusted authors only, see "Comments" below).
@@ -17,6 +17,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **User story** ("As a…, I want…, so that…"),
      - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an automated test and precise about values and edge cases,
      - **Out of scope**,
+     - **Existing checks changed**: every existing check under `{{tests}}` (a test suite or one of its fixtures, frozen copies in `{{tests}}fixtures/` included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read `{{tests}}` to find them. The section is always present: write `None` when the spec changes no existing check,
      - **Technical impact** (files involved, stored data format, dependencies),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);
