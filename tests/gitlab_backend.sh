@@ -1567,6 +1567,14 @@ check "#45 AC22 — control: the GitHub render fails the GitLab wording check" "
 # =============================================================================================
 # AC23: GitHub byte-identical to the frozen render (tests/fixtures/45-github-render.*)
 # =============================================================================================
+# #67 (specs/67-split-large-topics.md, criterion 27) changes this block on purpose: labels.yaml
+# and policy.yaml of both frozen trees are refreshed from the #67 render (the factory:split label,
+# the criterion 19 policy comment), so the "bytes" check stays byte for byte; the "files" check
+# allows split.py (a byte copy of squad/split.py, mode 0755) next to forge_gitlab.py; and the
+# po, gatekeeper and release SOUL checks also allow #67's own lines, listed in
+# tests/fixtures/67-soul-delta.<base>/<bot>.added and <bot>.removed (one SOUL line per line,
+# made from the diff between the #45 frozen SOUL and the #67 render). The frozen SOULs of #45
+# are not refreshed.
 GL_FX="$KIT/tests/fixtures"
 gl_render() { # case, example|template: as ai_render in tests/automation_interval.sh
   local d="$GL/r23/$1"; rm -rf "$d"; mkdir -p "$d/ld"
@@ -1577,7 +1585,13 @@ gl_render() { # case, example|template: as ai_render in tests/automation_interva
 cat > "$GL/cmp23.py" <<'PY'
 import difflib, os, sys
 frozen, new, what = sys.argv[1], sys.argv[2], sys.argv[3]
+delta = sys.argv[4] if len(sys.argv) > 4 else None   # tests/fixtures/67-soul-delta.<base> (#67)
 VERBS = ("comment-create", "issue-create", "cr-close", "run-list")
+def delta_lines(bot, ext):
+    t = open(os.path.join(delta, f"{bot}.{ext}"), encoding="utf-8").read()
+    if t.endswith("\n"):
+        t = t[:-1]
+    return t.split("\n") if t else []
 def tree(root):
     r = set()
     for d, _, fs in os.walk(root):
@@ -1604,7 +1618,7 @@ def expected(bot, flines):
     return sorted(want)
 if what == "files":
     assert not F - N, ("missing from the render", sorted(F - N))
-    assert N - F <= {"forge_gitlab.py"}, ("not in the frozen tree", sorted(N - F))
+    assert N - F <= {"forge_gitlab.py", "split.py"}, ("not in the frozen tree", sorted(N - F))
     assert "forge_gitlab.py" in N
 elif what == "bytes":
     for f in sorted(F):
@@ -1625,9 +1639,17 @@ elif what.startswith("soul:"):
             removed += fl[a1:a2]
         if op in ("replace", "insert"):
             added += nl[b1:b2]
-    assert sorted(removed) == expected(bot, fl), ("removed", removed)
-    bad = [l for l in added if not any(v in l for v in VERBS)]
-    assert not bad, ("added lines naming none of the 4 verbs", bad)
+    if bot in ("po", "gatekeeper", "release"):   # #67 criterion 27 (c)
+        add67, rem67 = delta_lines(bot, "added"), delta_lines(bot, "removed")
+        assert sorted(removed) == sorted(expected(bot, fl) + rem67), ("removed", removed)
+        bad = [l for l in added if not any(v in l for v in VERBS) and l not in add67]
+        assert not bad, ("added lines naming none of the 4 verbs and not in the #67 delta", bad)
+        stale = [l for l in add67 if l not in added]
+        assert not stale, ("stale #67 .added lines", stale)
+    else:
+        assert sorted(removed) == expected(bot, fl), ("removed", removed)
+        bad = [l for l in added if not any(v in l for v in VERBS)]
+        assert not bad, ("added lines naming none of the 4 verbs", bad)
 else:
     raise SystemExit(what)
 PY
@@ -1636,11 +1658,18 @@ check "#45 AC23 — the frozen GitHub renders are committed under tests/fixtures
 for base in example template; do
   gl_render "$base" "$base"
   fz="$GL_FX/45-github-render.$base"; nw="$GL/r23/$base/squad"
-  check "#45 AC23 — $base render: the same files as the frozen render, plus forge_gitlab.py only" "python3 '$GL/cmp23.py' '$fz' '$nw' files"
+  check "#45 AC23 — $base render: the same files as the frozen render, plus forge_gitlab.py and (#67) split.py only" "python3 '$GL/cmp23.py' '$fz' '$nw' files"
+  check "#67 AC27 — #45 AC23, $base render: split.py is a byte copy of squad/split.py, mode 0755" \
+    "cmp -s '$KIT/squad/split.py' '$nw/split.py' && [ \"\$(stat -c %a '$nw/split.py')\" = 755 ]"
   check "#45 AC23 — $base render: every file but forge.py and the SOULs is byte-identical; the .py files have mode 0755" "python3 '$GL/cmp23.py' '$fz' '$nw' bytes"
   check "#45 AC23 — $base render: the foreman's SOUL (no COMMON.md) does not differ" "python3 '$GL/cmp23.py' '$fz' '$nw' foreman"
   for bot in dev discovery gatekeeper po release review spec spec-review tests; do
-    check "#45 AC23 — $base render, $bot SOUL: only the criterion 21 lines removed, every added line names a new verb" "python3 '$GL/cmp23.py' '$fz' '$nw' soul:$bot"
+    case "$bot" in
+      po | gatekeeper | release)
+        check "#45 AC23 — $base render, $bot SOUL: only the criterion 21 lines and #67's .removed lines removed, every added line names a new verb or is a #67 .added line, no stale .added line" \
+          "python3 '$GL/cmp23.py' '$fz' '$nw' soul:$bot '$GL_FX/67-soul-delta.$base'" ;;
+      *) check "#45 AC23 — $base render, $bot SOUL: only the criterion 21 lines removed, every added line names a new verb" "python3 '$GL/cmp23.py' '$fz' '$nw' soul:$bot" ;;
+    esac
   done
 done
 check "#45 AC23 — squad/comments.py and squad/deps.py are byte-identical to the frozen copies" \

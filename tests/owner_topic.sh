@@ -7,6 +7,9 @@
 # "As today" (criterion 1) is read from a frozen copy of today's render, committed under
 # tests/fixtures/render.before-54/ (as #30 does): the example profile rendered with
 # --clone /clone --kit /kit, the --out path written @OUT@. No test reads the kit's history.
+# #67 changes the po, gatekeeper and release SOULs and labels.yaml on purpose (the split of
+# large topics, held by #67 AC27): bots/{po,gatekeeper,release}/SOUL.md and labels.yaml of
+# render.before-54/ are refreshed once from the squad/render.py of #67, as produced.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
