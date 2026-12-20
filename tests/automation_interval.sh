@@ -509,10 +509,17 @@ elif what == "gk-claim":
 elif what == "gk-go":
     b = item(own("gatekeeper"), r"- `human:go`")
     cmds = [c for c in label_cmds(b) if "factory:needs-human" in c[0]]
-    assert len(cmds) == 1, f"{len(cmds)} issue-labels commands on go"
-    rem, add = cmds[0]
-    assert rem == ["factory:needs-human", "human:go", "factory:in-progress"], rem
-    assert add != [""], "no --add of the next label"
+    # One lock-release command, plus at most one #36 unblock command (it also removes
+    # factory:blocked, and maybe factory:in-progress); no other.
+    UNBLOCK = ({"factory:needs-human", "human:go", "factory:blocked"},
+               {"factory:needs-human", "human:go", "factory:blocked", "factory:in-progress"})
+    go = [c for c in cmds if c[0] == ["factory:needs-human", "human:go", "factory:in-progress"]]
+    unblock = [c for c in cmds if len(c[0]) == len(set(c[0])) and set(c[0]) in UNBLOCK]
+    assert len(go) == 1, f"{len(go)} issue-labels --remove factory:needs-human,human:go,factory:in-progress on go: {cmds}"
+    assert len(unblock) <= 1, f"{len(unblock)} unblock commands on go: {cmds}"
+    assert len(cmds) == len(go) + len(unblock), f"other issue-labels commands on go: {cmds}"
+    for rem, add in cmds:
+        assert add != [""], f"no --add of the next label: {rem}"
 elif what == "gk-nogo":
     b = item(own("gatekeeper"), r"- `human:no-go`")
     want = f"issue-labels -R {repo} "
@@ -566,7 +573,7 @@ check "AC13 — every rendered role SOUL: step 2 claims with 'forge.py issue-cla
 check "AC13 — no issue-labels command in a rendered SOUL, FLOW.md or automations.yaml adds factory:in-progress" "ai_soul '$AI_OUT' noadd"
 check "AC13 — control: the scan catches 'issue-labels … --add factory:in-progress'" "ai_soul '$AI_OUT' noadd-control"
 check "AC14 — gatekeeper Input 2 claims with 'issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress' before reading the marker; exit 4 → skip" "ai_soul '$AI_OUT' gk-claim"
-check "AC14 — gatekeeper human:go: one issue-labels removes factory:needs-human,human:go,factory:in-progress and adds the next label" "ai_soul '$AI_OUT' gk-go"
+check "AC14 — gatekeeper human:go: one issue-labels removes factory:needs-human,human:go,factory:in-progress and adds the next label; the only other one allowed is #36's unblock (… factory:blocked, maybe factory:in-progress, --add)" "ai_soul '$AI_OUT' gk-go"
 check "AC14 — gatekeeper human:no-go: removes factory:needs-human,human:no-go,factory:in-progress before issue-close" "ai_soul '$AI_OUT' gk-nogo"
 check "AC15 — discovery claims each feedback issue with 'issue-claim … --with support --without support:triaged --lock factory:in-progress' before reading; exit 4 → skip" "ai_soul '$AI_OUT' disc-claim:support"
 check "AC15 — discovery removes factory:in-progress in the issue-labels that adds support:triaged (step 5 and 'cannot understand', before issue-close)" "ai_soul '$AI_OUT' disc-release:support"

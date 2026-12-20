@@ -400,8 +400,21 @@ for i in $(seq 0 9); do
   check "#36 AC11 — $name: one gh call, the #33 AC10 argv with '${td_searches[$i]#* }' in the search" \
     "fg_log_is td${i} issue list -R $FG_R --state open --search '${td_searches[$i]}' --json number -q .[0].number"
 done
-check "#36 AC11 — Relay human decisions: the precheck is unchanged, byte for byte" \
-  "[ \"\$(yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml')\" = \"python3 $TD_OUT/forge.py issue-count -R $FG_R --with factory:needs-human --any human:go,human:no-go | grep -qv '^0\$'\" ]"
+# The Relay precheck must keep picking up a blocked topic's answer: it may skip only the issues
+# locked by factory:in-progress (#40), never factory:blocked ones.
+td_relay_ok() { # td_relay_ok PRECHECK OUT: the #33 Relay precheck, with or without ' --without factory:in-progress'
+  local base="python3 $2/forge.py issue-count -R $FG_R --with factory:needs-human --any human:go,human:no-go"
+  [ "$1" = "$base | grep -qv '^0\$'" ] || [ "$1" = "$base --without factory:in-progress | grep -qv '^0\$'" ]
+}
+td_relay_without() { # td_relay_without PRECHECK: no --without, or exactly one '--without factory:in-progress'
+  python3 - "$1" <<'PY'
+import re, sys
+w = re.findall(r"--without(?:=|\s+)(\S*)", sys.argv[1])
+assert w in ([], ["factory:in-progress"]), w
+PY
+}
+check "#36 AC11 — Relay human decisions: the precheck is the #33 one byte for byte, or the same with ' --without factory:in-progress' (#40) before '| grep'" \
+  "td_relay_ok \"\$(yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml')\" '$TD_OUT'"
 check "#36 AC11 — exactly nine prechecks name factory:blocked" \
   "[ \"\$(yq -r '.automations[].precheck' '$TD_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
 
@@ -539,7 +552,12 @@ elif what == "relay":
     sec = t[find(t, "**Input 2"):find(t, "**My escalations**")]
     n = norm(sec)
     assert "<!-- factory:unblock -->" in n, "Input 2 lacks the unblock marker"
-    assert re.search(re.escape(F + f"issue-labels -R {repo} <") + r"[a-z]+" + re.escape("> --remove factory:needs-human,human:go,factory:blocked --add <next>"), n), "Input 2 lacks the one issue-labels command"
+    # The unblock command removes factory:needs-human, human:go and factory:blocked, and may also
+    # remove the factory:in-progress lock (#40); nothing else, each once.
+    UNBLOCK = ({"factory:needs-human", "human:go", "factory:blocked"},
+               {"factory:needs-human", "human:go", "factory:blocked", "factory:in-progress"})
+    rems = [m.group(1).split(",") for m in re.finditer(re.escape(F + f"issue-labels -R {repo} <") + r"[a-z]+" + r"> --remove (\S+) --add <next>", n)]
+    assert any(len(r) == len(set(r)) and set(r) in UNBLOCK for r in rems), "Input 2 lacks the one issue-labels command"
     sents = re.split(r"(?<=[.!?])\s+", n)
     assert any("never" in s and "factory:blocked" in s and "marker" in s for s in sents), "no 'without the marker, factory:blocked is never removed'"
 else:
@@ -567,9 +585,9 @@ check "#36 AC14 — release: the waiting-topics scan, after 'Close the loop', wi
 check "#36 AC14 — gatekeeper: the waiting-topics scan, after the no-go's feedback issues, with every branch of the spec" "ts scan:gatekeeper"
 check "#36 AC14 — release and gatekeeper describe the scan in the same words (but the Unblocked heading)" "ts same"
 
-check "#36 AC15 — gatekeeper Input 2: with <!-- factory:unblock -->, one issue-labels --remove factory:needs-human,human:go,factory:blocked --add <next>; never otherwise" "ts relay"
-check "#36 AC15 — the relay precheck still picks up a blocked topic's answer (no --without, unchanged)" \
-  "! yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml' | grep -q -- '--without'"
+check "#36 AC15 — gatekeeper Input 2: with <!-- factory:unblock -->, one issue-labels --remove factory:needs-human,human:go,factory:blocked (and maybe factory:in-progress) --add <next>; never otherwise" "ts relay"
+check "#36 AC15 — the relay precheck still picks up a blocked topic's answer (no --without, or only '--without factory:in-progress'; never factory:blocked)" \
+  "td_relay_without \"\$(yq -r '.automations[5].precheck' '$TD_OUT/automations.yaml')\""
 
 # --- AC16: the decision table, end to end -----------------------------------------------------
 # decide <case> <needs-human yes|no>: criterion 14's rules on issue-deps' output and exit code.
