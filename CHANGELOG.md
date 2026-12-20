@@ -3,6 +3,16 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Fixed
+- The guard now checks merge commits. A merge is checked on what its author changed on top of
+  git's automatic merge (conflict resolutions and extra changes), against the author's lane; a
+  roleless merge on a squad branch is held to the dev's lane, an octopus merge fails, and git 2.36
+  or later is needed. Owners: copy the template into your repo's `.github/workflows/`
+  (`cp templates/.github/workflows/factory-guard.yml .github/workflows/factory-guard.yml`).
+  ([#48](https://github.com/yoanbernabeu/agentic-squad/issues/48))
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

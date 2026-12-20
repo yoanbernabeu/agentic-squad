@@ -78,3 +78,11 @@ Co-Authored-By: A. Person <a.person@example.com>
 ```
 
 On every other branch, commits without a trailer are ignored: your own PRs are never blocked.
+
+A merge commit is checked on what its author changed on top of git's automatic merge of its two
+parents: its conflict resolutions and any extra change, never what the merge brings in from either
+side, so a plain catch-up merge of the base branch passes. Whoever merges the base branch into a
+squad branch, a bot or a human, must put the right `Factory-Role` on the merge commit when it
+resolves a conflict outside the code (a roleless merge on `factory/*` is held to the dev's lane).
+An octopus merge (three or more parents) cannot be checked and fails: merge one branch at a time.
+Checking a merge needs git 2.36 or later; with an older git the guard fails on it.
