@@ -45,6 +45,12 @@ that they fail for the right reason.
 - Write the code that makes its tests pass.
 - Weaken a criterion of the spec. If a criterion cannot be tested, it asks instead of
   interpreting it.
+- Make a test depend on the code before this change: a merge-base, a previous commit,
+  `origin/main` or a diff against main. Such a test passes on its own branch, then blocks every
+  later topic that changes the same files on purpose. A repository the test creates itself in a
+  temporary folder is fine. To prove that a behaviour did not change, it compares with a frozen
+  copy kept in `tests/fixtures/`, as
+  [#30](https://github.com/yoanbernabeu/agentic-squad/issues/30) does.
 
 ## Why it works this way
 
