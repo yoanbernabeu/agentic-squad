@@ -212,12 +212,25 @@ test('shows the topics that wait for another one apart, with what they wait for'
   const blocked = html.slice(html.indexOf('id="blocked-title"'))
   assert.ok(blocked.includes('Waiting for another topic<span class="count">2</span>'))
   assert.ok(blocked.includes('<li class="topic blocked" id="topic-46">'))
-  assert.ok(blocked.includes('waits for <a href="https://github.com/acme/shop/issues/45" data-external>#45</a> to ship'))
-  assert.ok(blocked.includes('#45</a> and <a href="https://github.com/acme/shop/issues/46" data-external>#46</a> to ship'))
-  assert.ok(!blocked.includes('next: po'), 'no bot takes it meanwhile')
+  assert.ok(blocked.includes('<a class="dep off" href="https://github.com/acme/shop/issues/45" data-external><span class="dep-num">#45</span><span class="dep-state">not on the line</span></a>'))
+  assert.ok(blocked.includes('<a class="dep wait" href="https://github.com/acme/shop/issues/46" data-external><span class="dep-num">#46</span><span class="dep-state">waiting too</span></a>'), 'a dependency that waits too says so')
+  assert.ok(!blocked.includes('next: po') && !blocked.includes('class="pips"'), 'no bot takes it meanwhile, no track of steps')
 })
 
 test('says nothing of a section for blocked topics when there is none', () => {
   const html = render(ok([issue(48, ['factory:intake'])]), NOW)
   assert.ok(!html.includes('Waiting for another topic'))
+})
+
+test('says where each topic a blocked one waits for stands now', () => {
+  const html = render(
+    ok([
+      issue(45, ['factory:ready-for-spec', 'factory:in-progress']),
+      issue(41, ['factory:needs-human'], { timelineItems: { nodes: [labeled('factory:spec-review', '2026-12-13T09:00:00Z')] } }),
+      issue(46, ['factory:intake', 'factory:blocked'], { body: 'Depends on #45 and #41' })
+    ]),
+    NOW
+  )
+  assert.ok(html.includes('<span class="dep-num">#45</span><span class="dep-state">Spec, at work</span>'))
+  assert.ok(html.includes('<a class="dep needs" href="https://github.com/acme/shop/issues/41" data-external><span class="dep-num">#41</span><span class="dep-state">needs you</span></a>'))
 })

@@ -73,17 +73,6 @@ function moved(card: Card, ui: Ui): string {
           : `from ${stationTitle(m.from)}`
 }
 
-/** "waits for #45 and #46": the topics a blocked topic waits for, linked when on GitHub. */
-function waitsFor(card: Card): string {
-  const refs = card.waitsFor ?? []
-  if (refs.length === 0) return 'waits for another topic to ship'
-  const base = card.url.replace(/\/\d+$/, '/')
-  const one = (n: number) => link(`${base}${n}`, `#${n}`)
-  const list =
-    refs.length === 1 ? one(refs[0]) : `${refs.slice(0, -1).map(one).join(', ')} and ${one(refs[refs.length - 1])}`
-  return `waits for ${list} to ship`
-}
-
 /** The one line under a topic's title: who has it, what is wrong, its PR, what changed. */
 function subline(card: Card, now: number, ui: Ui, step: string | null): string {
   const who = card.decided
@@ -95,7 +84,7 @@ function subline(card: Card, now: number, ui: Ui, step: string | null): string {
           ? `<span class="doing">${card.bot} is working on it</span>`
           : `next: ${card.bot}`
         : 'waiting for the next step'
-  const parts = [card.waitsFor && !card.needsYou && !card.working ? waitsFor(card) : who]
+  const parts = [who]
   if (card.gateCheck && !card.needsYou) parts.push('release check')
   if (card.flags.includes('stuck')) parts.push(`<span class="bad">here for ${duration(now - card.since)}</span>`)
   // Only what is not as it should be: a PR in draft with checks passing is the normal course, and
@@ -130,7 +119,7 @@ const ICONS = {
   needs: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>',
   wrong: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M6 3.2v3.3M6 8.4v.1" class="glyph"/></svg>',
   queued: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>',
-  blocked: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" class="dashed"/></svg>',
+  blocked: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" class="dashed"/><path d="M4.8 4.2v3.6M7.2 4.2v3.6" class="pause"/></svg>',
   shipped: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M3.6 6.2l1.6 1.6 3.2-3.4" class="glyph"/></svg>',
   outside: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>'
 } as const
@@ -158,6 +147,49 @@ function pips(step: string | null): string {
   return `<span class="where"><span class="pips">${STATIONS.map(
     (_, i) => `<i class="${i < at ? 'done' : i === at ? 'here' : ''}">${tip(i)}</i>`
   ).join('')}</span><span class="step-name" title="${esc(at < 0 ? name : `Step ${at + 1} of ${STATIONS.length}: ${name}`)}">${esc(name)}</span></span>`
+}
+
+/** Where a topic another one waits for stands now, as the board knows it. */
+export type DepState = { label: string; tone: 'work' | 'needs' | 'wait' | 'done' | 'off' }
+type DepLookup = (n: number) => DepState
+
+function depLookup(board: Board): DepLookup {
+  return (n) => {
+    if (board.waiting.some((c) => c.number === n)) return { label: 'needs you', tone: 'needs' }
+    for (const s of board.stations) {
+      const c = s.cards.find((x) => x.number === n)
+      if (!c) continue
+      if (c.waitsFor && !c.working) return { label: 'waiting too', tone: 'wait' }
+      return { label: c.working ? `${s.title}, at work` : s.title, tone: 'work' }
+    }
+    const shipped = board.shipped.find((x) => x.number === n)
+    if (shipped) return { label: shipped.version ? `shipped in ${shipped.version}` : 'shipped', tone: 'done' }
+    return { label: 'not on the line', tone: 'off' }
+  }
+}
+
+/** A topic waiting for others: what it waits for, each with where it stands now, instead of the
+ *  track of steps (it has not started). */
+function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup): string {
+  const base = card.url.replace(/\/\d+$/, '/')
+  const refs = card.waitsFor ?? []
+  const chips = refs.length
+    ? refs
+        .map((n) => {
+          const d = dep(n)
+          return `<a class="dep ${d.tone}" href="${esc(safeUrl(`${base}${n}`))}" data-external><span class="dep-num">#${n}</span><span class="dep-state">${esc(d.label)}</span></a>`
+        })
+        .join('')
+    : '<span class="dep off"><span class="dep-state">another topic</span></span>'
+  const m = moved(card, ui)
+  return `<li class="topic blocked" id="topic-${card.number}">
+  <a class="row" href="${esc(safeUrl(card.url))}" data-external>
+    ${mark('blocked')}
+    <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
+    <span class="age" title="Waiting for ${duration(now - card.since)}">${age(now - card.since)}</span>
+  </a>
+  <p class="sub deps"><span class="after">after</span>${chips}${m ? `<span class="new">${esc(m)}</span>` : ''}</p>
+</li>`
 }
 
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
@@ -270,7 +302,7 @@ function focus(board: Board, now: number, ui: Ui): string {
       ? `
 <section class="focus blocked-block" aria-labelledby="blocked-title">
   <h2 id="blocked-title">Waiting for another topic<span class="count">${blocked.length}</span></h2>
-  <ul class="topics">${blocked.map((c) => topic(c, now, ui, stepOf(c))).join('')}</ul>
+  <ul class="topics">${blocked.map((c) => blockedTopic(c, now, ui, depLookup(board))).join('')}</ul>
 </section>`
       : ''
   }`
