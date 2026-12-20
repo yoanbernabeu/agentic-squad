@@ -25,7 +25,8 @@ bots' instructions again from the kit and your files, and updates the automation
 | `bot_prefix` | Optional. Several squads on one server? With `shop`, the bots are `shop-foreman`, `shop-po`, `shop-dev`…, the squad is rendered into its own folder `~/.squad-shop`, and its automations are named `shop: Triage feedback`, `shop: Implement`… An unprefixed squad stays in `~/.squad`, with the automation names unchanged. A prefixed squad that an older kit rendered into `~/.squad` moves to its own folder on its next "update" + "sync", and its automations are renamed, by themselves. |
 | `schedule.every_minutes` | Optional. How many minutes the squad waits between two looks for work. Absent, the defaults stay: every 3 minutes, Relay human decisions every 2 and Triage feedback every 10. Set, it applies to all ten automations, those two included. Allowed: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60; any other value stops the render. Takes effect on the next sync. At 1 minute the 10 prechecks make about 600 GitHub API calls per hour, shared by every squad that uses the same `gh` token (5,000 per hour): with several squads, pick a larger value. |
 | `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, generated files and lockfiles aside, waits for your decision before release. |
-| `agent`, `model` | The agent CLI and the model every bot and worker runs. |
+| `agent`, `model` | The agent CLI and the model: the default for every role and its workers. The role overrides go under `roles`. The server's own default model (a bot's chat when you write to it) stays `model`. |
+| `roles` | Optional. An agent and a model per role (the squad's bots except the foreman, which you create by hand in Orca): `agent` and `model` for the role's bot and its automations, `workers.agent` and `workers.model` for the workers it starts. What you leave out falls back: the bot's `agent` and `model` to the top-level ones, the workers' to the bot's. The names are letters, digits and `. _ : / @ + -`. A changed agent of an existing bot is only warned about at the next sync: the bot keeps its old agent, the kit never re-creates it. The install checks that every agent is installed and signed in (`squad/agents.sh check`). A role whose agent changes needs a model that agent runs: render does not check that pairing. See [Agent and model per role](#agent-and-model-per-role). |
 | `paths.specs`, `paths.tests` | Where specs and tests live. Each has one owner: only the spec bot writes specs, only the tests bot writes tests. |
 | `paths.protected` | Paths no bot ever edits. The CI workflows and `.factory/` itself are protected by default. |
 | `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. |
@@ -34,6 +35,30 @@ bots' instructions again from the kit and your files, and updates the automation
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
 | `forge` | Optional. Where the repo is hosted: `type` and `url`. Only `github` with `https://github.com` is supported for now, and it is the default when the key is absent. Every forge call of the squad goes through one helper, `forge.py`, rendered into the squad's home with a `forge.json`; any other value stops the render. |
+
+## Agent and model per role
+
+Each role runs the top-level `agent` and `model` unless `roles` says otherwise. Two examples,
+neither of them the default (a profile without `roles` keeps one agent and one model for
+everything). A review on another model:
+
+```yaml
+roles:
+  review:
+    model: claude-fable-5-2
+```
+
+The gatekeeper's two automations on a cheaper model:
+
+```yaml
+roles:
+  gatekeeper:
+    model: claude-haiku-5-5
+```
+
+A role's `workers` key changes only the workers it starts (for instance
+`dev: {workers: {agent: codex, model: gpt-5.5}}`): its bot keeps its own agent and model. The kit
+installs only Claude: any other agent is yours to install and sign in on the server.
 
 ## The policy
 
