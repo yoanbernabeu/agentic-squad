@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.16.0] - 2026-12-20
 
 ### Added
 - Your own topics can skip the Go. Add `skip_for_owner_topics: true` to the `product-go-no-go`
