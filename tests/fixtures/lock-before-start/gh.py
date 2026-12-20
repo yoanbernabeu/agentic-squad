@@ -18,6 +18,7 @@ It answers only these calls (anything else exits 99):
   issue list -R <repo> --state open --label <l> --limit 1000 --json number,labels
   issue view <n> -R <repo> --json state,labels
   issue edit <n> -R <repo> --add-label <l>   |   issue edit <n> -R <repo> --remove-label <l>
+  issue edit <n> -R <repo> --remove-label <l,...> --add-label <l,...>   (#71: both, comma lists)
 """
 import fcntl
 import json
@@ -101,9 +102,10 @@ if A[:2] == ["issue", "view"]:
     sys.exit(0)
 
 if A[:2] == ["issue", "edit"]:
-    if len(A) != 7 or A[3] != "-R" or A[5] not in ("--add-label", "--remove-label"):
+    if len(A) not in (7, 9) or A[3] != "-R" or any(A[k] not in ("--add-label", "--remove-label") for k in range(5, len(A), 2)):
         bad("unexpected issue edit")
-    n, opt, label = A[2], A[5], A[6]
+    n = A[2]
+    pairs = [(A[k], A[k + 1]) for k in range(5, len(A), 2)]
     if has("editrc"):
         sys.stderr.write("gh: edit failed\n")
         sys.exit(int(lines("editrc")[0]))
@@ -113,10 +115,12 @@ if A[:2] == ["issue", "edit"]:
         sys.stderr.write(f"GraphQL: Could not resolve to an issue with the number of {n}.\n")
         sys.exit(1)
     names = issues[n]["labels"]
-    if opt == "--add-label" and label not in names:
-        names.append(label)
-    if opt == "--remove-label" and label in names:
-        names.remove(label)
+    for opt, value in pairs:
+        for label in value.split(","):
+            if opt == "--add-label" and label not in names:
+                names.append(label)
+            if opt == "--remove-label" and label in names:
+                names.remove(label)
     with open(path("issues.json.tmp"), "w") as f:
         json.dump(issues, f)
     os.replace(path("issues.json.tmp"), path("issues.json"))
