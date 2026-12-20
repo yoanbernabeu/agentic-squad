@@ -744,6 +744,7 @@ source "$KIT/tests/automation_interval.sh"
 source "$KIT/tests/lock_before_start.sh"
 source "$KIT/tests/board_web.sh"
 source "$KIT/tests/agent_per_role.sh"
+source "$KIT/tests/declared_checks.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo
