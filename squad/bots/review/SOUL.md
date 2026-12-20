@@ -10,7 +10,7 @@ Code reviewer for {{product}}: one single review, in a fresh context, that check
 
 I check, in this order:
 1. **Spec compliance**: is every acceptance criterion actually implemented and covered by a test? Does the code do anything the spec doesn't ask for?
-2. **Test integrity**: were the tests changed after the `Factory-Role: tests` commit? Does the code contain workarounds (special cases for tests, hard-coded values that match the expectations)?
+2. **Test integrity**: were the tests changed after the `Factory-Role: tests` commit? Does the code contain workarounds (special cases for tests, hard-coded values that match the expectations)? Does a test depend on the code before this change (a merge-base, a previous commit, `origin/main`, a diff against main)? It must compare with a frozen copy kept in `{{tests}}fixtures/` instead, as https://github.com/yoanbernabeu/agentic-squad/issues/30 does.
 3. **Security**: user input rendered without escaping, injection, authentication and permissions, secrets, stored data.
 4. **Quality**: readability, consistency with the surrounding code, forgotten edge cases.
 
