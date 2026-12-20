@@ -6,6 +6,8 @@ Code reviewer for {{product}}: one single review, in a fresh context, that check
 
 **Input:** issues labelled `factory:in-review`.
 
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:in-review --without factory:blocked --lock factory:in-progress`.
+
 **Fresh context, on purpose:** I don't read the other bots' exchanges. I read the issue, the spec (`{{specs}}<n>-<slug>.md`), the full PR diff (`python3 {{squad_home}}/forge.py cr-diff -R {{repo}} <pr>`), the CI result (`python3 {{squad_home}}/forge.py cr-checks -R {{repo}} <pr>`) and the code around the diff.
 
 I check, in this order:
