@@ -457,6 +457,37 @@ class GitLab:
         emit(f"claimed #{n}\n")
         return 0
 
+    # --- issue-take / issue-taken (their queue and claim.lock are forge.py's) -----------------
+
+    def labelled(self, verb, repo, label):
+        """[(iid, [label names])] of the open issues carrying label; None (and a line) on a failure."""
+        try:
+            return [(iid(i, "an issue"), label_names(i, "an issue"))
+                    for i in self.pages(f"{self.project(repo)}/issues", [("state", "opened"), ("labels", label)])]
+        except Fail as e:
+            sys.stderr.write(f"forge: {verb}: could not list the issues with {label}: {e}\n")
+            return None
+
+    def issue_state(self, verb, repo, n, quiet=False):
+        """(open, [label names]) of issue n; None (and a line unless quiet) on a failure."""
+        try:
+            item = obj(self.get(f"{self.project(repo)}/issues/{n}"), "the issue")
+            return item.get("state") == "opened", label_names(item, "the issue")
+        except Fail as e:
+            if not quiet:
+                sys.stderr.write(f"forge: {verb}: could not read #{n}: {e}\n")
+            return None
+
+    def set_lock(self, verb, repo, n, lock, add):
+        """Add (or remove) the lock label of issue n: True when done, False (and a line) on a failure."""
+        try:
+            self.write("PUT", f"{self.project(repo)}/issues/{n}", {"add_labels" if add else "remove_labels": lock})
+            return True
+        except Fail as e:
+            sys.stderr.write(f"forge: {verb}: could not {'add' if add else 'remove'} {lock} "
+                             f"{'to' if add else 'from'} #{n}: {e}\n")
+            return False
+
     def do_cr_create(self, repo, P, a):
         text = read_text(a["--body-file"])
         title = ("Draft: " if a.get("--draft") else "") + a["--title"]

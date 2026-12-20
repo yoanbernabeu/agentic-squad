@@ -269,11 +269,7 @@ def load_project(path):
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
     every_minutes_of(path, data)
     check_owner_language(path, data)
-<<<<<<< b22d01f (feat: add a GitLab backend to the forge helper)
-=======
-    forge_of(path, data)
     check_roles(path, data)
->>>>>>> d67d591 (feat: lock the topic in the precheck before the bot starts (#43))
     return data
 
 

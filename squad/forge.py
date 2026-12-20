@@ -595,6 +595,8 @@ def call(verb, argv, stdout=subprocess.PIPE):
 
 def read_issue(verb, backend, repo, n):
     """(open, [label names]) of issue n, re-read from the forge; None when it cannot be read."""
+    if hasattr(backend, "issue_state"):
+        return backend.issue_state(verb, repo, n, quiet=True)
     proc = call(verb, backend.claim_read(repo, str(n)))
     if proc is None or proc.returncode != 0:
         return None
@@ -602,6 +604,21 @@ def read_issue(verb, backend, repo, n):
         return backend.claim_state(proc.stdout)
     except (ValueError, TypeError, KeyError):
         return None
+
+
+def took(verb, queue, anys, n):
+    """issue-take, once #n is locked: record it in the queue under its --any key."""
+    queue = {k: [x for x in v if x != n] for k, v in queue.items()}
+    key = queue_key(anys)
+    queue[key] = queue.get(key, []) + [n]
+    try:
+        save_queue(queue)
+    except OSError as e:
+        sys.stderr.write(f"forge: {verb}: #{n} is locked but {QUEUE} cannot be written: "
+                         f"{e.strerror or type(e).__name__}\n")
+        return 1
+    print(f"claimed #{n}", flush=True)
+    return 0
 
 
 def take(backend, repo, a):
@@ -614,6 +631,14 @@ def take(backend, repo, a):
     # The list is read before the lock, to keep each hold short; the lock check is the re-read.
     candidates = set()
     for label in anys:
+        if hasattr(backend, "labelled"):
+            issues = backend.labelled(verb, repo, label)
+            if issues is None:
+                return 1
+            for n, names in issues:
+                if any(x in names for x in anys) and not any(x in names for x in without) and lock not in names:
+                    candidates.add(n)
+            continue
         proc = call(verb, backend.take_list(repo, label))
         if proc is None:
             return 1
@@ -634,6 +659,19 @@ def take(backend, repo, a):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         for n in sorted(candidates):
+            if hasattr(backend, "issue_state"):
+                state = backend.issue_state(verb, repo, n)
+                if state is None:
+                    return 1
+                if not_free(*state, {"--with": [], "--any": anys, "--without": without, "--lock": lock}):
+                    continue
+                try:
+                    queue, _ = load_queue()
+                except BadQueue:
+                    return bad_queue()
+                if not backend.set_lock(verb, repo, n, lock, add=True):
+                    return 1
+                return took(verb, queue, anys, n)
             proc = call(verb, backend.claim_read(repo, str(n)))
             if proc is None:
                 return 1
@@ -657,17 +695,7 @@ def take(backend, repo, a):
             if proc.returncode != 0:
                 sys.stderr.write(f"forge: {verb}: could not add {lock} to #{n}\n")
                 return 1
-            queue = {k: [x for x in v if x != n] for k, v in queue.items()}
-            key = queue_key(anys)
-            queue[key] = queue.get(key, []) + [n]
-            try:
-                save_queue(queue)
-            except OSError as e:
-                sys.stderr.write(f"forge: {verb}: #{n} is locked but {QUEUE} cannot be written: "
-                                 f"{e.strerror or type(e).__name__}\n")
-                return 1
-            print(f"claimed #{n}", flush=True)
-            return 0
+            return took(verb, queue, anys, n)
         sys.stderr.write(f"forge: {verb}: no free issue with {','.join(anys)}\n")
         return 4
     finally:
@@ -705,9 +733,13 @@ def taken(backend, repo, a):
                     break
                 if mine:
                     # Blocked after its precheck took it: release the lock the precheck took.
-                    proc = call(verb, backend.take_release(repo, str(n), lock), stdout=sys.stderr.fileno())
-                    if proc is None or proc.returncode != 0:
-                        state = None
+                    if hasattr(backend, "set_lock"):
+                        if not backend.set_lock(verb, repo, n, lock, add=False):
+                            state = None
+                    else:
+                        proc = call(verb, backend.take_release(repo, str(n), lock), stdout=sys.stderr.fileno())
+                        if proc is None or proc.returncode != 0:
+                            state = None
                 if state is not None:
                     order.remove(n)
                     continue
@@ -758,15 +790,12 @@ def main(argv):
         return 3
     if verb == "issue-claim":
         return claim(backend, repo, args)
-<<<<<<< b22d01f (feat: add a GitLab backend to the forge helper)
-    if hasattr(backend, "run"):
-        return backend.run(verb, repo, args)
-=======
     if verb == "issue-take":
         return take(backend, repo, args)
     if verb == "issue-taken":
         return taken(backend, repo, args)
->>>>>>> d67d591 (feat: lock the topic in the precheck before the bot starts (#43))
+    if hasattr(backend, "run"):
+        return backend.run(verb, repo, args)
     command = backend.command(verb, repo, args)
     try:
         proc = subprocess.run(command, check=False)
