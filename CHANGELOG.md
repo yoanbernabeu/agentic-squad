@@ -3,6 +3,17 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Added
+- Your own topics can skip the Go. Add `skip_for_owner_topics: true` to the `product-go-no-go`
+  rule of `.factory/policy.yaml` (off by default), then label a topic you opened `owner:topic`,
+  by hand: when its brief is size S or M, a Go, with no question and no other rule, the PO sends
+  it straight to spec and says why in the brief. The check is a new read-only forge helper verb,
+  `issue-owner-topic`, that fails closed; `forge.py` refuses to add `owner:topic`. See
+  docs/bots/po.md. ([#54](https://github.com/yoanbernabeu/agentic-squad/issues/54))
+- Upgrading: run "update" then "sync" as usual. Nothing changes unless you turn the key on.
+
 ## [0.15.0] - 2026-12-20
 
 ### Fixed

@@ -9,6 +9,7 @@ everything the foreman installs into an output directory:
     <out>/labels.yaml    <out>/automations.yaml
     <out>/comments.py    (the trusted-comments helper, copied as is)
     <out>/deps.py        (the topic-dependencies helper, copied as is: `forge.py issue-deps`)
+    <out>/owner.py       (the owner's-topic check, copied as is: `forge.py issue-owner-topic`)
     <out>/forge.py       (the forge helper, copied as is: every forge call of the squad)
     <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
@@ -40,6 +41,11 @@ LANGUAGE_SHAPE = re.compile(r"L[LM]*(?:SL[LM]*)*")
 # The forges forge.py has a backend for, and the instance URLs each one accepts.
 FORGES = {"github": ("https://github.com",)}
 FORGE_DEFAULT = {"type": "github", "url": "https://github.com"}
+# The policy's opt-in exception to product-go-no-go (#54), and the label it adds when on.
+OWNER_TOPICS_KEY = "skip_for_owner_topics"
+OWNER_TOPICS_RULE = "product-go-no-go"
+OWNER_TOPICS_LABEL = ('  - { name: "owner:topic",               color: "0052cc", '
+                      'description: "Added by the owner, by hand: my own topic (po may skip the Go)" }\n')
 # An agent or model name of `roles`: it ends up in shell commands, so no space, quote or sign.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]*")
 NAME_RULE = "must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit"
@@ -336,6 +342,45 @@ def variables(p, clone, squad_home, kit):
     }
 
 
+def owner_topics(data):
+    """Whether the policy turns skip_for_owner_topics on. Refuses a value or a place it cannot take.
+
+    The key is looked for on every mapping item of every top-level list; anything else is skipped.
+    """
+    where = f"policy.yaml: {OWNER_TOPICS_KEY}"
+    found = set()
+    sections = data.items() if isinstance(data, dict) else ()
+    for section, items in sections:
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or OWNER_TOPICS_KEY not in item:
+                continue
+            rule = item.get("id")
+            if not (isinstance(rule, str) and rule == OWNER_TOPICS_RULE):
+                fail(f"{where} is only allowed on the rule {OWNER_TOPICS_RULE}, found on {rule!r} in {section!r}")
+            value = item[OWNER_TOPICS_KEY]
+            if value is not None and not isinstance(value, bool):
+                fail(f"{where} must be true or false, got {value!r}")
+            found.add(bool(value))
+    if len(found) > 1:
+        fail(f"{where} is set both on and off on two {OWNER_TOPICS_RULE} rules: keep one")
+    return found == {True}
+
+
+def load_policy(project, here, values):
+    """The filled policy text and whether skip_for_owner_topics is on. Nothing is written."""
+    policy = project / ".factory" / "policy.yaml"
+    if not policy.exists():
+        policy = here.parent / "templates" / ".factory" / "policy.yaml"
+    text = fill(policy.read_text(), values, "policy.yaml")
+    try:
+        data = yaml.safe_load(text)  # must still parse once filled
+    except yaml.YAMLError as e:
+        fail(f"policy.yaml does not parse once filled: {' '.join(str(e).split())}")
+    return text, owner_topics(data)
+
+
 def fill(text, values, where):
     def sub(m):
         key = m.group(1)
@@ -379,6 +424,11 @@ def main():
         ap.error("--out is required")
     clone = a.clone or str(a.project.resolve())
     v = variables(p, clone, str(a.out), a.kit)
+    policy_text, skip_owner_topics = load_policy(a.project, here, v)
+    v["owner_topic_rule"] = ""
+    if skip_owner_topics:
+        section = (here / "bots" / "po" / "OWNER_TOPICS.md").read_text().rstrip("\n")
+        v["owner_topic_rule"] = fill(section, v, "bots/po/OWNER_TOPICS.md")
 
     out = a.out
     guard(out, p)
@@ -401,6 +451,8 @@ def main():
 
     for name in ("labels.yaml", "automations.yaml", "FLOW.md"):
         text = fill((here / name).read_text(), v, name)
+        if name == "labels.yaml" and skip_owner_topics:
+            text = text.rstrip("\n") + "\n" + OWNER_TOPICS_LABEL
         if name.endswith(".yaml"):
             data = yaml.safe_load(text)  # must still parse once filled
             if name == "automations.yaml":
@@ -422,17 +474,14 @@ def main():
                 text = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=200)
         (out / name).write_text(text)
 
-    policy = a.project / ".factory" / "policy.yaml"
-    if not policy.exists():
-        policy = here.parent / "templates" / ".factory" / "policy.yaml"
-    policy_text = fill(policy.read_text(), v, "policy.yaml")
-    yaml.safe_load(policy_text)  # must still parse once filled
     (out / "policy.yaml").write_text(policy_text)
     shutil.copyfile(project_file, out / "project.yaml")
     shutil.copyfile(here / "comments.py", out / "comments.py")
     (out / "comments.py").chmod(0o755)
     shutil.copyfile(here / "deps.py", out / "deps.py")
     (out / "deps.py").chmod(0o755)
+    shutil.copyfile(here / "owner.py", out / "owner.py")
+    (out / "owner.py").chmod(0o755)
     shutil.copyfile(here / "forge.py", out / "forge.py")
     (out / "forge.py").chmod(0o755)
     (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")
