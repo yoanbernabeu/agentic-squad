@@ -3,15 +3,18 @@
 ## Context
 
 Issue: https://github.com/yoanbernabeu/agentic-squad/issues/62. Human decision: **Go**, given by
-Yoan in Orca, relayed by po and applied by the gatekeeper, with three answers that bind this spec:
+Yoan in Orca, relayed by po and applied by the gatekeeper, with two answers that bind this spec:
 
 1. No new policy rule. A spec that lists changed checks brings the owner in at the spec gate only
    when another rule already escalates; then the gatekeeper's escalation shows the list.
 2. The tests role may change the listed checks **and what follows directly from a listed check**
    (its fixtures, a frozen copy) without escalating. Any other existing check it would need to
    change: it escalates, as today.
-3. An "existing check" is a file under the project's tests path: a test suite or one of its
-   fixtures. CI workflows (`.github/`) are protected and not covered.
+
+This spec's own choice, not a human decision: an "existing check" is a file under the project's
+tests path: a test suite or one of its fixtures. CI workflows (`.github/`) are not covered, because
+`.github/` is a protected path that no bot may change, so the tests role could not change a CI
+check anyway.
 
 The case: on #45, the spec contradicted the #26 AC20 check of `tests/bot_account.sh` without
 saying so. spec-review approved it; about 50 minutes later the tests role hit the old check and
