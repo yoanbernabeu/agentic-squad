@@ -25,8 +25,9 @@ that they fail for the right reason.
 
 - **Hands over to:** [dev](dev.md), with `factory:ready-for-dev`.
 - **Asks you:** when a criterion of the spec cannot be tested, or when it would need to change
-  an existing check not listed in the spec's "Existing checks changed" (rule `disagreement`), or when
-  `factory-guard` fails (rule `guard-violation`).
+  an existing check not listed in the spec's "Existing checks changed" (rule `disagreement`), when
+  `factory-guard` fails (rule `guard-violation`), when merging `main` conflicts in the spec or a
+  protected path, or when an update from `main` is not finished after 2 hand-offs with dev.
 
 ## What it does
 
@@ -44,6 +45,14 @@ that they fail for the right reason.
    - commits and pushes.
 3. Comments on the PR with a "criterion → test" table and an excerpt of the failures, and lists
    every existing check it changed, next to the line of "Existing checks changed" that allows it.
+
+Before it hands over, it brings the topic's branch up to date with `main` by a merge (never a
+rebase), and resolves the conflicts in the tests folder. A conflict in the code goes to dev with a
+hand-off on the issue; when both the code and the tests conflict, dev prepares the code and tests
+makes the merge. The two bots hand the topic to each other at most twice per update. When a frozen
+copy in `tests/fixtures/` is stale only because of a `main` commit, and its producer gives it back
+byte for byte, tests re-freezes it in its own commit and posts a note on the PR naming the `main`
+commits that moved it.
 
 ## What it never does
 
