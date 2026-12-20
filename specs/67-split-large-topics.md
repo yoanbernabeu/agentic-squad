@@ -44,9 +44,13 @@ What the brief or the task got wrong or left out, on `main`:
 - **`.factory/policy.yaml` of this repo is protected** (`paths.protected`): no bot may change it.
   The policy change ships in `templates/.factory/policy.yaml` and the example profile; the owner
   copies it into this repo's `.factory/policy.yaml` by hand (criterion 24).
-- **Changing po, gatekeeper and release SOULs and `labels.yaml` breaks frozen render checks**
-  (`tests/fixtures/render.before-38.sha256`, `tests/fixtures/render.before-54/`): they are
-  refreshed on purpose (criterion 27).
+- **Changing po, gatekeeper and release SOULs, `labels.yaml` and `policy.yaml`, and adding
+  `split.py` to the render, breaks frozen render checks**: on `main`,
+  `tests/fixtures/render.before-38.sha256` and `tests/fixtures/render.before-54/`; from #45 (its
+  criterion 23, `tests/gitlab_backend.sh` "AC23" block), `tests/fixtures/45-github-render.example/`
+  and `tests/fixtures/45-github-render.template/`, which allow only `forge.py` to differ and only
+  `forge_gitlab.py` to be new. They are refreshed or widened on purpose, file by file
+  (criterion 27).
 - The `product-go-no-go` rule's `when` is "a new topic leaves intake". A sub-topic created by the
   helper never enters intake, so the exception is structural; the policy states it in a comment,
   without rewording `when` or `why` (both are matched verbatim by `tests/owner_topic.sh`).
@@ -134,8 +138,14 @@ squad of the example profile, whitespace collapsed.
    `<!-- factory:split-plan=<comment-id> sha256=<hex> -->`, the values copied from the plan's id
    and `split-check`'s output. Then the same labels as step 5. When `split-check` does not exit
    0, po fixes its plan in a **new** comment (never an edit) and checks it again, at most twice,
-   then escalates the refusal as a "Needs a human" with **Rule:** `none: split plan refused`. The
-   #54 skip path never applies to it (size L).
+   then escalates the refusal as a "Needs a human" with **Rule:** `none: split plan refused`,
+   **Question:** "po could not write a valid split plan for #<n> (<the last `split-check` stderr
+   first line>): should po try a new plan?", **If `human:go`:** "po takes the topic back at
+   intake and writes a new split plan, asked again with its own Go", **If `human:no-go`:** "the
+   topic is closed as not planned", and the line `<!-- factory:next=factory:intake -->` alone on
+   its line; this escalation holds **no** `factory:split-plan` line (no plan is approved by it, so
+   its Go never runs `issue-split`, criterion 9). Then the same labels as step 5. The #54 skip
+   path never applies to it (size L). Text checks: criterion 28.
 8. **What the pin is.** The pin is the `factory:split-plan` marker of the escalation the Go
    answers: it records the plan's comment id and hash when the decision is asked, and the owner
    decides on that escalation. Given `forge.py issue-split` (criterion 10), then it uses the
@@ -155,8 +165,18 @@ squad of the example profile, whitespace collapsed.
    on exit 0, the label command is today's (its `next` is `factory:split`) and the comment is
    "Human decision: Go ✅, split into" followed by the numbers printed; on any other exit, no
    label is added: remove `human:go` and `factory:in-progress`, keep `factory:needs-human`, and
-   post a "Needs a human" with **Rule:** `none: split refused` quoting the helper's stderr first
-   line. The gatekeeper never runs `issue-split` in any other case.
+   post a "Needs a human" with **Rule:** `none: split refused`, **Question:** "the forge helper
+   did not split #<t> (<its stderr first line>): run it again on the same approved plan?",
+   **If `human:go`:** "the forge helper runs again on the same pinned plan: it completes the
+   sub-topics already created and creates none twice", **If `human:no-go`:** "the topic is
+   closed as not planned, with every sub-topic already created", and these two lines, each alone
+   on its line: `<!-- factory:next=factory:split -->` and the `factory:split-plan` line copied
+   byte for byte from the escalation the refused Go answered. So the last escalation holds the
+   same pin, and a Go on `split refused` runs `issue-split` again (criteria 10, 12). When the
+   refusal is `plan changed since the question` or `plan comment not found`, a Go refuses again
+   with the same escalation; the No-go is the way out (re-planning is out of scope). The
+   gatekeeper never runs `issue-split` in any other case. Text checks and the re-run: criterion
+   29; the No-go: criterion 30.
 
 **The helper creates the sub-topics**
 
@@ -164,7 +184,8 @@ squad of the example profile, whitespace collapsed.
     It holds `claim.lock` (as `issue-claim`) for its whole run. Exit codes: 0 every sub-topic
     exists; 2 usage error, no call; 3 config error; 5 refused (criteria 8, 9, 11, 13), **nothing
     created**, stderr first line `forge: issue-split: refused: <reason>`; 1 a forge call failed
-    (sub-topics created before the failure stay; a re-run completes them, criterion 12). It is
+    (sub-topics created before the failure stay, unlabelled, criterion 11; a re-run completes
+    them, criterion 12). It is
     the only verb that writes a `Depends on`, a `Part of` or a `factory:part` line.
 11. **What it creates.** For each sub-topic `k` in order it creates one issue (#45's
     `issue-create`), title `<title> (<k>/<N> of #<parent>)`, body exactly:
@@ -185,9 +206,15 @@ squad of the example profile, whitespace collapsed.
     Piece <k> of <N> of #<parent>, created by the forge helper from the split plan <plan URL> approved by the owner.
     <!-- factory:part parent=<parent> piece=<k> of=<N> plan=<comment-id> sha256=<hex> -->
     ```
-    with labels `factory:ready-for-spec`, plus `factory:blocked` when at least one `m` reads
-    `open` at that moment. No sub-topic gets `factory:intake`, `factory:needs-human`, `human:*` or
-    `owner:topic`. Then it posts on the parent one comment (#45's `comment-create`)
+    with **no label**: no bot input matches it and it is not a topic, so no sub-topic proceeds
+    while the split is incomplete (after an exit 1 the parent waits for the owner's answer to
+    `split refused`, and the pieces already created wait unlabelled with it). Only once all N
+    sub-topics exist does it **hand them over**, in order `k = 1..N`, one #45 `issue-labels`
+    call each: add `factory:ready-for-spec`, plus `factory:blocked` when at least one `m` reads
+    `open` at that moment; a sub-topic that already carries a `factory:` label (handed over by an
+    earlier run) gets no call. No sub-topic gets `factory:intake`, `factory:needs-human`,
+    `human:*` or `owner:topic`. Then, last, it posts on the parent one comment (#45's
+    `comment-create`)
     `### 🧩 Split into sub-topics`, one line `- #<m> <title> (piece <k> of <N>)` per sub-topic,
     and `<!-- factory:split-done plan=<comment-id> sha256=<hex> -->`. stdout: one line per
     sub-topic, `#<m> <k>/<N> created` or `#<m> <k>/<N> existing`. It refuses a parent for which
@@ -195,20 +222,25 @@ squad of the example profile, whitespace collapsed.
 12. **Idempotent.** Given a parent whose split-done comment for the same pin exists, then a
     re-run exits 0, prints the N lines with `existing`, and makes no write call. Given a run
     that failed after creating sub-topics 1 and 2 of 4 (fake `issue-create` failing on the 3rd
-    call: exit 1), then a re-run finds them (issues created at or after the pin comment, any
-    state, by a trusted author, whose body holds the `factory:part` marker of the same parent,
-    plan and hash), creates only 3 and 4, with `Depends on` lines naming the numbers found, posts
-    the split-done comment, and prints `existing` for 1-2 and `created` for 3-4. Two issues
-    holding the marker of the same piece: exit 5, nothing created. On both backends.
+    call: exit 1), then 1 and 2 carry no label and no label call was made; a re-run finds them
+    (issues created at or after the **plan** comment, any state, by a trusted author, whose body
+    holds the `factory:part` marker of the same parent, plan and hash), creates only 3 and 4,
+    with `Depends on` lines naming the numbers found, hands over 1 to 4 (criterion 11), posts the
+    split-done comment, and prints `existing` for 1-2 and `created` for 3-4. Given a run that
+    failed on the hand-over of sub-topic 3 (1 and 2 labelled), then a re-run makes label calls
+    for 3 and 4 only. Two issues holding the marker of the same piece: exit 5, nothing created.
+    On both backends.
 13. **Plan edited after the question.** Given a pin whose hash no longer matches the plan (the
     plan comment's block changed by an edit adding `"after": [1]` or a new criterion), or a
     pinned comment id that does not exist, is on another issue, or is not trusted, then exit 5,
     no write call, and the stderr line names the case (`plan changed since the question`,
     `plan comment not found`, ...). On both backends.
 14. **Same calls on both forges.** Given the GitHub case, then the fake `gh` records only
-    `gh api` reads, `gh issue create` and `gh issue comment` calls (#45 AC19 forms); given the
-    GitLab case, the fake `glab` records only `glab api` reads and the POSTs of #45 AC20
-    (`projects/<P>/issues`, `projects/<P>/issues/<n>/notes`). No call to any sub-issue, child,
+    `gh api` reads, `gh issue create` and `gh issue comment` calls (#45 AC19 forms) and the
+    `gh issue edit <m> -R <repo> --add-label <labels>` calls of `issue-labels`; given the GitLab
+    case, the fake `glab` records only `glab api` reads, the POSTs of #45 AC20
+    (`projects/<P>/issues`, `projects/<P>/issues/<n>/notes`) and the
+    `PUT projects/<P>/issues/<m>` with `{"add_labels": ...}` of #45 AC14. No call to any sub-issue, child,
     linked-item or relation API: no recorded URL or argument holds `sub_issue`, `sub-issue`,
     `/links`, `parent_id`, `relationship`, `epic` or `--parent`.
 
@@ -245,7 +277,8 @@ squad of the example profile, whitespace collapsed.
     an ordinary topic (`issue-part` prints `none`) and gets its product Go. No `skip_` key or
     other policy key is added by this spec.
 20. **Entry label.** Given criterion 11, then the sub-topics enter at `factory:ready-for-spec`
-    (with `factory:blocked` when they wait), the input label of spec: the next spec run takes
+    (with `factory:blocked` when they wait) only at the hand-over, once all N exist: the input
+    label of spec. The next spec run takes
     sub-topic 1; the others wait until release's waiting-topics scan unblocks them (unchanged).
 21. **The parent.** Given `squad/labels.yaml`, then it holds
     `factory:split` with description `Split into sub-topics; closed with its last piece's release`.
@@ -298,11 +331,72 @@ squad of the example profile, whitespace collapsed.
     names `issue-split` and refusals; release.md names "inactive" with criterion 22's meaning;
     the `forge.py` docstring lists `split-check`, `issue-split` and `issue-part`; the CHANGELOG's
     latest section links #67 and says it works the same on GitHub and GitLab.
-27. **Existing checks changed on purpose.** The tests role refreshes, from the new render and
-    with a header comment naming #67: the 9 lines of `tests/fixtures/render.before-38.sha256` for
-    `bots/po`, `bots/gatekeeper` and `bots/release` (three profiles), and
-    `tests/fixtures/render.before-54/bots/{po,gatekeeper,release}/SOUL.md` and `labels.yaml`.
+27. **Existing checks changed on purpose.** Fixture files stay exact copies of a render (no
+    header inside them); the header comment naming #67 goes in the test script, next to the
+    check that reads them. The tests role:
+    - **#38 and #54 (on `main`):** refreshes from the new render the 9 lines of
+      `tests/fixtures/render.before-38.sha256` for `bots/po`, `bots/gatekeeper` and
+      `bots/release` (three profiles), and
+      `tests/fixtures/render.before-54/bots/{po,gatekeeper,release}/SOUL.md` and
+      `tests/fixtures/render.before-54/labels.yaml`; header comments in `tests/owner_topic.sh`
+      and `tests/agent_per_role.sh` (reads `render.before-38.sha256`).
+    - **#45 criterion 23** (`tests/gitlab_backend.sh`, block "AC23: GitHub byte-identical to the
+      frozen render", fixtures `tests/fixtures/45-github-render.example/` and
+      `tests/fixtures/45-github-render.template/`, as on `origin/factory/45-gitlab-backend`
+      at `1dcceda`), with a header comment naming #67 at the top of that block:
+      (a) refreshes from the new render `labels.yaml` and `policy.yaml` in both fixture trees
+      (#45 changes neither; #67 adds the `factory:split` entry and the criterion 19 comment), so
+      the "bytes" check stays byte for byte; (b) the "files" check allows exactly
+      `{forge_gitlab.py, split.py}` as new, and a new check says `split.py` is a byte copy of
+      `squad/split.py`, mode 0755, in both renders; (c) the SOUL check of `po`, `gatekeeper` and
+      `release` also allows #67's lines, listed in new fixtures
+      `tests/fixtures/67-soul-delta.<base>/<bot>.added` and `<bot>.removed` (`<base>` `example`
+      or `template`, one SOUL line per line, made from the diff between the #45 frozen SOUL and
+      the #67 render): the removed lines are exactly #45's expected lines plus the `.removed`
+      lines (as a multiset), every added line names one of #45's 4 verbs or is a `.added` line,
+      and every `.added` line is among the added lines (no stale entry). The frozen SOULs of #45
+      are not refreshed (#45's removed-line check reads them), and the other bots' SOUL checks,
+      the foreman check and `tests/bot_account.sh` (frozen `dev` SOUL) are unchanged.
     Every other existing check of `tests/` passes unchanged, the #54 step 5 sentence included.
+
+**Refusals, held sub-topics and No-go cleanup**
+
+28. **po's refusal escalation.** Given the rendered po SOUL, whitespace collapsed, then it holds
+    `none: split plan refused`, `should po try a new plan?`,
+    `po takes the topic back at intake and writes a new split plan, asked again with its own Go`,
+    `the topic is closed as not planned` and `<!-- factory:next=factory:intake -->` in the same
+    paragraph, and that paragraph holds no `factory:split-plan`. Given the rendered gatekeeper
+    SOUL, then Input 2 runs `issue-split` only when the last escalation holds a
+    `factory:split-plan` line (criterion 9), so a Go on this escalation adds `factory:intake`
+    as today.
+29. **The gatekeeper's refusal escalation.** Given the rendered gatekeeper SOUL, whitespace
+    collapsed, then it holds `none: split refused`,
+    `run it again on the same approved plan?`,
+    `the forge helper runs again on the same pinned plan: it completes the sub-topics already created and creates none twice`,
+    `the topic is closed as not planned, with every sub-topic already created`,
+    `<!-- factory:next=factory:split -->`, and says the `factory:split-plan` line is copied byte
+    for byte from the escalation the refused Go answered. Given a parent with the labels
+    `factory:needs-human`, `human:go` and `factory:in-progress`, whose comments are, in order,
+    the plan, the `product-go-no-go` escalation with its pin, and a `split refused` escalation by
+    the gatekeeper repeating the same `factory:split-plan` line, and sub-topics 1 and 2 of 4
+    created unlabelled by a failed run, when `issue-split` runs, then it exits 0, prints
+    `existing` for 1-2 and `created` for 3-4, and hands over 1 to 4. The same case with the plan
+    edited after the question: exit 5, stderr first line
+    `forge: issue-split: refused: plan changed since the question`, no write call. On both
+    backends.
+30. **No-go on a split parent closes its pieces.** Given the rendered gatekeeper SOUL, whitespace
+    collapsed, then its `human:no-go` bullet says: for a topic `<t>` for which `issue-part`
+    prints `none`, after `<t>` is closed and before its feedback issues, run
+    `python3 {{squad_home}}/forge.py issue-list -R {{repo}}`, keep the open issues whose body
+    holds `<!-- factory:part parent=<t> `, run
+    `python3 {{squad_home}}/forge.py issue-part -R {{repo}} <s>` on each, and for each one that
+    prints `part of #<t> piece`, comment
+    `Closed: #<t>, the topic this piece was split from, got a No-go.` and close it with
+    `python3 {{squad_home}}/forge.py issue-close -R {{repo}} <s> --reason not-planned`; an issue
+    for which `issue-part` prints `none` (marker by an untrusted author) is left as it is. The
+    text holds `factory:part parent=<t> `,
+    `Closed: #<t>, the topic this piece was split from, got a No-go.` and `--reason not-planned`.
+    After a No-go on `split plan refused` no sub-topic exists and the scan closes nothing.
 
 ## Out of scope
 
@@ -338,13 +432,19 @@ squad of the example profile, whitespace collapsed.
   issues created since a time (GitHub `repos/<r>/issues?state=all&since=<t>`, pull requests
   dropped; GitLab `projects/<P>/issues?created_after=<t>&scope=all`), every page. `squad/forge_gitlab.py`
   (#45) gets the GitLab side.
-- **Instructions**: `squad/bots/po/SOUL.md` (size signals, split plan, pin, one Needs a human),
-  `squad/bots/gatekeeper/SOUL.md` (Input 2 split branch, piece no-go, sub-topics and the policy),
+- **Instructions**: `squad/bots/po/SOUL.md` (size signals, split plan, pin, one Needs a human,
+  `split plan refused`), `squad/bots/gatekeeper/SOUL.md` (Input 2 split branch and
+  `split refused`, piece no-go, No-go cleanup of pieces, sub-topics and the policy),
   `squad/bots/release/SOUL.md` (piece branch before step 3). `squad/labels.yaml`: `factory:split`.
 - **Policy**: `templates/.factory/policy.yaml` and the example's, one comment line each.
 - **Stored data**: issue bodies and comments only (the marker formats above); no local state
   file. `taken.json` and `claim.lock` unchanged in format.
-- **Tests**: `tests/split_topics.sh`, run by `tests/test.sh`; fixtures refreshed per criterion 27.
+- **Tests**: `tests/split_topics.sh`, run by `tests/test.sh`. Existing fixtures and checks changed
+  per criterion 27: `tests/fixtures/render.before-38.sha256`, `tests/fixtures/render.before-54/`
+  (read by `tests/owner_topic.sh`), and #45's criterion 23 in `tests/gitlab_backend.sh` with
+  `tests/fixtures/45-github-render.{example,template}/{labels.yaml,policy.yaml}` refreshed, the
+  "files" check allowing `split.py`, and new `tests/fixtures/67-soul-delta.{example,template}/`
+  for the po, gatekeeper and release SOUL lines.
 - **Docs**: `docs/bots/po.md`, `gatekeeper.md`, `release.md`, `docs/how-it-works.md`,
   `CHANGELOG.md`.
 - **No new dependency**: Python stdlib (`json`, `hashlib`, `re`) and the existing `gh` / `glab`.
