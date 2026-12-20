@@ -114,6 +114,12 @@ Terms used below:
 - **Rendered** means rendered by `squad/render.py` from a copy of the example profile
   (`examples/la-douloureuse`) whose `.factory/policy.yaml` is edited per case.
 - **Whitespace collapsed**: runs of spaces and newlines replaced by one space before matching.
+- **The rendered instructions and config** are, in a render's `<out>`: every file under
+  `<out>/bots/`, and `labels.yaml`, `automations.yaml` and `FLOW.md`. They leave out the other
+  files `render.py` writes: `policy.yaml`, `project.yaml` and `forge.json` (copies of the
+  profile), and the helpers `forge.py`, `comments.py`, `deps.py` and `owner.py`, copied as is
+  into every home whatever the key (so `forge.py` and `owner.py` name `owner:topic` and
+  `issue-owner-topic` on every render, off included).
 - Every criterion runs in `tests/test.sh` or a file it sources (expected:
   `tests/owner_topic.sh`). Every check name starts with `#54 ACn`. Criteria on bot behaviour are
   checked on the rendered files, like #31, #33 and #36 do.
@@ -125,9 +131,9 @@ Terms used below:
    `skip_for_owner_topics: null`, and with no `.factory/policy.yaml` at all (the template is
    used),
    then every file under `<out>/bots/`, `<out>/labels.yaml`, `<out>/automations.yaml` and
-   `<out>/FLOW.md` is byte-identical across the four renders; no rendered file of any of them
-   but `policy.yaml` holds the strings `owner:topic`, `issue-owner-topic` or
-   `skip_for_owner_topics`; no rendered SOUL holds a `{{`; and the rendered po SOUL holds
+   `<out>/FLOW.md` is byte-identical across the four renders; in none of the four renders do
+   the rendered instructions and config (see Terms; not `policy.yaml` nor the helpers) hold the
+   strings `owner:topic`, `issue-owner-topic` or `skip_for_owner_topics`; no rendered SOUL holds a `{{`; and the rendered po SOUL holds
    today's step 5 sentence, whitespace collapsed: "Ask for the decision (rule
    `product-go-no-go`): a "Needs a human" comment with
    `<!-- factory:next=factory:ready-for-spec -->`, then remove `factory:intake` and
@@ -247,14 +253,21 @@ Terms used below:
    - then the handover is one command,
      `python3 <squad home>/forge.py issue-labels -R <repo> <n> --remove factory:intake,factory:in-progress --add factory:ready-for-spec`,
      with no "Needs a human" comment, no `factory:needs-human`, and no "Needs you" in Orca;
+   - on the path of "Before step 1" case 4 (po added `factory:blocked`, then the second
+     `issue-deps` call showed no open dependency), the handover is still one command and also
+     removes `factory:blocked`:
+     `python3 <squad home>/forge.py issue-labels -R <repo> <n> --remove factory:intake,factory:in-progress,factory:blocked --add factory:ready-for-spec`
+     (otherwise spec's precheck skips a topic that still carries `factory:blocked` and it
+     stalls); when that path escalates instead, case 4's own command applies, unchanged;
    - in every other case (the verb printed `no`, failed, or printed anything else; size L; a
      No-go; any question; any other rule) go on with step 5 as today;
    - never add, remove or ask anyone to add `owner:topic`; never read who opened the issue or
      who added a label in any other way (no `issue-view` author, no events, no web page) to
      decide this.
    The check asserts the order: the `issue-owner-topic` command comes after the brief steps and
-   before the `--add factory:ready-for-spec` command, and the five conditions are all named
-   (`yes`, `S or M`, `Go`, `no question`, `other rule`).
+   before the `--add factory:ready-for-spec` command, the five conditions are all named
+   (`yes`, `S or M`, `Go`, `no question`, `other rule`), and both handover commands above are
+   present verbatim, whitespace collapsed (the one with `factory:blocked` named with case 4).
 
 10. **Which other rules count.** Given the same rendered po SOUL,
     then it says that "another rule applies" means any rule of the rendered `policy.yaml`, other
@@ -275,11 +288,17 @@ Terms used below:
 
 12. **Decision table, end to end.** Given a `decide` function written in the test from
     criterion 9's rules (inputs: key on/off, verb exit code and stdout, size, recommendation,
-    number of questions, another rule applies yes/no; output: `skip` or `ask`), and the fake gh
+    number of questions, another rule applies yes/no, reached through "Before step 1" case 4
+    yes/no; output: `skip` or `ask`, and on `skip` the labels removed), and the fake gh
     for the verb's stdout,
     then:
     - key off, everything else favourable → `ask`;
-    - key on, `yes`, S, Go, 0 questions, no rule → `skip`; the same with M → `skip`;
+    - key on, `yes`, S, Go, 0 questions, no rule → `skip`, removing
+      `factory:intake,factory:in-progress`; the same with M → `skip`;
+    - key on, `yes`, M, Go, 0 questions, no rule, through case 4 → `skip`, removing
+      `factory:intake,factory:in-progress,factory:blocked` in the same command;
+    - key on, `yes`, L, through case 4 → `ask`, with case 4's own command (`factory:blocked`
+      removed, `factory:needs-human` added);
     - key on, `yes`, L → `ask`;
     - key on, `yes`, M, No-go → `ask`;
     - key on, `yes`, M, Go, 1 question → `ask`;
@@ -304,7 +323,10 @@ Terms used below:
 
 14. **No template or bot adds the label.** Given the kit,
     then no file under `templates/.github/` or `.github/ISSUE_TEMPLATE/` names `owner:topic`; and
-    in the render of criterion 2, no rendered file matches the extended regex
+    in the render of criterion 2, none of the rendered instructions and config (see Terms: the
+    files under `<out>/bots/`, `labels.yaml`, `automations.yaml`, `FLOW.md`; not `policy.yaml`,
+    `project.yaml`, `forge.json` nor the helpers `forge.py`, `owner.py`, `comments.py`,
+    `deps.py`, whose usage text names the reserved label) matches the extended regex
     `(--add|--add-label|--label|--lock)[ =]+[^ ]*owner:topic` (`--remove owner:topic` is not
     used either); `owner:topic` appears in no rendered SOUL other than po's.
 
