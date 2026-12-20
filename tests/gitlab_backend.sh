@@ -1509,7 +1509,11 @@ check "#45 AC21 — control: the glab scan fails on 'Then run glab api projects.
 # AC22: forge-neutral wording, rendered for GitLab
 # =============================================================================================
 GL_BOARD="It reads GitHub with this server's \`gh\`, the squad's own account."
-gl_profile "$GL/p22" 'd["repo"] = "grp/sub/proj"; d["forge"] = {"type": "gitlab", "url": "https://git.example.com:8443/gitlab"}; d["owner_language"] = "German"'
+# The example's own free text (release.deploy says "publishes the site on GitHub Pages") is the
+# user's data and reaches the release SOUL through {{deploy}}: it is set to neutral text here, so
+# the "GitHub" check below covers the kit's wording only. A check makes sure no user value left
+# in the profile names GitHub.
+gl_profile "$GL/p22" 'd["repo"] = "grp/sub/proj"; d["forge"] = {"type": "gitlab", "url": "https://git.example.com:8443/gitlab"}; d["owner_language"] = "German"; d["release"]["deploy"] = "Pushing a vX.Y.Z tag runs the deploy pipeline, which publishes the site.\n"'
 gl_r22=0; python3 "$KIT/squad/render.py" --project "$GL/p22" --out "$GL/o22" > /dev/null 2> "$GL/run/r22.err" || gl_r22=$?
 cat > "$GL/neutral.py" <<'PY'
 import pathlib, sys
@@ -1550,6 +1554,7 @@ else:
 PY
 gl_n() { [ "$gl_r22" = 0 ] && python3 "$GL/neutral.py" "$GL/o22" "$1" "$GL_BOARD"; }
 check "#45 AC22 — GitLab render (owner_language set apart): render succeeds, no placeholder left" "gl_n placeholders"
+check "#45 AC22 — the GitLab test profile holds no user text naming GitHub (release.deploy set to neutral text)" "! grep -q GitHub '$GL/p22/.factory/project.yaml'"
 check "#45 AC22 — GitLab render: no SOUL line contains GitHub but the foreman's web board line, which stays" "gl_n github"
 check "#45 AC22 — GitLab render: no SOUL contains github.com/<repo>" "gl_n repo-url"
 check "#45 AC22 — GitLab render: no SOUL names COLLABORATOR" "gl_n assoc"
