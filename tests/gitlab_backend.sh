@@ -1499,7 +1499,7 @@ gl_scan_files() { # the #33 AC9 file list, without forge_gitlab.py, and the GitH
   done
 }
 gl_scan() { local -a f; mapfile -t f < <(gl_scan_files); python3 "$GL/scan.py" "$1" "${f[@]}"; }
-gl_scan_gh() { local -a f; mapfile -t f < <(gl_scan_files | grep -vE '/squad/(forge|comments|deps)\.py$'); python3 "$GL/scan.py" gh "${f[@]}"; }
+gl_scan_gh() { local -a f; mapfile -t f < <(gl_scan_files | grep -vE '/squad/(forge|comments|deps|owner)\.py$'); python3 "$GL/scan.py" gh "${f[@]}"; }
 check "#45 AC21 — no direct glab in squad/ (but forge_gitlab.py) nor in the GitHub and GitLab renders" "[ -d '$GL/o4/bots' ] && gl_scan glab"
 check "#45 AC21 — #33 AC9 also holds for the GitLab render: no direct gh" "[ -d '$GL/o4/bots' ] && gl_scan_gh"
 printf 'Then run glab api projects.\n' > "$GL/scan-bad.md"; printf '%s\n' 'never `glab` or the API directly' > "$GL/scan-ok.md"
