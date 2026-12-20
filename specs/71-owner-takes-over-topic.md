@@ -123,10 +123,15 @@ Terms used below:
    then it is exactly `python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0$'`
    (it still does not exclude BL).
 
-4. **Nothing else in the automations changes.** Given the rendered `automations.yaml` before
-   and after this change (the frozen copy, see "Technical impact"),
-   when the two are compared after removing every `,factory:human-owned` from the new one,
-   then they are byte-identical.
+4. **Nothing else in the automations changes.** Given the frozen copy of today's rendered
+   `automations.yaml`, `tests/fixtures/human-owned/automations.before-71.yaml` (see "Technical
+   impact"; not `tests/fixtures/render.before-54/`, which this change refreshes), and this
+   change's render of the example profile made as that copy was (`render.py --project <p>
+   --out @OUT@ --clone /clone --kit /kit`, run from an empty folder, `@OUT@` a relative path),
+   when, in the new one, every `,factory:human-owned` is removed and the header comment's
+   "(not blocked, not human-owned)" is put back to "(not blocked)",
+   then it is byte-identical to the frozen copy; and the 10 prechecks of criteria 2 and 3 each
+   gained `,factory:human-owned`.
 
 5. **The prechecks skip a human-owned topic.** Given the home and the fake gh,
    when each of the 8 `issue-take` prechecks of criterion 2 runs against these open issues
@@ -195,8 +200,9 @@ Terms used below:
    `issue-claim -R o/r 7 --with factory:ready-for-dev --lock factory:human-owned`,
    `issue-take -R o/r --any factory:ready-for-dev --lock factory:human-owned`,
    `issue-taken -R o/r --any factory:ready-for-dev --lock factory:human-owned`,
-   then each exits 2, calls no `gh` at all, and stderr holds `factory:human-owned` and the word
-   `reserved` (any case).
+   then each exits 2, calls no `gh` at all, and stderr holds the word `reserved` (matched in any
+   case) and the label named in lowercase, `factory:human-owned` (matched exactly), even when the
+   input spells it otherwise (e.g. `Factory:Human-Owned`).
    And `issue-labels -R o/r 7 --remove factory:ready-for-dev,factory:in-progress --add factory:in-review`
    on an issue that carries HO is not refused (exit 0, one edit call): the lock is still
    released and the hand-over made as usual (see criterion 19).
@@ -390,6 +396,9 @@ Tests (the tests bot's lane):
   `tests/topic_deps.sh` (#36 AC11 precheck regex; its `STEP1` and `RULE` texts stay valid by
   criteria 12 and 16), `tests/automation_interval.sh` (the expected `issue-take` lines),
   `tests/lock_before_start.sh` (AC21, AC23, AC24: precheck and `issue-taken` strings).
+- New frozen fixtures, today's render before this change: `tests/fixtures/human-owned/`
+  (`automations.before-71.yaml`, read by criterion 4, and the `labels.yaml` copies read by
+  criterion 1).
 - Frozen fixtures to refresh, once, from this change's render, as #41 did:
   `tests/fixtures/render.before-54/` (`labels.yaml`, `automations.yaml`, `FLOW.md` and the 9
   role SOULs; `bots/foreman/SOUL.md` stays as it is, criterion 23) and
