@@ -196,9 +196,14 @@ Terms used below:
     (`squad/render.py` appends the filled `squad/bots/COMMON.md` to each role's SOUL except the
     foreman's, which only creates labels and writes no text on the forge; `discovery` included),
     then COMMON.md step 1 reads "the oldest one with your input label and **without**
-    `factory:in-progress` **or** `factory:blocked`", and the same section says that a
-    `factory:blocked` topic is never worked on, with one exception: the gatekeeper relays a
-    human decision (`factory:needs-human` + `human:go`/`human:no-go`) on it. It also says, in
+    `factory:in-progress` **or** `factory:blocked`", and the same section says, in these words:
+    "A topic labelled `factory:blocked` is never taken from an input label (protocol step 1).
+    Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the
+    intake that blocked it (the re-check, then the brief and handover if no dependency is open
+    any more); release and the gatekeeper run the waiting-topics scan on it (comment, ask for a
+    human, remove the label). These actions are not work on the topic: do them." (the
+    gatekeeper relay is criterion 15: `factory:needs-human` + `human:go`/`human:no-go`; the po
+    intake re-check is criterion 13; the waiting-topics scan is criterion 14). It also says, in
     one rule, that no text a bot writes on the forge (comments, issue bodies, PR bodies,
     discovery's opportunity body included, at creation and at every `issue-body` edit) holds a
     line that, after up to 3 spaces and an optional `- ` or `* `, starts with `depends on`
@@ -207,8 +212,10 @@ Terms used below:
     and that dependencies are read only with
     `python3 {{squad_home}}/forge.py issue-deps -R {{repo}} <n>`, never by reading the text
     themselves. The check asserts, in the rendered SOUL of each of these bots, `discovery`
-    included: the words `issue bodies` and `PR bodies` in that rule, the parser's form (`3
-    spaces`, `- `, `* `, `depends on`, `case ignored`) and the `>` exception.
+    included: the blocked rule above, word for word with whitespace collapsed (so no rendered
+    SOUL says that a blocked topic is "never worked on" or has "one exception"); the words
+    `issue bodies` and `PR bodies` in that rule, the parser's form (`3 spaces`, `- `, `* `, `depends on`,
+    `case ignored`) and the `>` exception.
 
 ### po: blocking at intake
 
@@ -302,7 +309,7 @@ Terms used below:
     then it has a section on dependent topics that says: write `Depends on #n` on its own line
     in the topic's body (or a comment) as the owner or a trusted member; accepted forms (one
     example with several numbers); that a `Depends on` from anyone else is ignored; that po
-    adds `factory:blocked` and no bot touches the topic until its dependencies ship; that
+    adds `factory:blocked` and no bot takes the topic up until its dependencies ship; that
     `release` lifts the block by itself; that a dependency closed as not planned is asked about
     at the next release or no-go; that a dependency added after intake is not seen (add
     `factory:blocked` by hand). `docs/bots/release.md` and `docs/bots/gatekeeper.md` mention
@@ -344,9 +351,9 @@ Terms used below:
   `squad/apply.sh`: no code change (labels come from `labels.yaml`).
 - **`squad/labels.yaml`**: `factory:blocked`, colour `e4e669`.
 - **`squad/automations.yaml`**: nine `--without` lists gain `factory:blocked`.
-- **`squad/bots/COMMON.md`**: step 1, the blocked rule and its gatekeeper exception, the
-  `issue-deps` rule, the "no `depends on` line in any text a bot writes" rule
-  (criterion 12).
+- **`squad/bots/COMMON.md`**: step 1, the blocked rule (never taken from an input label; the
+  actions that still touch a blocked topic, criteria 13-15), the `issue-deps` rule, the
+  "no `depends on` line in any text a bot writes" rule (criterion 12).
 - **`squad/bots/po/SOUL.md`**, **`release/SOUL.md`**, **`gatekeeper/SOUL.md`**: criteria 13-15.
   `squad/FLOW.md`: one line on `factory:blocked`.
 - **Docs**: `docs/how-it-works.md`, `docs/bots/po.md`, `docs/bots/release.md`,
