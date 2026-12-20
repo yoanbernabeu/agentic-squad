@@ -3,6 +3,22 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.17.0] - 2026-12-20
+
+### Changed
+- Spec rounds no longer stop a spec that keeps getting better. Spec now asks you only when
+  spec-review stops converging: a point raised in an earlier round comes back (spec-review tags
+  each point `[new]` or `[recurring]`), or a round asks for more changes than the previous one.
+  The number in rule `spec-rounds` stays as a hard ceiling. The template's default becomes
+  "stops converging, or more than 5 round trips". See docs/bots/spec.md.
+  ([#53](https://github.com/yoanbernabeu/agentic-squad/issues/53))
+- The thresholds of `spec-rounds` and `review-rounds` are now read from your
+  `.factory/policy.yaml`, no longer written as a number in the bots' instructions: changing the
+  number in your policy now changes when spec, spec-review, dev and review ask you.
+- Upgrading: run "update" then "sync" as usual. Your `.factory/policy.yaml` is yours: a rule with
+  only a number keeps counting rounds as before. To get the new behaviour, copy the `spec-rounds`
+  wording from `templates/.factory/policy.yaml`.
+
 ## [0.16.0] - 2026-12-20
 
 ### Added
