@@ -27,6 +27,46 @@ from its first release.
   documents that a sub-topic created from a split plan you approved needs no Go of its own; it
   changes no rule.
 
+## [0.20.0] - 2026-12-20
+
+### Added
+- Keeping a topic branch up to date with `main` is now a routine squad step, not an owner
+  escalation. Before handing over, tests and dev merge `main` into the topic branch (never a
+  rebase) and each resolves the conflicts of its own lane: tests in the tests folder, dev in the
+  code. ([#60](https://github.com/yoanbernabeu/agentic-squad/issues/60))
+- When both the code and the tests conflict, dev commits its code resolution and hands the topic
+  to tests, which makes the merge. The two bots hand the topic to each other at most twice per
+  update before asking you. Work on an update no longer counts as a `dev-attempts` attempt.
+- A frozen copy in `tests/fixtures/` that is stale only because of a `main` commit is re-frozen
+  by tests, in its own commit, with a note on the PR naming the `main` commits that moved it.
+  Review checks that note itself (it re-runs the fixture's producer) before it says Ready.
+
+### Notes
+- A conflict in the spec or in a protected path (`.github/`, `.factory/`) still goes to you, and
+  changing what a check means still goes through the `disagreement` rule. `factory-guard` and the
+  policy rules are unchanged.
+- Upgrading: run "update" as usual; the new rule 7 is in the squad's FLOW.md.
+
+## [0.19.0] - 2026-12-20
+
+### Added
+- You can now take a stalled topic out of the squad: add the `factory:human-owned` label to it
+  by hand. From then on no bot takes the topic or acts on it or its PR (no comment, no label
+  change, no commit, no review); status reports may still show it. A bot already holding the
+  topic's `factory:in-progress` lock finishes its run first.
+  ([#71](https://github.com/yoanbernabeu/agentic-squad/issues/71))
+- Finish the work on a branch of your own, outside `factory/*` (you may start it from the topic's
+  branch): `factory-guard` does not check roles there. Open your own PR, close the squad's PR and
+  the topic yourself. See "Taking a topic over" in docs/how-it-works.md.
+- The label is reserved to you: the forge helper refuses to add or remove it, and every
+  automation's precheck skips topics that carry it.
+
+### Notes
+- Removing the label does not hand the topic back to review: the bots simply take it again at
+  whatever step label it still carries.
+- Upgrading: run "update" then "sync" as usual, so the new `factory:human-owned` label is created
+  on your repo.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added
