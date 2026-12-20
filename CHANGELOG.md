@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.21.1] - 2026-12-20
 
 ### Changed
 - Guardrails are checked by name. `tests/guardrails.sh` holds one named check per guardrail
