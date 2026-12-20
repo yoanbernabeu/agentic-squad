@@ -35,6 +35,13 @@ How the code works today (checked on `main` at `ca2ce77`, v0.15.0, with #41 merg
   stale lock cannot go through Input 2 as it is: it goes through the new scan (criteria 15-17),
   and Input 2 learns to recognise a stale-lock escalation whose lock is already gone
   (criterion 19).
+- **A Go in Orca arrives later than the notice.** After a "Stale lock" notice (criterion 20) the
+  owner's Go reaches the gatekeeper in a later turn, possibly hours later. By then the lock the
+  notice named may be gone (its run was alive and handed over, or the owner removed it by hand)
+  and, since `issue-take` does not leave out `factory:needs-human`, a new run may hold a **new**
+  lock. Unlike the `go` line, which needs `<M>` for the current set time and is re-checked
+  (criterion 13), that Go names no lock: the gatekeeper therefore checks, with the verb
+  `issue-locked-at` (criterion 31), that the lock it removes is the one the notice was about.
 - `squad/bots/COMMON.md`, "The issue protocol": a bot removes only the lock it holds (step 4
   hand-over, step 5 escalation, both in one `issue-labels` command). No instruction removes a lock
   another run set. Only discovery cleans up, and only its own claims after a forge error.
@@ -137,7 +144,7 @@ renders it.
    `--hours 6`, `--hours 6`, `--hours 0`, `--hours 1`, `--hours 6` and `--hours 168` respectively.
    With the key absent, every file of `--out` except `automations.yaml`, `FLOW.md`, the
    `bots/<role>/SOUL.md` of the nine roles other than the foreman, and `forge.py` (copied as is,
-   and it gains `issue-stale`) is byte for byte what **the reference** renders; each of those
+   and it gains `issue-stale` and `issue-locked-at`) is byte for byte what **the reference** renders; each of those
    eight role SOULs other than the gatekeeper's differs from the reference's only in the COMMON.md
    "Blocked topics" paragraph (criterion 24). **The reference** is the kit at the merge base of
    the implementation branch and `main` (`git merge-base HEAD origin/main`, checked out in a
@@ -365,11 +372,25 @@ example's home, repo and support label filled).
     first holder is "a role I cannot tell". No label change, and the owner is not asked to add
     a label for the lock.
     Then ask the owner in Orca, saying the lock is released only by a Go given there. On a Go
-    **in Orca**, the gatekeeper relays it (a `### 🛡️ gatekeeper — Decision relayed` comment
-    quoting the answer) and removes the lock only: exactly `python3 <home>/forge.py issue-labels
-    -R <repo> <n> --remove factory:in-progress`; then "Relay human decisions" relays the earlier
-    question's decision as usual, now or when the owner gives it. On a No-go in Orca: the relayed
-    comment, no label change.
+    **in Orca**, which may come in a later turn, the gatekeeper first checks that the lock is
+    still the one the notice was about: it runs exactly `python3 <home>/forge.py issue-locked-at
+    -R <repo> <n> --lock factory:in-progress` (criterion 31) and compares its output with the
+    `<set>` of the notice's `<!-- factory:stale-relay=<set> -->` line.
+    - **Same lock** (exit 0 and stdout is exactly that `<set>`, which is never `unknown`): it
+      removes the lock only, exactly `python3 <home>/forge.py issue-labels -R <repo> <n> --remove
+      factory:in-progress`, then relays the answer (a `### 🛡️ gatekeeper — Decision relayed`
+      comment quoting it, saying the lock is released); then "Relay human decisions" relays the
+      earlier question's decision as usual, now or when the owner gives it.
+    - **Not the same lock** (exit 4: the issue no longer carries the lock; or exit 0 with another
+      time, or with `unknown`: the lock was taken again, or its time cannot be told): **no label
+      change**. It relays the answer (the same heading, quoting it) saying that the lock the notice
+      was about is already gone, or that the lock now on the issue is not the one the notice named
+      and stays; a new lock that goes stale gets its own notice from the scan. When the notice's
+      `<set>` was `unknown`, it says instead that the lock is removed only by hand, once no run is
+      alive.
+    - **Check failed** (exit 1, or any other exit): no comment, no label change; it tells the owner
+      in Orca, quoting the forge's message, that the Go is acted on when given again.
+    On a No-go in Orca: the relayed comment, no label change.
 21. **Exactly once, end to end.** With the fake `gh` and comments that the test appends as the
     SOUL would post them (the comment of criterion 15, by an `OWNER` author): given #3 of the
     worked example, a first `issue-stale` prints `#3 escalate …`; after the comment and then
@@ -392,7 +413,7 @@ example's home, repo and support label filled).
     `human:go` or `human:no-go` is then added. The issue holds exactly one comment whose first
     line is `### 🛡️ Needs a human`, and it holds no `factory:stale-lock` marker, so the last
     escalation Input 2 reads still names `factory:in-review`. After the criterion 20 Go command
-    (`--remove factory:in-progress`): #10 is not listed by `issue-stale`, and with `human:go` or
+    (`--remove factory:in-progress`, the check of criterion 31 having printed `<set>`): #10 is not listed by `issue-stale`, and with `human:go` or
     `human:no-go` on it the "Relay human decisions" precheck (`issue-count --with
     factory:needs-human --any human:go,human:no-go --without factory:in-progress`) prints `1`.
     The rendered gatekeeper SOUL's Input 3 holds the fixed string `answers the earlier question,
@@ -414,7 +435,8 @@ example's home, repo and support label filled).
     before "These actions are not work on the topic: do them.", exactly: `the gatekeeper's
     stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", or a "Stale lock"
     notice when an earlier question waits) and acts on {{owner}}'s decision (Go releases the lock,
-    No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock only), never
+    No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock only, and only if it
+    is still the lock the notice named), never
     removing factory:blocked;` (with `factory:blocked` in backticks, and `{{owner}}` filled). Given
     the example rendered, each of the nine rendered `bots/<role>/SOUL.md` other than the
     foreman's holds that sentence once, with the example's owner, and the rest of the paragraph
@@ -437,7 +459,8 @@ example's home, repo and support label filled).
     brings a lock older than `lock_timeout_hours` to you once (a "Needs a human" naming the role,
     since when and the last comment), Go releases it and the topic goes back to its input label,
     No-go keeps it; that when the topic already waits for your answer to an earlier question,
-    you get a "Stale lock" notice instead, the lock is released by your Go in Orca, and your
+    you get a "Stale lock" notice instead, the lock is released by your Go in Orca (only if it is
+    still the lock the notice named), and your
     `human:go`/`human:no-go` still answers the earlier question; and that with the check off
     (`0`), on a GitLab forge, or before the limit, the manual fix stays.
     The rest of the entry (`taken.json`) is unchanged.
@@ -465,13 +488,51 @@ example's home, repo and support label filled).
     A non-zero exit skips the run and leaves the failure visible in the automation's precheck;
     it is never silent and never exit 4.
 
+### The check before a Go in Orca: `issue-locked-at`
+
+31. **The verb.** `forge.py issue-locked-at -R <repo> <n> --lock <label>`, every argument
+    required; `<n>` a whole number ≥ 1 without leading zeros, anything else a usage error (exit 2,
+    no `gh` call). It runs, in this order, `take_list` (`gh issue list -R <repo> --state open
+    --label <lock> --limit 1000 --json number,labels`), then, only when `#<n>` is listed and
+    carries `<lock>`, `gh api --paginate repos/<repo>/issues/<n>/events`; it changes nothing on the
+    forge and writes no file.
+    - The issue carries the lock → exit 0, stdout exactly one line: the lock's current set time,
+      read as criterion 9 reads it (the `created_at` of the latest `labeled` event for `<lock>`,
+      across every page), or `unknown` when there is no such event. Nothing on stderr.
+    - The issue is not listed (it does not carry the lock, or it is closed) → exit 4, nothing on
+      stdout, `forge: issue-locked-at: #<n> does not carry <lock>` on stderr, and no events call.
+    - A failed list or events read (non zero, or not the expected JSON) → exit 1, nothing on
+      stdout, `forge: issue-locked-at: could not read #<n>` on stderr. The forge's own exit code is
+      never passed through.
+    - A GitLab `forge.json`: exit 3, as `issue-stale` does in criterion 30, with the same two
+      branches (`forge: issue-locked-at: GitLab is not supported, the check runs on GitHub only`
+      once #45 is merged, `load_config()`'s own line otherwise), no `gh` or `glab` call.
+    The docstring at the head of `forge.py` lists the verb, what it prints and its exit codes.
+32. **A Go in Orca never releases another lock.** With the fake `gh` and comments appended as the
+    SOULs would post them (by an `OWNER` author): given #10 of the worked example with its
+    criterion 20 notice holding `<!-- factory:stale-relay=S -->` (S its set time 7 h ago):
+    - unchanged: `issue-locked-at -R <repo> 10 --lock factory:in-progress` prints exactly `S` and
+      exits 0 (remove);
+    - then the lock removed (an `unlabeled` event, the label gone) and taken again (a new
+      `labeled` event 1 min ago, the label back): it prints the new time, not `S`, and exits 0;
+      `issue-stale` prints nothing for #10 (the new lock is fresh); the comparison says "do not
+      remove";
+    - then the lock removed and not taken again: it exits 4 with `forge: issue-locked-at: #10 does
+      not carry factory:in-progress`, nothing on stdout, and no events call is logged;
+    - given an events read that exits 1: it exits 1, nothing on stdout.
+    In the last three cases the fake `gh` logs no `issue edit` call and the issue's labels are
+    unchanged (the check only reads). The rendered gatekeeper SOUL's Input 3 holds the exact
+    `issue-locked-at` command of criterion 20, the fixed string `Not the same lock` and the fixed
+    string `no label change` in that paragraph.
+
 ## Out of scope
 
 - Releasing a lock without the owner, after any delay.
 - Telling a live run from a dead one: killing, probing or reading Orca runs (see Context).
 - Cleaning up `taken.json`: `issue-taken` already drops a number that is no longer its own.
-- A GitLab backend for `issue-stale` (it would read the issue's label events): on a GitLab home
-  the verb exits 3 with a clear message (criterion 30); no other forge.
+- A GitLab backend for `issue-stale` and `issue-locked-at` (they would read the issue's label
+  events): on a GitLab home each verb exits 3 with a clear message (criteria 30 and 31); no other
+  forge.
 - Changes to `.github/` or `.factory/` in this repo (its own profile keeps the default 6 h).
 - The fact that `COMMON.md` step 5 leaves a bot's input label next to `factory:needs-human`.
 - A guard against two "Stale locks" runs acting on the same line at the same moment, beyond the
@@ -493,7 +554,10 @@ example's home, repo and support label filled).
   (a GitLab `forge.json`, once #45 is merged) the verb stops with exit 3 before any call
   (criterion 30); no GitLab backend method is added. No new runtime dependency (the standard
   library and `gh`, already used).
-- `squad/bots/gatekeeper/SOUL.md`: Input 3 (criteria 13-17, 20, 22, 24); one paragraph in Input 2
+- `squad/forge.py` also gains the verb `issue-locked-at` (criterion 31): the same `take_list`
+  and `stale_events` calls and the same reading of the latest `labeled` event as `issue-stale`
+  (one shared helper), no comments call; exit 3 on a GitLab `forge.json`, as `issue-stale`.
+- `squad/bots/gatekeeper/SOUL.md`: Input 3 (criteria 13-17, 20, 22, 24, 32); one paragraph in Input 2
   (criterion 19).
 - `squad/bots/COMMON.md`: one item added to the "Blocked topics" list (criterion 24); nothing
   else in it changes.
@@ -532,6 +596,11 @@ example's home, repo and support label filled).
   first. An owner with long healthy runs raises the limit.
 - **Go while a run is in fact alive (accepted, owner's call):** the owner was told to check; if
   they say Go anyway, two runs may work on the topic. This is the same as today's manual fix.
+- **A late Go in Orca after a "Stale lock" notice:** the gatekeeper removes the lock only when
+  `issue-locked-at` prints the notice's `<set>` (criterion 20), so a lock taken after the notice by
+  a live run is never removed by it (criterion 32). A hand-over and a new lock in the seconds
+  between that check and the `issue-labels` command remain possible (accepted: the same window as
+  criterion 13's re-check).
 - **Two "Stale locks" runs at once:** Orca can start a run while the previous one goes on (#40).
   The re-check before acting (criterion 13) narrows the window; a double comment is the worst
   outcome, never a released lock without a decision.
