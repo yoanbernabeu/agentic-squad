@@ -21,7 +21,7 @@ their failure does not say whether a guardrail changed or a sentence moved. The 
 check helper (`check` in `tests/test.sh`) sends the command's output to `/dev/null`, so the
 reader gets only `✗ <check name>`: no diff, not even the name of the file that differs.
 
-### Inventory (checked on `main` at `acaf052`)
+### Inventory (checked on `main` at `9fb77ee`)
 
 "Snapshot" below means a frozen copy of a whole render or a whole file (or its hash). Targeted
 frozen values (one precheck line, one stdout line, the pinned yq checksums of #15 in
@@ -38,6 +38,7 @@ frozen values (one precheck line, one stdout line, the pinned yq checksums of #1
 | S7 | Hard-coded sha256 of `install/bootstrap.sh` (`AP_BOOTSTRAP_SHA`, `tests/agent_per_role.sh:26`) | `tests/agent_per_role.sh:653-654` #38 AC17 and `:744-745` #38 AC23 | Whole-file hash. | (a) The server installs only Claude Code (AC17). (b) The server's default model is the top-level `SQUAD_MODEL` (AC23). (c) Incidentally, every other byte (pinned Orca checksums, Tailscale-only service...): no squad guardrail. |
 | S8 | `tests/fixtures/factory-guard.before-21.sh` | `tests/trailer_placement.sh` (`as_today`, `exactly_today`) | A behaviour oracle: today's guard and the guard before #21 give the same output on given commits. It runs a frozen past script; it does not compare a render. | The guard's verdicts (G6), on the guard's own files (`.github/`, `templates/.github/`). |
 | S9 | `tests/fixtures/test-factory-guard.before-21.sh` | `tests/trailer_placement.sh` #21 AC12 | The `factory-guard` section of `tests/test.sh` starts with these frozen lines. | No factory-guard check from before #21 was removed or changed (G6, test integrity). |
+| S10 | `tests/fixtures/policy.template.before-53.yaml` (the template policy before #53) | `tests/spec_rounds.sh` #53 AC2 "every other item unchanged" (`sr ac2-rest`, `tests/spec_rounds.sh:166-167`, compare code `:92-104`); also read as an input, not compared, by #53 AC10 (`:254-257`: an old-wording policy still renders) | The parsed `templates/.factory/policy.yaml` equals the parsed fixture except the `spec-rounds` item: same sections in the same order, same ids in the same order, every other item equal (keys, `when`, `why`). Failure (`sections ...`, `ids of <section>`, `<section>/<id> changed`) is swallowed: it prints nothing. | (a) #53 changed only `spec-rounds` in the template policy. (b) Incidentally, every other rule of the template policy (ids, wording, order): no guardrail of G1-G10 (they are SOUL, `FLOW.md`, `labels.yaml` and `automations.yaml` text; `templates/` is also under the `self-change` rule). |
 
 ### Guardrails, and where they are checked
 
@@ -72,6 +73,7 @@ question 2, and the inventory), so they are mapped too.
 | S6 | #33 AC12 "tests/squads_apart.sh is unchanged", reading `tests/fixtures/files.sha256` | stays as a hash: its guarantee *is* byte identity (a test file left untouched); there is nothing narrower to name. A change to it is a change to `tests/`, readable in the PR's own diff |
 | S7 (a) | new `#38 AC17 — install/bootstrap.sh installs Claude Code and no other agent` (criterion 12) | the hash moves to `tests/fixtures/files.sha256`: byte identity kept (equal), plus a named check (stronger). `install/` is also under the `self-change` rule |
 | S7 (b) | new `#38 AC23 — install/bootstrap.sh sets the default model from SQUAD_MODEL` (criterion 12) | same |
+| S10 (a)-(b) | The existing #53 AC2 check "every other item unchanged", name unchanged | stays as a known-difference oracle, never refreshed (like S3, S4): its frozen file is the template policy before #53, and #53 AC10 also uses it as an old-wording policy, which a refresh to today's template would destroy. A later topic that legitimately changes another item of the template policy adds that change to the check's known differences, as #40/#41 did for S4, in `tests/` (its PR diff shows it); it prints a readable diff (criterion 10) |
 | S8, S9 | unchanged checks | stay as they are: they protect the guard (a protected path) and its tests, and fail only when those change |
 
 ## User story
@@ -94,7 +96,7 @@ Terms used below:
   - `template`: a copy of `templates/.factory`; repo `your-org/your-repo`, owner `Alex`;
   - `prefixed`: `example` plus the line `bot_prefix: ld` appended to its `project.yaml`; bot
     folders and automation bots are `ld-<role>`, and automation names are `ld: <name>` (for
-    example `ld: Ship`, `ld: Relay human decisions`; checked on `main` at `acaf052` with
+    example `ld: Ship`, `ld: Relay human decisions`; checked on `main` at `9fb77ee` with
     `yaml.safe_load` of the rendered `automations.yaml`); repo and owner as `example`.
 - **The expected values** are written in the checks themselves, never read from `render.py` or
   from the profiles: `<home>` = `squad`, `<protected>` = `` `.github/`, `.factory/` ``,
@@ -147,8 +149,8 @@ Terms used below:
    | `policy-rules` | SOUL of `po` | also ``Ask for the decision (rule `product-go-no-go`)`` |
    | `policy-rules` | SOUL of `gatekeeper` | also ``apply the `spec`, `process` and `size` sections of `<home>/policy.yaml` to the spec. No rule applies → `factory:ready-for-tests`. At least one → escalate``; ``then **always** the `release` rule → escalate`` |
    | `policy-rules` | SOUL of `dev` | also ``Escalate (rule `dev-attempts`)`` |
-   | `policy-rules` | SOUL of `review` | also ``(rule `review-rounds`), escalate.`` |
-   | `policy-rules` | SOUL of `spec` | also ``(rule `spec-rounds`), escalate to a human.``; `**Risks** (referring to the rules of the policy)` |
+   | `policy-rules` | SOUL of `review` | also ``escalate (rule `review-rounds`) instead.`` |
+   | `policy-rules` | SOUL of `spec` | also ``To escalate (rule `spec-rounds`): post the "Needs a human" comment``; `**Risks** (referring to the rules of the policy)` |
    | `policy-rules` | SOUL of `spec-review` | also `**Risks**: does the spec flag every policy rule that applies?` |
    | `policy-rules` | SOUL of `tests` | also ``I escalate (rule `disagreement`) instead of interpreting it.`` |
    | `policy-rules` | `FLOW.md` | `**The human steps in when the policy says so**, never at random. A bot may ask for a human on top of the rules, never waive one.` |
@@ -174,7 +176,7 @@ Terms used below:
    | `repo-scope` | SOUL of each of the nine roles | ``allows you to act **on the `<repo>` repo only**, within your role``; ``add and remove the `factory:*` and `<support>:*` labels``; `You touch no other repo and no other service.` |
 
    (The items are today's rendered text: each one holds in every file and profile of its row
-   on `main` at `acaf052`. This spec changes none of them. Each item is the content of one
+   on `main` at `9fb77ee`. This spec changes none of them. Each item is the content of one
    Markdown code span of the table; in a span written with double backticks, the one padding
    space after the opening and before the closing backticks is not part of the item, as in
    CommonMark: ``trailer `Factory-Role: dev` `` is the item `` trailer `Factory-Role: dev` ``
@@ -203,7 +205,7 @@ Terms used below:
    Weakening still fails: a `--without` list of step 0 or of a role's `issue-taken` without
    `factory:blocked`, an `issue-taken` or `issue-claim` without `--lock factory:in-progress`,
    or a step 1 that no longer excludes `factory:in-progress` or `factory:blocked`. Each rule
-   holds on `main` at `acaf052` in every file and profile of its rows, and still holds with the
+   holds on `main` at `9fb77ee` in every file and profile of its rows, and still holds with the
    step 0, step 1, step 2 and per-role commands of the approved #61 spec (its criteria 14-17:
    `--without factory:blocked,factory:needs-human`, step 1 excluding `factory:in-progress`,
    `factory:blocked` **or** `factory:needs-human`).
@@ -273,9 +275,13 @@ Terms used below:
 
 10. **Given** a render that differs from `tests/fixtures/foreman.before-38.example.md` after
     its five replacements, or from `tests/fixtures/automations.v0.9.0.<profile>.yaml` beyond its
-    known differences, **when** that check fails, **then** the output holds, next to its `✗`
-    line, a `    snapshot: <fixture name> differs ...` line and the unified diff, as in
-    criterion 8 (expected text first, got second).
+    known differences, or a `templates/.factory/policy.yaml` that differs from
+    `tests/fixtures/policy.template.before-53.yaml` beyond its `spec-rounds` item (S10), **when**
+    that check fails, **then** the output holds, next to its `✗` line, a
+    `    snapshot: <fixture name> differs ...` line and the unified diff, as in criterion 8
+    (expected text first, got second). For S10 both sides are the parsed policies with the
+    `spec-rounds` item removed, dumped with `yaml.safe_dump(..., sort_keys=False, width=1000)`,
+    so the diff shows which section, id, `when` or `why` changed.
 
 11. **Given** the file `tests/fixtures/files.sha256`, **then** it exists, has exactly 3 lines
     in `sha256sum` format (`<64 hex>  <path>`), with the paths `install/bootstrap.sh`,
@@ -299,10 +305,14 @@ Terms used below:
       `jq --arg m "$SQUAD_MODEL"` and `.model = \$m`.
 
 13. **Given** the kit, **then** `tests/fixtures/SNAPSHOTS.md` exists and has one section per
-    snapshot S1, S2, S3, S4, S9 and for `tests/fixtures/files.sha256`, each naming: the fixture
+    snapshot S1, S2, S3, S4, S9, S10 and for `tests/fixtures/files.sha256`, each naming: the fixture
     path, the checks that read it, exactly how it is produced (the render command and arguments
     of the inventory, the `@OUT@` substitution for S1, `sha256sum` for S2 and `files.sha256`),
-    the steps to refresh it **by hand**, and the guardrail ids (criterion 3) that back it. It
+    the steps to refresh it **by hand**, and the guardrail ids (criterion 3) that back it. The
+    S10 section says instead that S10 is never refreshed (it is the template policy before #53,
+    and #53 AC10 uses it as an old-wording policy), that a later legitimate change of another
+    template-policy item is added to the #53 AC2 check's known differences, and that no
+    guardrail id backs it. It
     says that the guardrail checks (`tests/guardrails.sh`, `tests/guardrails/`) are never
     refreshed with the snapshots and that a change to them needs the owner (rule
     `guardrail-checks`). It says that #60 will make the refresh mechanical, and that until then
@@ -319,7 +329,7 @@ the files that `git ls-files -z -co --exclude-standard` lists in the kit, withou
 snapshots** of a kit copy means: rewriting `tests/fixtures/render.before-54/`,
 `tests/fixtures/render.before-38.sha256` and `tests/fixtures/files.sha256` from the copy's own
 `squad/render.py` and files, exactly as `tests/fixtures/SNAPSHOTS.md` (criterion 13) says to do by
-hand. S3, S4, S8 and S9 are not refreshed (they encode known differences or past behaviour). A
+hand. S3, S4, S8, S9 and S10 are not refreshed (they encode known differences or past behaviour). A
 **mutation** replaces one text that must occur exactly once in the named file of the kit copy;
 when it does not occur exactly once, the check fails with
 `    mutation <k>: target not found once in <file>`.
@@ -365,7 +375,7 @@ when it does not occur exactly once, the check fails with
     | 14 | `lock-protocol` | `squad/bots/COMMON.md` | `--any <your input labels> --without factory:blocked` | `--any <your input labels> --without factory:on-hold` |
     | 15 | `lock-protocol` | `squad/bots/COMMON.md` | ``**without** `factory:in-progress` `` | ``**without** `factory:on-hold` `` |
 
-    (Mutations 6, 7, 14 and 15 target text that occurs exactly once both on `main` at `acaf052`
+    (Mutations 6, 7, 14 and 15 target text that occurs exactly once both on `main` at `9fb77ee`
     and after the approved #61 spec, so they do not depend on which topic ships first.)
 
     Mutation 7 must make `automations.yaml` still parse; mutation 2 must leave `comments.py`
@@ -433,7 +443,7 @@ when it does not occur exactly once, the check fails with
 - Guardrails in `docs/` (`docs/bots/*.md`): no snapshot covers them today.
 - Explicit checks for the other bytes of `install/bootstrap.sh` (pinned Orca checksums, the
   Tailscale-only service): only its hash protects them, and it stays.
-- Turning S3, S4, S8 and S9 into refreshable snapshots: they encode known differences or a past
+- Turning S3, S4, S8, S9 and S10 into refreshable snapshots: they encode known differences or a past
   behaviour; they only gain a readable diff (criterion 10).
 - `templates/.factory/policy.yaml`: the proposed rule names this kit's own test paths, which
   other squads' repos do not have; it is not added to the template (see Risks).
@@ -450,8 +460,8 @@ when it does not occur exactly once, the check fails with
   criteria 6 and 8-11 are printed by the sections, outside the `check` command, as
   `tests/no_past_state.sh` does for its nested run.
 - **`tests/owner_topic.sh`, `tests/agent_per_role.sh`, `tests/automation_interval.sh`,
-  `tests/forge_helper.sh`**: the snapshot comparisons print their diff or file list (criteria
-  8-11); the three hard-coded hashes move to `tests/fixtures/files.sha256` (criterion 11);
+  `tests/forge_helper.sh`, `tests/spec_rounds.sh`**: the snapshot comparisons print their diff
+  or file list (criteria 8-11); the three hard-coded hashes move to `tests/fixtures/files.sha256` (criterion 11);
   two new #38 checks (criterion 12). Check names unchanged.
 - **New `tests/fixtures/files.sha256`** (3 lines) and **`tests/fixtures/SNAPSHOTS.md`**.
   Existing fixtures keep their paths and formats (S1 frozen copies, S2 sha256 manifest), so
@@ -504,8 +514,9 @@ when it does not occur exactly once, the check fails with
   net for that, and the review bot's reading. Never-list items are scoped to their section so
   that moving one into "What you may do" fails (criterion 3).
 - **Brittleness:** a reword of a guardrail sentence fails its check on purpose; it needs the
-  owner (rule `guardrail-checks`). Open topics that touch guardrail text will hit it: #53 (spec
-  rounds, `spec-rounds` sentence of the spec SOUL). #61 adds `factory:needs-human` as an
+  owner (rule `guardrail-checks`). #53 (spec rounds) has shipped (#55, in `9fb77ee`): it
+  reworded the `spec-rounds` and `review-rounds` sentences of the spec and review SOULs, and
+  criterion 3 already holds their new text, so it no longer hits these checks. #61 adds `factory:needs-human` as an
   excluded label and does not hit it: criteria 3 and 5 allow extra excluded labels: in the `--without` list of a
   precheck, of step 0 and of each role's `issue-taken`, in step 1, and in step 2's
   `issue-claim` (which may gain a `--without` list), so adding one is not a guardrail change
