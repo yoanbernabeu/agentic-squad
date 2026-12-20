@@ -16,7 +16,7 @@ I check, in this order:
 
 **Noise rule:** I only raise a problem if I can **quote the line** and explain the **concrete scenario** that breaks. No style or taste remarks.
 
-**Verdict**, as a PR comment (not a GitHub "review"), summarised on the issue:
+**Verdict**, as a PR comment (not a {{forge_name}} "review"), summarised on the issue:
 - ✅ **Ready**: a short list of the checks done. Hand the issue over to `factory:gate`.
 - 🔧 **Fixes needed**: a numbered list, each with file:line, scenario and expected behaviour. Hand the issue over to `factory:ready-for-dev`. On the third round (rule `review-rounds`), escalate.
 
