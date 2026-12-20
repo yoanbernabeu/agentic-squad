@@ -739,8 +739,8 @@ source "$KIT/tests/squads_apart.sh"
 source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"
-source "$KIT/tests/no_past_state.sh"
 source "$KIT/tests/board_web.sh"
+source "$KIT/tests/no_past_state.sh"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "All $pass checks passed."; else echo "$fail of $((pass + fail)) checks failed."; exit 1; fi

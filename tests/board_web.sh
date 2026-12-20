@@ -24,7 +24,7 @@ bw_squad() { # <home> [prefix]
   mkdir -p "$1"; printf 'repo: acme/shop\n%s' "${2:+bot_prefix: $2
 }" > "$1/project.yaml"
 }
-bw() { (export HOME="$BW/home" XDG_RUNTIME_DIR="$BW/run"; PATH="$BW/bin:$PATH" bash "$KIT/squad/board-web.sh" "$@"); }
+bw() { (unset XDG_CONFIG_HOME; export HOME="$BW/home" XDG_RUNTIME_DIR="$BW/run"; PATH="$BW/bin:$PATH" bash "$KIT/squad/board-web.sh" "$@"); }
 bw_squad "$BW/home/.squad"
 bw_squad "$BW/home/.squad-ld" ld
 
