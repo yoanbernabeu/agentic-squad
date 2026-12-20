@@ -39,6 +39,8 @@ How the code works today (checked on `main` at `e46dd43`, v0.8.0):
   factory:needs-human --any human:go,human:no-go`) ignores `factory:in-progress`. Discovery
   (`squad/bots/discovery/SOUL.md`) takes no lock either.
 - `squad/forge.py`: `issue-next` (L235-238) runs a GitHub **search** (`gh issue list --search`);
+  `--with a,b` becomes `label:a,b` (L236), which GitHub reads as any of the labels (the spec
+  bot's precheck relies on this);
   `issue-count` (L239-243) lists by `--label` and filters with jq. Exit codes 1, 2, 3 are taken
   (docstring L33-35); otherwise the helper passes the forge command's exit code through (`main`,
   L311), and `gh` itself exits 4 when authentication is required. A claim must not pass that
@@ -47,8 +49,10 @@ How the code works today (checked on `main` at `e46dd43`, v0.8.0):
   reads "the opportunities already open (`factory:*`)", and its step 5 (L15-17) comments on and
   appends to the opportunity a feedback issue duplicates. The gatekeeper's no-go path
   (`squad/bots/gatekeeper/SOUL.md` L16) defines a topic as "an issue with at least one `factory:`
-  label". Today no feedback issue carries a `factory:` label; once discovery claims one, it does
-  (criterion 16).
+  label", and the release bot's step 6 (`squad/bots/release/SOUL.md` L16) defines it the same way
+  ("A topic is an issue with at least one `factory:` label") to decide whether another open topic
+  still links a feedback issue before closing it. Today no feedback issue carries a `factory:`
+  label; once discovery claims one, it does (criterion 16).
 
 ### Does Orca start a run while the previous one is still going? Yes.
 
@@ -158,9 +162,10 @@ exist before).
    6. if the read fails, exits **1** whatever `gh` returned, and runs no `gh issue edit`.
    Usage and config errors exit 2 and 3 with no `gh` call, as for every verb. Exit 4 always
    means "not free" and nothing else: `issue-claim` never passes the forge command's exit code
-   through (unlike the other verbs). The docstring lists the verb, says that exit 4 means "not
-   free", and says that `issue-claim` never passes the forge's exit code through: a failed read or
-   edit exits 1.
+   through (unlike the other verbs). The docstring lists the verb, says that `issue-claim --with`
+   requires every label listed, unlike `issue-next` (whose search matches any of them), says that
+   exit 4 means "not free", and says that `issue-claim` never passes the forge's exit code
+   through: a failed read or edit exits 1.
 8. **Two runs, one issue: exactly one wins.** Given a fake `gh` whose `issue view` reads the
    issue's labels from a state file and sleeps 1 s before answering, and whose `issue edit
    --add-label` appends to that file, and an issue with `factory:ready-for-dev` and no lock,
@@ -196,8 +201,9 @@ exist before).
     both, it prints `0`.
 13. **The bots claim before they work.** In every rendered role SOUL (COMMON appended):
     - step 2 of the issue protocol reads: claim it with
-      `python3 <home>/forge.py issue-claim -R <repo> <n> --with <your input label> --lock factory:in-progress`;
-      if it exits 4, the issue is taken: go back to step 1 for the next oldest one, and when there
+      `python3 <home>/forge.py issue-claim -R <repo> <n> --with <the input label the issue carries> --lock factory:in-progress`
+      (`--with` names that one label, never a list: a bot with several input labels passes the
+      one issue `<n>` carries, since `issue-claim` requires every label listed); if it exits 4, the issue is taken: go back to step 1 for the next oldest one, and when there
       is none, end the run with no comment and no label change;
     - no `issue-labels` command in a rendered SOUL, FLOW.md or automations.yaml has
       `factory:in-progress` in its `--add` list (the claim is the only way to take the lock;
@@ -223,10 +229,13 @@ exist before).
       only against such an opportunity (never against an issue carrying `feedback`);
     - the rendered gatekeeper SOUL's topic definition reads: a topic is an issue with at least one
       `factory:` label and without the `feedback` label;
-    - neither of these two sentences names `support` (the placeholder is filled, not hard-coded).
+    - the rendered release SOUL's topic definition (step 6) reads the same: a topic is an issue
+      with at least one `factory:` label and without the `feedback` label;
+    - none of these sentences names `support` (the placeholder is filled, not hard-coded).
     So a feedback issue that holds `factory:in-progress` during its triage is never read as an
     open opportunity, never gets a duplicate comment or body line, and never counts as a topic
-    that links a feedback issue.
+    that links a feedback issue (so the release bot never keeps a feedback issue open because of
+    it).
 17. **FLOW says it.** Rule 5 of the rendered `FLOW.md` names `forge.py issue-claim` as the way to
     take the `factory:in-progress` lock.
 
@@ -268,6 +277,8 @@ exist before).
 - `squad/bots/COMMON.md`, `squad/bots/gatekeeper/SOUL.md`, `squad/bots/discovery/SOUL.md`,
   `squad/FLOW.md`: the claim (criteria 13-15, 17). Discovery's step 1 and step 5 and the
   gatekeeper's topic definition leave out any issue carrying `{{support_label}}` (criterion 16).
+- `squad/bots/release/SOUL.md`: the topic definition of step 6 (L16) leaves out any issue
+  carrying `{{support_label}}` (criterion 16).
 - `templates/.factory/project.yaml`, `docs/configuration.md`, `docs/bots/*.md`, `docs/squad.md`.
 - `tests/`: new acceptance tests and the three v0.8.0 render fixtures (criterion 1).
 - `project.yaml` format, optional:
@@ -281,7 +292,7 @@ exist before).
 ## Risks
 
 - **`self-change` (applies):** the PR changes `squad/` (render, forge helper, the shared rules,
-  two SOULs, FLOW, the automations) and `templates/`, which every installed squad receives with
+  three SOULs, FLOW, the automations) and `templates/`, which every installed squad receives with
   the next kit update. A human reads the diff.
 - **Shared API budget:** at 1 minute, 10 prechecks make about 600 `gh` calls per hour per squad,
   plus 2 per claim. Several squads on one server share the same `gh` token and its 5,000 calls
@@ -294,7 +305,8 @@ exist before).
   after the previous claim has finished its edit.
 - **Feedback issues under the lock (handled, not accepted):** a claimed feedback issue carries
   `factory:in-progress` while it is triaged. Criterion 16 leaves any issue carrying
-  `<support_label>` out of discovery's open opportunities and the gatekeeper's topics, so the lock
+  `<support_label>` out of discovery's open opportunities and the gatekeeper's and release bot's
+  topics, so the lock
   does not turn it into one.
 - **Forge errors during a claim (handled):** an expired token makes `gh` exit 4; the claim exits 1
   instead (criterion 9), so the bot sees an error, not an issue taken by another run.
