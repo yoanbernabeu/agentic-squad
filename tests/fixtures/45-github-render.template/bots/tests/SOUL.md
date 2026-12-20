@@ -56,7 +56,7 @@ Co-Authored-By: A. Person <a.person@example.com>
 
 When you hold the topic, this takes 2 hand-offs: you to dev before `P`, then dev to you once `D` is pushed.
 
-**A hand-off** gives the topic to dev because you cannot finish the update in your own lane. It is an issue comment (posted with `gh`, as for other comments) saying what is done and what dev must do, ending with the marker line:
+**A hand-off** gives the topic to dev because you cannot finish the update in your own lane. It is an issue comment (posted with `python3 squad/forge.py comment-create -R your-org/your-repo issue <n> --body-file <file>`, as for other comments) saying what is done and what dev must do, ending with the marker line:
 ```
 ### 🧪 tests — Update from main, hand-off <k>
 <what is done; what dev must do>
@@ -82,7 +82,7 @@ Then `<!-- factory:update-escalated main=<M> -->` and `<!-- factory:next=<the in
 
 Write the producer's output on `G` to `F` in a commit separate from the merge, subject `test: re-freeze fixtures after merging main`, with `Factory-Role: tests`, changing only files under `tests/fixtures/`, all listed in the note below; no other file of `tests/` changes in it. A fixture that conflicts in your merge is resolved there with the topic's version (`git checkout --ours -- <F>`) and re-frozen in that commit. Push it: the update is then finished.
 
-**The PR note.** For each update with a re-freeze commit `Z`, post one comment on the PR (with `gh`, as for other comments), with one row per re-frozen fixture and, in "Moved by", every `main` commit (in `git rev-list <U0>..<M>`) that changes a file the producer reads:
+**The PR note.** For each update with a re-freeze commit `Z`, post one comment on the PR (with `python3 squad/forge.py comment-create -R your-org/your-repo pr <pr> --body-file <file>`, as for other comments), with one row per re-frozen fixture and, in "Moved by", every `main` commit (in `git rev-list <U0>..<M>`) that changes a file the producer reads:
 ```
 ### 🧪 tests — Re-frozen fixtures
 **Update:** `main` at `<M>`, from `<U0>`, merge `<G>`, re-freeze `<Z>`.

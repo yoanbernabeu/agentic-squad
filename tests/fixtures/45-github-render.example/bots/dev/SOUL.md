@@ -62,7 +62,7 @@ Co-Authored-By: A. Person <a.person@example.com>
 
 Once `P` and `D` are pushed, make a hand-off to tests. When you hold the topic, this takes 1 hand-off; when tests held it, 2 (tests to you, then you to tests).
 
-**A hand-off** gives the topic to tests because you cannot finish the update in your own lane. It is an issue comment (posted with `gh`, as for other comments) saying what is done and what tests must do, ending with the marker line:
+**A hand-off** gives the topic to tests because you cannot finish the update in your own lane. It is an issue comment (posted with `python3 squad/forge.py comment-create -R yoanbernabeu/la-douloureuse issue <n> --body-file <file>`, as for other comments) saying what is done and what tests must do, ending with the marker line:
 ```
 ### 🛠️ dev — Update from main, hand-off <k>
 <what is done; what tests must do>
