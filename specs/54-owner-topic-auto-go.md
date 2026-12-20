@@ -80,8 +80,10 @@ shows the bot's login, so the check tells the owner's act apart from a bot's for
 the owner's token, a label added by a bot also shows the owner's login: no forge read can tell
 them apart. This spec therefore guarantees, deterministically:
 
-1. the label name `owner:topic` is reserved: `forge.py` refuses to add it (`issue-labels --add`,
-   `issue-claim --lock`), on every squad, with the setting on or off;
+1. the label name `owner:topic` is reserved: `forge.py` refuses to add it, in any letter case
+   (`issue-labels --add`, `issue-claim --lock`), on every squad, with the setting on or off;
+   `gh` and GitHub match a label name to the repo's labels ignoring case, so `Owner:Topic`
+   would add the same label;
 2. no instruction of any bot, and no issue template of the kit, adds it, and the only verbs the
    bots are told to use for labels go through `forge.py`;
 3. the check reads the forge's own record of who last added the label, and answers `yes` only
@@ -174,13 +176,23 @@ Terms used below:
    `forge.py issue-labels -R o/r 12 --add factory:intake,owner:topic`,
    `forge.py issue-labels -R o/r 12 --remove factory:intake --add owner:topic`,
    `forge.py issue-claim -R o/r 12 --with factory:intake --lock owner:topic`,
+   `forge.py issue-labels -R o/r 12 --add Owner:Topic`,
+   `forge.py issue-labels -R o/r 12 --add factory:intake,OWNER:TOPIC`,
+   `forge.py issue-claim -R o/r 12 --with factory:intake --lock Owner:Topic`,
    then each exits 2, stderr names `owner:topic` as reserved for the owner, and the fake gh
-   logs no call. The match is exact and case-sensitive on the label name: `--add Owner:Topic`
-   or `--add owner:topics` is not refused by this rule (the check of criterion 6 reads only
-   `owner:topic`). Still allowed, with the fake gh logging the usual argv:
-   `issue-labels -R o/r 12 --remove owner:topic` and
+   logs no call. The match ignores letter case and nothing else: each name of `--add` (the
+   value split on `,`, as `parse()` does today, with no trimming) and the value of `--lock` is
+   refused when `name.casefold() == "owner:topic"`. A name with whitespace in or around it
+   (`--add "factory:intake, owner:topic"`, `--lock " owner:topic"`) is already a usage error
+   today (the existing label format check: exit 2, no gh call), so no trimmed form reaches gh.
+   Not refused by this rule: `--add owner:topics` (a different name), and `--remove` in any
+   case. Still allowed, with the fake gh logging the usual argv:
+   `issue-labels -R o/r 12 --add owner:topics`,
+   `issue-labels -R o/r 12 --remove owner:topic`,
+   `issue-labels -R o/r 12 --remove Owner:Topic` and
    `label-create -R o/r owner:topic --color 0052cc --description x`. The refusal does not
-   depend on the setting (`forge.py` does not read the policy).
+   depend on the setting (`forge.py` does not read the policy). The read-only check of
+   criterion 6 stays exact and case-sensitive (6.4, 6.5).
 
 ### The `issue-owner-topic` verb
 
@@ -322,12 +334,14 @@ Terms used below:
     criterion 11 is relayed and the topic closed as not planned, as for any No-go.
 
 14. **No template or bot adds the label.** Given the kit,
-    then no file under `templates/.github/` or `.github/ISSUE_TEMPLATE/` names `owner:topic`; and
+    then no file under `templates/.github/` or `.github/ISSUE_TEMPLATE/` names `owner:topic`
+    (ignoring case); and
     in the render of criterion 2, none of the rendered instructions and config (see Terms: the
     files under `<out>/bots/`, `labels.yaml`, `automations.yaml`, `FLOW.md`; not `policy.yaml`,
     `project.yaml`, `forge.json` nor the helpers `forge.py`, `owner.py`, `comments.py`,
     `deps.py`, whose usage text names the reserved label) matches the extended regex
-    `(--add|--add-label|--label|--lock)[ =]+[^ ]*owner:topic` (`--remove owner:topic` is not
+    `(--add|--add-label|--label|--lock)[ =]+[^ ]*owner:topic`, ignoring case (`grep -Ei`), as
+    `forge.py` and the forge do (`--remove owner:topic` is not
     used either); `owner:topic` appears in no rendered SOUL other than po's.
 
 ### Docs
@@ -390,7 +404,10 @@ Terms used below:
 - **`squad/forge.py`:** verb `issue-owner-topic` (`[("n", number)], {}`) in `VERBS` and the
   usage header; the `GitHub` backend maps it to
   `[sys.executable, <here>/owner.py, -R, repo, n]`. A constant `RESERVED = ("owner:topic",)`
-  checked in `parse()` for `issue-labels --add` and `issue-claim --lock` (exit 2, criterion 5).
+  checked in `parse()`, ignoring case (`name.casefold() in RESERVED`), on every name of
+  `issue-labels --add` and on `issue-claim --lock` (exit 2, criterion 5). On `origin/main` these
+  are the only `forge.py` paths that add a label (`gh issue edit --add-label`); `--with`,
+  `--any`, `--without`, `--label` and `--remove` only filter or remove and are not checked.
 - **Forge-neutral contract of `issue-owner-topic -R <repo> <n>`:** stdout `yes` (exit 0) only
   when the repo belongs to one person's account, the item is an open issue (not a change
   request) authored by that account, it carries the label `owner:topic`, and the forge's record
@@ -444,8 +461,9 @@ Terms used below:
 - **`self-change` (applies):** the PR changes `squad/` (`render.py`, `forge.py`, a new
   `owner.py`, po's SOUL) and `templates/`. A human reads the diff.
 - **`spec-rounds` and other process rules:** unchanged by this spec.
-- **Reserved name collision (accepted):** a squad that already uses a label named exactly
-  `owner:topic` for something else can no longer add it through `forge.py`. No kit file uses it
+- **Reserved name collision (accepted):** a squad that already uses a label named
+  `owner:topic` in any letter case (for example `Owner:Topic`) for something else can no longer
+  add it through `forge.py`. No kit file uses it
   today.
 - **Stale render (accepted):** the key takes effect at the next render (the squad's update);
   until then po behaves as rendered. The docs say so.
