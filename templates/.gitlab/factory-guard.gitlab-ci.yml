@@ -1,0 +1,136 @@
+# factory-guard for GitLab CI: every squad role stays in its lane, with the same rules as
+# templates/.github/workflows/factory-guard.yml (read that file's header for the rules).
+#
+# To use it, copy this file into your project as .gitlab/factory-guard.gitlab-ci.yml and add the
+# include to your .gitlab-ci.yml:
+#
+# include:
+#   - local: .gitlab/factory-guard.gitlab-ci.yml
+#
+# The job runs in merge request pipelines only, and works on GitLab Free.
+# It runs in the `test` stage, which must exist: it does unless your project redefines `stages:`
+# (then list `test` in it).
+#
+# The default protected paths are .github/ and .factory/. On GitLab, also add .gitlab/ and .gitlab-ci.yml
+# to paths.protected in .factory/project.yaml: while the guard runs, it then fails a squad commit
+# that touches them. It does not stop a merge request from switching off its own guard: an MR
+# pipeline runs the MR's own CI configuration, so removing the include or rewriting this job
+# disables or changes the check. Read every change to .gitlab-ci.yml and .gitlab/ in a squad MR
+# before merging it.
+#
+# The first script item maps GitLab's merge request variables to BASE, HEAD, REF and BASE_REF,
+# and fails closed when it cannot. The second script item must stay identical, byte for byte, to
+# the script of the GitHub workflow (the `run:` of its second step): a test checks it.
+factory-guard:
+  image: bash:5.3-alpine3.25
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    GIT_DEPTH: "0"
+    GIT_STRATEGY: clone
+  before_script:
+    - apk add --no-cache git yq-go
+  script:
+    - |
+      # Map GitLab's merge request pipeline to the guard's BASE, HEAD, REF and BASE_REF.
+      # Run the guard as GitHub Actions does (bash -e): errexit, no pipefail.
+      set +o pipefail
+      for v in CI_MERGE_REQUEST_TARGET_BRANCH_NAME CI_MERGE_REQUEST_SOURCE_BRANCH_NAME CI_COMMIT_SHA; do
+        if [ -z "${!v:-}" ]; then
+          echo "::error::factory-guard runs only in merge request pipelines: $v is not set"; exit 1
+        fi
+      done
+      if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != false ]; then
+        echo '::error::The clone is shallow: factory-guard needs the full history (GIT_DEPTH: "0")'; exit 1
+      fi
+      BASE_REF=$CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+      REF=$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME
+      if ! git fetch -q --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" > /dev/null 2>&1 \
+        || ! BASE=$(git rev-parse -q --verify "refs/remotes/origin/$BASE_REF^{commit}" 2>/dev/null); then
+        echo "::error::Cannot fetch the target branch '$BASE_REF' from origin: factory-guard cannot read the lanes"; exit 1
+      fi
+      # In a merged results pipeline (Premium), the source branch head is this variable.
+      HEAD=${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}
+      if ! git rev-parse -q --verify "$HEAD^{commit}" > /dev/null 2>&1; then
+        echo "::error::The merge request head $HEAD is not a commit of the clone"; exit 1
+      fi
+      export BASE HEAD REF BASE_REF
+    # Keep this item identical to the GitHub workflow's script (a test compares them).
+    - |
+      # Read the lanes from the base branch: a PR cannot widen its own lane.
+      # The PR that adds the profile has none on its base: fall back to the defaults.
+      git show "$BASE:.factory/project.yaml" > /tmp/project.yaml 2>/dev/null || echo '{}' > /tmp/project.yaml
+      specs=$(yq '.paths.specs // "specs/"' /tmp/project.yaml)
+      tests=$(yq '.paths.tests // "tests/"' /tmp/project.yaml)
+      protected=$(yq '(.paths.protected // [".github/", ".factory/"]) | join("|")' /tmp/project.yaml)
+      esc() { printf '%s' "$1" | sed 's/[.[\*^$()+?{}]/\\&/g'; }
+      s=$(esc "$specs"); t=$(esc "$tests"); p=$(esc "$protected"); p=${p//\\|/|}
+      echo "Lanes: specs=$specs tests=$tests protected=$protected"
+
+      squad=false; case "${REF:-}" in factory/*) squad=true ;; esac
+      echo "Squad branch: $squad"
+
+      # Commits already on the base branch (brought in by a merge or a rebase) are not the PR's.
+      tip=$(git rev-parse -q --verify "origin/${BASE_REF:-}^{commit}" 2>/dev/null || true)
+
+      status=0; gitver=""; gitok=false
+      for sha in $(git rev-list --reverse "$BASE..$HEAD" ${tip:+--not "$tip"}); do
+        role=$(git log -1 --format='%(trailers:key=Factory-Role,valueonly)' "$sha" | head -n1 | tr -d '[:space:]')
+        case "$role" in
+          spec|tests|dev) lane=$role; who=$role ;;
+          *)
+            [ -n "$role" ] && echo "::warning::Unknown role '$role' on ${sha:0:7}"
+            [ "$squad" = true ] || continue
+            lane=dev; who="${role:-no role}" ;;
+        esac
+        subject=$(git log -1 --format='%s' "$sha")
+        parents=$(( $(git rev-list --parents -n1 "$sha" | wc -w) - 1 ))
+        if [ "$parents" -gt 2 ]; then
+          echo "::error::Commit ${sha:0:7} ($who) \"$subject\" is an octopus merge ($parents parents): the guard cannot check it, merge one branch at a time"
+          status=1; continue
+        elif [ "$parents" -eq 2 ]; then
+          # --remerge-diff needs git 2.36 or later: read the version once, at the first merge.
+          if [ -z "${gitver:-}" ]; then
+            gitver=$(git version 2>/dev/null | awk '{print $3}')
+            gitver=${gitver:-unknown}
+            gitok=false
+            if [[ "$gitver" =~ ^([0-9]+)\.([0-9]+) ]]; then
+              major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}
+              if [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 36 ]; }; then gitok=true; fi
+            fi
+          fi
+          if [ "$gitok" != true ]; then
+            echo "::error::Commit ${sha:0:7} ($who) \"$subject\" is a merge commit and git $gitver is too old to check it: git 2.36 or later is needed"
+            status=1; continue
+          fi
+          # Only what the author changed on top of git's own merge of the two parents.
+          files=$(git show --remerge-diff --no-renames --format= --name-only "$sha")
+        else
+          files=$(git diff-tree --no-commit-id --name-only -r "$sha")
+        fi
+        case "$lane" in
+          spec)  bad=$(echo "$files" | grep -Ev "^$s" || true) ;;
+          tests) bad=$(echo "$files" | grep -Ev "^$t" || true) ;;
+          dev)   bad=$(echo "$files" | grep -E "^($s|$t|$p)" || true) ;;
+        esac
+        # A Factory-Role line git did not parse as a trailer: name it, never use it as a role.
+        hint=""
+        if [ -z "$role" ]; then
+          body=$(git log -1 --format=%b "$sha")
+          if grep -qiE '^Factory-Role[[:space:]]*:' <<<"$body"; then
+            hint="Factory-Role line found but not parsed as a trailer: move it into the final trailer block"
+          fi
+        fi
+        if [ -n "$bad" ]; then
+          echo "::error::Commit ${sha:0:7} ($who) \"$subject\" leaves its lane:"
+          echo "$bad" | sed 's/^/  - /'
+          [ -z "$hint" ] || echo "::error::$hint"
+          status=1
+        else
+          echo "✅ ${sha:0:7} ($who) \"$subject\""
+          [ -z "$hint" ] || echo "::warning::$hint"
+        fi
+      done
+      exit $status
+
