@@ -40,7 +40,15 @@ How the code works today (checked on `main` at `e46dd43`, v0.8.0):
   (`squad/bots/discovery/SOUL.md`) takes no lock either.
 - `squad/forge.py`: `issue-next` (L235-238) runs a GitHub **search** (`gh issue list --search`);
   `issue-count` (L239-243) lists by `--label` and filters with jq. Exit codes 1, 2, 3 are taken
-  (docstring L33-35).
+  (docstring L33-35); otherwise the helper passes the forge command's exit code through (`main`,
+  L311), and `gh` itself exits 4 when authentication is required. A claim must not pass that
+  through, or an expired token would read as "taken" (criterion 9).
+- Feedback issues and `factory:` labels: discovery's step 1 (`squad/bots/discovery/SOUL.md` L9)
+  reads "the opportunities already open (`factory:*`)", and its step 5 (L15-17) comments on and
+  appends to the opportunity a feedback issue duplicates. The gatekeeper's no-go path
+  (`squad/bots/gatekeeper/SOUL.md` L16) defines a topic as "an issue with at least one `factory:`
+  label". Today no feedback issue carries a `factory:` label; once discovery claims one, it does
+  (criterion 16).
 
 ### Does Orca start a run while the previous one is still going? Yes.
 
@@ -139,16 +147,20 @@ exist before).
    3. the issue is **free** when it is open, carries every `--with` label, carries at least one
       `--any` label (when `--any` is given), carries none of the `--without` labels (when
       `--without` is given), and does not carry the `--lock` label;
-   4. free: runs `gh issue edit <n> -R <repo> --add-label <lock>`, prints `claimed #<n>` on
-      stdout and exits with that command's exit code (0 on success);
+   4. free: runs `gh issue edit <n> -R <repo> --add-label <lock>`; on success prints
+      `claimed #<n>` on stdout and exits 0; if the edit fails, exits **1** whatever `gh`
+      returned;
    5. not free: runs no other `gh` command, prints
       `forge: issue-claim: #<n> is not free (<reason>)` on stderr, where `<reason>` is the first
       that applies of `closed`, `missing <label>` (first missing `--with` label), `none of <labels>`
       (the `--any` list, comma-separated), `has <label>` (first `--without` label present, in the
       order given), `locked by <lock>`, and exits **4**;
-   6. if the read fails, exits with its exit code and runs no `gh issue edit`.
-   Usage and config errors exit 2 and 3 with no `gh` call, as for every verb. The docstring lists
-   the verb and exit code 4.
+   6. if the read fails, exits **1** whatever `gh` returned, and runs no `gh issue edit`.
+   Usage and config errors exit 2 and 3 with no `gh` call, as for every verb. Exit 4 always
+   means "not free" and nothing else: `issue-claim` never passes the forge command's exit code
+   through (unlike the other verbs). The docstring lists the verb, says that exit 4 means "not
+   free", and says that `issue-claim` never passes the forge's exit code through: a failed read or
+   edit exits 1.
 8. **Two runs, one issue: exactly one wins.** Given a fake `gh` whose `issue view` reads the
    issue's labels from a state file and sleeps 1 s before answering, and whose `issue edit
    --add-label` appends to that file, and an issue with `factory:ready-for-dev` and no lock,
@@ -156,19 +168,25 @@ exist before).
    at the same time from the same home, then exactly one exits 0, the other exits 4 with
    `locked by factory:in-progress`, and the fake `gh` logged exactly one `issue edit`.
    Given the issue already carries `factory:in-progress`, one claim exits 4 and logs no edit.
-9. **Relay is guarded the same way.** Given the same fake `gh`:
-   - an issue with `factory:needs-human` and `human:go`, two concurrent
-     `issue-claim -R o/r 7 --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress`:
-     exactly one exits 0, the other exits 4, one `issue edit` logged;
-   - an issue with `factory:needs-human` only: exit 4 (`none of human:go,human:no-go`), no edit;
-   - an issue with `factory:needs-human`, `human:no-go` and `factory:in-progress`: exit 4, no edit;
-   - a closed issue: exit 4 (`closed`), no edit.
-10. **A triaged feedback issue is not free.** Given the same fake `gh` and an issue with
+9. **A forge failure is never "taken".** Given a fake `gh` that exits 4 on `issue view` (as `gh`
+   does when authentication is required), when
+   `issue-claim -R o/r 7 --with factory:ready-for-dev --lock factory:in-progress` runs, then it
+   exits 1 (not 4) and the fake `gh` logged no `issue edit`. Given a fake `gh` whose `issue view`
+   returns an open issue with `factory:ready-for-dev` and no lock, and that exits 4 on `issue
+   edit`, the same claim exits 1 (not 4). In both cases stdout has no `claimed #7`.
+10. **Relay is guarded the same way.** Given the fake `gh` of criterion 8:
+    - an issue with `factory:needs-human` and `human:go`, two concurrent
+      `issue-claim -R o/r 7 --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress`:
+      exactly one exits 0, the other exits 4, one `issue edit` logged;
+    - an issue with `factory:needs-human` only: exit 4 (`none of human:go,human:no-go`), no edit;
+    - an issue with `factory:needs-human`, `human:no-go` and `factory:in-progress`: exit 4, no edit;
+    - a closed issue: exit 4 (`closed`), no edit.
+11. **A triaged feedback issue is not free.** Given the fake `gh` of criterion 8 and an issue with
     `support` and `support:triaged` and no lock, when
     `issue-claim -R o/r 7 --with support --without support:triaged --lock factory:in-progress`
     runs, then it exits 4 with `has support:triaged` and the fake `gh` logged no `issue edit`.
     Given an issue with `support` only, the same claim exits 0 and logs one `issue edit`.
-11. **Relay's precheck skips a locked issue.** `issue-count` takes an optional `--without
+12. **Relay's precheck skips a locked issue.** `issue-count` takes an optional `--without
     <labels>`: an issue is counted only when it has none of them (jq filter, no search; without
     the option the argv is unchanged, so the #33 parity checks still hold). The rendered "Relay
     human decisions" precheck is
@@ -176,7 +194,7 @@ exist before).
     With a fake `gh` returning two `needs-human` issues, one with `human:go` and
     `factory:in-progress`, the other with `human:go` only, the verb prints `1`; with the lock on
     both, it prints `0`.
-12. **The bots claim before they work.** In every rendered role SOUL (COMMON appended):
+13. **The bots claim before they work.** In every rendered role SOUL (COMMON appended):
     - step 2 of the issue protocol reads: claim it with
       `python3 <home>/forge.py issue-claim -R <repo> <n> --with <your input label> --lock factory:in-progress`;
       if it exits 4, the issue is taken: go back to step 1 for the next oldest one, and when there
@@ -184,33 +202,45 @@ exist before).
     - no `issue-labels` command in a rendered SOUL, FLOW.md or automations.yaml has
       `factory:in-progress` in its `--add` list (the claim is the only way to take the lock;
       `--remove factory:in-progress` stays).
-13. **Relay claims, and releases in its hand-over.** The rendered gatekeeper SOUL's Input 2
+14. **Relay claims, and releases in its hand-over.** The rendered gatekeeper SOUL's Input 2
     claims each issue with `issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress`
     before reading its marker; on exit 4 it skips that issue. On `human:go`, the one
     `issue-labels` command removes `factory:needs-human,human:go,factory:in-progress` and adds the
     `next` label. On `human:no-go`, it removes `factory:needs-human,human:no-go,factory:in-progress`
     before `issue-close`.
-14. **Discovery claims each feedback issue.** The rendered discovery SOUL claims each untriaged
+15. **Discovery claims each feedback issue.** The rendered discovery SOUL claims each untriaged
     feedback issue with
     `issue-claim … --with <support_label> --without <support_label>:triaged --lock factory:in-progress`
     before reading it, skips those that exit 4 (taken, or already triaged by an earlier run that
     the lagging search still shows as untriaged), and removes `factory:in-progress` in the same
     `issue-labels` command that adds `<support_label>:triaged` (both on the handled path and on
     the "cannot understand" path, before `issue-close`).
-15. **FLOW says it.** Rule 5 of the rendered `FLOW.md` names `forge.py issue-claim` as the way to
+16. **A claimed feedback issue is neither an opportunity nor a topic.** Given the example with
+    `support_label: feedback` instead of `support` (a non-default value), when it is rendered,
+    then:
+    - the rendered discovery SOUL's step 1 defines the opportunities already open as the issues
+      with a `factory:` label and without the `feedback` label, and its step 5 handles a duplicate
+      only against such an opportunity (never against an issue carrying `feedback`);
+    - the rendered gatekeeper SOUL's topic definition reads: a topic is an issue with at least one
+      `factory:` label and without the `feedback` label;
+    - neither of these two sentences names `support` (the placeholder is filled, not hard-coded).
+    So a feedback issue that holds `factory:in-progress` during its triage is never read as an
+    open opportunity, never gets a duplicate comment or body line, and never counts as a topic
+    that links a feedback issue.
+17. **FLOW says it.** Rule 5 of the rendered `FLOW.md` names `forge.py issue-claim` as the way to
     take the `factory:in-progress` lock.
 
 ### Docs and template
 
-16. `templates/.factory/project.yaml` documents the key as a commented block (`# schedule:` /
+18. `templates/.factory/project.yaml` documents the key as a commented block (`# schedule:` /
     `#   every_minutes: 3`) with the allowed values and the defaults when absent (3, Relay 2,
     Triage 10); the template still renders (criterion 1).
-17. `docs/configuration.md` has a `schedule.every_minutes` row: optional; absent keeps every 3
+19. `docs/configuration.md` has a `schedule.every_minutes` row: optional; absent keeps every 3
     minutes, Relay human decisions every 2 and Triage feedback every 10; set, it applies to all
     ten automations; the allowed values; any other value stops the render; takes effect on the
     next sync; about 600 GitHub API calls per hour at 1 minute (10 prechecks), shared by every
     squad that uses the same `gh` token.
-18. In `docs/bots/*.md`, every "Checked every N minutes" (and "checked every N minutes") says
+20. In `docs/bots/*.md`, every "Checked every N minutes" (and "checked every N minutes") says
     "by default" and links `configuration.md`; `docs/squad.md` ("One issue at a time") says the
     lock is taken with `forge.py issue-claim`, which refuses an issue already taken.
 
@@ -230,12 +260,14 @@ exist before).
   strings when the key is absent and all equal to the configured cron when set.
 - `squad/automations.yaml`: the ten `trigger:` lines use those placeholders; the Relay precheck
   gains `--without factory:in-progress`.
-- `squad/forge.py`: verb `issue-claim` (two `gh` calls under a file lock, exit 4 when not free; optional
+- `squad/forge.py`: verb `issue-claim` (two `gh` calls under a file lock, exit 4 when not free
+  and only then, exit 1 when the read or the edit fails whatever `gh` returned; optional
   `--without`, used by discovery's claim),
   optional `--without` on `issue-count`; docstring updated. `fcntl` is in the standard library
   (Linux server, as today).
 - `squad/bots/COMMON.md`, `squad/bots/gatekeeper/SOUL.md`, `squad/bots/discovery/SOUL.md`,
-  `squad/FLOW.md`: the claim (criteria 12-15).
+  `squad/FLOW.md`: the claim (criteria 13-15, 17). Discovery's step 1 and step 5 and the
+  gatekeeper's topic definition leave out any issue carrying `{{support_label}}` (criterion 16).
 - `templates/.factory/project.yaml`, `docs/configuration.md`, `docs/bots/*.md`, `docs/squad.md`.
 - `tests/`: new acceptance tests and the three v0.8.0 render fixtures (criterion 1).
 - `project.yaml` format, optional:
@@ -253,21 +285,23 @@ exist before).
   the next kit update. A human reads the diff.
 - **Shared API budget:** at 1 minute, 10 prechecks make about 600 `gh` calls per hour per squad,
   plus 2 per claim. Several squads on one server share the same `gh` token and its 5,000 calls
-  per hour; the docs say so (criterion 17). An owner with many squads picks a larger value.
+  per hour; the docs say so (criterion 19). An owner with many squads picks a larger value.
 - **The claim serialises per home only.** Two squads with different homes on the same repo would
   not share `claim.lock`; they already conflict on labels today (out of scope). Within one squad
   every run uses the same `forge.py`, so the lock covers every automation of that squad.
 - **Read after write:** the claim relies on `gh issue view` seeing a label added a moment before
   by `gh issue edit`. This read is not the search index (which lags, see Context), and it runs
   after the previous claim has finished its edit.
-- **Discovery on support issues:** a claimed feedback issue carries `factory:in-progress` while
-  it is triaged, so for that time it has a `factory:` label (the gatekeeper's #31 "topic"
-  definition, discovery's own list of open opportunities). The window is one triage run; the
-  lock is removed with `:triaged`.
+- **Feedback issues under the lock (handled, not accepted):** a claimed feedback issue carries
+  `factory:in-progress` while it is triaged. Criterion 16 leaves any issue carrying
+  `<support_label>` out of discovery's open opportunities and the gatekeeper's topics, so the lock
+  does not turn it into one.
+- **Forge errors during a claim (handled):** an expired token makes `gh` exit 4; the claim exits 1
+  instead (criterion 9), so the bot sees an error, not an issue taken by another run.
 - **Wasted runs:** a precheck still wakes a run while another run holds the issue (the search
   lags); that run's claim fails and it ends without changes. It costs an agent start, not a
   double pick-up.
-- **`large-diff` (watch):** criteria 1-3 and 8-11 bring tests and fixtures; the gatekeeper
+- **`large-diff` (watch):** criteria 1-3, 8-12 and 16 bring tests and fixtures; the gatekeeper
   checks the size at the checkpoint.
 
 ## Open questions
