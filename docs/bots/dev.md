@@ -8,7 +8,7 @@ tests or the spec.
 ## At a glance
 
 - **Wakes up on:** `factory:ready-for-dev`, after the tests or back from review with fixes to
-  make. Checked every 3 minutes.
+  make. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Works in:** an Orca worker, on the topic's branch.
 - **May change:** the code only. Never the tests, the spec or the protected paths.
 - **Commits as:** `Factory-Role: dev`.

@@ -6,7 +6,8 @@ Usage:
 
 Verbs (the arguments come in this order, options in any order after them):
     issue-next     -R <repo> --with <labels> --without <labels>
-    issue-count    -R <repo> --with <labels> --any <labels>
+    issue-count    -R <repo> --with <labels> --any <labels> [--without <labels>]
+    issue-claim    -R <repo> <n> --with <labels> [--any <labels>] [--without <labels>] --lock <label>
     issue-list     -R <repo>
     issue-search   -R <repo> --label <labels> [--search <words>]
     issue-view     -R <repo> <n>
@@ -31,10 +32,24 @@ Every option value is one argument and never starts with `-`.
 The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}.
 Only GitHub is supported for now. Nothing is guessed: a missing or wrong forge.json calls nothing.
 
+issue-count counts the open issues with the --with labels and at least one --any label, leaving
+out those with any --without label.
+
+issue-claim takes the lock label of one issue, so that two runs never work on the same issue. It
+holds an exclusive lock on claim.lock, next to this file, while it re-reads the issue (not the
+search, which lags) and, when the issue is free, adds the --lock label. The issue is free when
+it is open, carries every --with label, at least one --any label (when given), none of the
+--without labels (when given) and not the --lock label. Note that issue-claim --with requires
+every label listed, unlike issue-next, whose search matches any of them. It prints
+"claimed #<n>" when it took the lock.
+
 Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 when the forge's
 command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
-and stderr are the helper's own).
+and stderr are the helper's own). For issue-claim, exit 4 means the issue is not free (taken,
+or not in the state asked), and nothing else. Unlike the other verbs, issue-claim never passes
+the forge's exit code through: a failed read or edit exits 1.
 """
+import fcntl
 import json
 import os
 import re
@@ -43,6 +58,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "forge.json")
+CLAIM_LOCK = os.path.join(HERE, "claim.lock")
 USAGE = "usage: forge.py <verb> -R <owner>/<name> [args] (see the head of forge.py for every verb)"
 
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
@@ -120,7 +136,9 @@ FLAG = object()
 # verb: (positionals [(name, check)], options {option: (check or FLAG, required)})
 VERBS = {
     "issue-next": ([], {"--with": (labels, True), "--without": (labels, True)}),
-    "issue-count": ([], {"--with": (labels, True), "--any": (labels, True)}),
+    "issue-count": ([], {"--with": (labels, True), "--any": (labels, True), "--without": (labels, False)}),
+    "issue-claim": ([("n", number)], {"--with": (labels, True), "--any": (labels, False),
+                                      "--without": (labels, False), "--lock": (label_name, True)}),
     "issue-list": ([], {}),
     "issue-search": ([], {"--label": (labels, True), "--search": (text, False)}),
     "issue-view": ([("n", number)], {}),
@@ -243,6 +261,9 @@ class GitHub:
         if verb == "issue-count":
             names = " or ".join(f'.name == "{name}"' for name in a["--any"])
             query = f"[.[] | select(any(.labels[]; {names}))] | length"
+            if "--without" in a:
+                skip = " or ".join(f'.name == "{name}"' for name in a["--without"])
+                query = f"[.[] | select(any(.labels[]; {names})) | select(any(.labels[]; {skip}) | not)] | length"
             return ["gh", "issue", "list", "-R", repo, "--state", "open", "--label", ",".join(a["--with"]),
                     "--json", "labels", "-q", query]
         if verb == "issue-list":
@@ -289,11 +310,90 @@ class GitHub:
                     "--description", a["--description"], "--force"]
         raise AssertionError(verb)
 
+    @classmethod
+    def claim_read(cls, repo, n):
+        """argv that prints the issue's state and labels (a read, not the search)."""
+        return ["gh", "issue", "view", n, "-R", repo, "--json", "state,labels"]
+
+    @classmethod
+    def claim_edit(cls, repo, n, lock):
+        """argv that adds the lock label to the issue."""
+        return ["gh", "issue", "edit", n, "-R", repo, "--add-label", lock]
+
+    @staticmethod
+    def claim_state(raw):
+        """gh's JSON → (open, [label names]). Raises ValueError on an unexpected shape."""
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("labels"), list):
+            raise ValueError("unexpected issue shape")
+        names = [x["name"] for x in data["labels"] if isinstance(x, dict) and isinstance(x.get("name"), str)]
+        return str(data.get("state", "")).upper() == "OPEN", names
+
 
 BACKENDS = {"github": GitHub}
 
 
 # --- Main -------------------------------------------------------------------------------------
+
+def not_free(is_open, names, a):
+    """The reason the issue is not free (the first that applies), or None when it is free."""
+    if not is_open:
+        return "closed"
+    for name in a["--with"]:
+        if name not in names:
+            return f"missing {name}"
+    if "--any" in a and not any(name in names for name in a["--any"]):
+        return f"none of {','.join(a['--any'])}"
+    for name in a.get("--without", []):
+        if name in names:
+            return f"has {name}"
+    if a["--lock"] in names:
+        return f"locked by {a['--lock']}"
+    return None
+
+
+def claim(backend, repo, a):
+    """issue-claim: 0 claimed, 4 not free, 1 on any forge failure (never the forge's own code)."""
+    n = a["n"]
+    try:
+        fd = os.open(CLAIM_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as e:
+        sys.stderr.write(f"forge: issue-claim: cannot open {CLAIM_LOCK}: {e.strerror or type(e).__name__}\n")
+        return 1
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        read = backend.claim_read(repo, n)
+        try:
+            proc = subprocess.run(read, check=False, stdout=subprocess.PIPE)
+        except OSError as e:
+            sys.stderr.write(f"forge: could not run {read[0]}: {e.strerror or type(e).__name__}\n")
+            return 1
+        if proc.returncode != 0:
+            sys.stderr.write(f"forge: issue-claim: could not read #{n}\n")
+            return 1
+        try:
+            is_open, names = backend.claim_state(proc.stdout)
+        except (ValueError, TypeError, KeyError):
+            sys.stderr.write(f"forge: issue-claim: could not read #{n}: unexpected answer\n")
+            return 1
+        reason = not_free(is_open, names, a)
+        if reason:
+            sys.stderr.write(f"forge: issue-claim: #{n} is not free ({reason})\n")
+            return 4
+        edit = backend.claim_edit(repo, n, a["--lock"])
+        try:
+            proc = subprocess.run(edit, check=False, stdout=sys.stderr.fileno())
+        except OSError as e:
+            sys.stderr.write(f"forge: could not run {edit[0]}: {e.strerror or type(e).__name__}\n")
+            return 1
+        if proc.returncode != 0:
+            sys.stderr.write(f"forge: issue-claim: could not add {a['--lock']} to #{n}\n")
+            return 1
+        print(f"claimed #{n}", flush=True)
+        return 0
+    finally:
+        os.close(fd)
+
 
 def main(argv):
     try:
@@ -306,6 +406,8 @@ def main(argv):
     except ConfigError as e:
         sys.stderr.write(f"forge: {e}\n")
         return 3
+    if verb == "issue-claim":
+        return claim(backend, repo, args)
     command = backend.command(verb, repo, args)
     try:
         proc = subprocess.run(command, check=False)

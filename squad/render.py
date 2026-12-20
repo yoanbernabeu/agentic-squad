@@ -101,6 +101,39 @@ def forge_of(path, data):
     return {"type": kind, "url": url}
 
 
+EVERY_MINUTES = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
+# The triggers when schedule.every_minutes is absent: the kit's defaults.
+TRIGGERS_DEFAULT = {"trigger_default": "*/3 * * * *", "trigger_relay": "*/2 * * * *", "trigger_triage": "*/10 * * * *"}
+
+
+def every_minutes_of(path, data):
+    """schedule.every_minutes, checked: None when absent (null and empty mean absent)."""
+    value = data.get("schedule")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        fail(f"{path}: schedule must be a mapping with every_minutes, got {value!r}")
+    extra = sorted(str(k) for k in value if k != "every_minutes")
+    if extra:
+        fail(f"{path}: schedule has an unknown key {extra[0]!r} (only every_minutes)")
+    n = value.get("every_minutes")
+    if n is None:
+        return None
+    if isinstance(n, bool) or not isinstance(n, int) or n not in EVERY_MINUTES:
+        allowed = ", ".join(str(x) for x in EVERY_MINUTES[:-1]) + f" or {EVERY_MINUTES[-1]}"
+        fail(f"{path}: schedule.every_minutes must be one of {allowed}, got {n!r}")
+    return n
+
+
+def triggers(data):
+    """The three trigger placeholders: the defaults, or one cron for all when the key is set."""
+    n = every_minutes_of("project.yaml", data)
+    if n is None:
+        return dict(TRIGGERS_DEFAULT)
+    cron = "* * * * *" if n == 1 else "0 * * * *" if n == 60 else f"*/{n} * * * *"
+    return {k: cron for k in TRIGGERS_DEFAULT}
+
+
 def load_project(path):
     if not path.exists():
         fail(f"{path} not found. Copy templates/.factory/project.yaml into the repo and fill it in.")
@@ -116,6 +149,7 @@ def load_project(path):
     lines = data.get("large_diff_lines", 1000)
     if isinstance(lines, bool) or not isinstance(lines, int) or lines < 1:
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
+    every_minutes_of(path, data)
     check_owner_language(path, data)
     forge_of(path, data)
     return data
@@ -224,6 +258,7 @@ def variables(p, clone, squad_home, kit):
         "bot_prefix": p.get("bot_prefix") or "",
         "foreman": bot_name(p, "foreman"),
         "large_diff_lines": p.get("large_diff_lines", 1000),
+        **triggers(p),
     }
 
 

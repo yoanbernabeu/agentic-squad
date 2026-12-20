@@ -7,7 +7,7 @@ that they fail for the right reason.
 
 ## At a glance
 
-- **Wakes up on:** `factory:ready-for-tests`. Checked every 3 minutes.
+- **Wakes up on:** `factory:ready-for-tests`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Works in:** an Orca worker, on the topic's branch.
 - **May change:** the tests folder only (`tests/` by default).
 - **Commits as:** `Factory-Role: tests`.

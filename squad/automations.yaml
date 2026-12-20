@@ -11,7 +11,7 @@ defaults:
 automations:
   - bot: discovery
     name: "Triage feedback"
-    trigger: "*/10 * * * *"
+    trigger: "{{trigger_triage}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with {{support_label}} --without {{support_label}}:triaged,factory:blocked | grep -q .
@@ -19,7 +19,7 @@ automations:
 
   - bot: po
     name: "Qualify new topics"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:intake --without factory:in-progress,factory:blocked | grep -q .
@@ -27,7 +27,7 @@ automations:
 
   - bot: spec
     name: "Write or fix specs"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress,factory:blocked | grep -q .
@@ -35,7 +35,7 @@ automations:
 
   - bot: spec-review
     name: "Review specs"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:spec-review --without factory:in-progress,factory:blocked | grep -q .
@@ -43,7 +43,7 @@ automations:
 
   - bot: gatekeeper
     name: "Checkpoints"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:gate --without factory:in-progress,factory:blocked | grep -q .
@@ -51,15 +51,15 @@ automations:
 
   - bot: gatekeeper
     name: "Relay human decisions"
-    trigger: "*/2 * * * *"
+    trigger: "{{trigger_relay}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-count -R {{repo}}
-      --with factory:needs-human --any human:go,human:no-go | grep -qv '^0$'
+      --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'
     prompt: "A human decided (human:go or human:no-go) on a factory:needs-human topic. Relay the decision as your SOUL.md says."
 
   - bot: tests
     name: "Write acceptance tests"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:ready-for-tests --without factory:in-progress,factory:blocked | grep -q .
@@ -67,7 +67,7 @@ automations:
 
   - bot: dev
     name: "Implement"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:ready-for-dev --without factory:in-progress,factory:blocked | grep -q .
@@ -75,7 +75,7 @@ automations:
 
   - bot: review
     name: "Code review"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:in-review --without factory:in-progress,factory:blocked | grep -q .
@@ -83,7 +83,7 @@ automations:
 
   - bot: release
     name: "Ship"
-    trigger: "*/3 * * * *"
+    trigger: "{{trigger_default}}"
     precheck: >-
       python3 {{squad_home}}/forge.py issue-next -R {{repo}}
       --with factory:ready-to-release --without factory:in-progress,factory:blocked | grep -q .

@@ -9,7 +9,7 @@ squad's work starts.
 ## At a glance
 
 - **Wakes up on:** open issues labelled with your support label (`support` by default) and not
-  yet `support:triaged`. Checked every 10 minutes.
+  yet `support:triaged`. Checked every 10 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **May change:** issues only. It reads the code, it never changes it.
 - **Hands over to:** [po](po.md), by opening an issue labelled `factory:intake`.
 - **Asks you:** never directly. The PO brings every topic to you.

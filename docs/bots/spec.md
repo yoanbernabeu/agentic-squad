@@ -8,7 +8,7 @@ and opened as a draft PR. Every test and every line of code that follows is chec
 ## At a glance
 
 - **Wakes up on:** `factory:ready-for-spec` (a new spec) or `factory:spec-changes` (a spec to
-  fix). Checked every 3 minutes.
+  fix). Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Works in:** an Orca worker, on the branch `factory/<n>-<slug>`.
 - **May change:** the specs folder only (`specs/` by default).
 - **Commits as:** `Factory-Role: spec`.

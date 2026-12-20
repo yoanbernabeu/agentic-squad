@@ -7,7 +7,7 @@ It is the cheapest place to catch a mistake.
 
 ## At a glance
 
-- **Wakes up on:** `factory:spec-review`. Checked every 3 minutes.
+- **Wakes up on:** `factory:spec-review`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Reads:** the original issue, the spec in the PR and the current code. Nothing else.
 - **May change:** nothing. It comments.
 - **Hands over to:** the [gatekeeper](gatekeeper.md) with `factory:gate` when the spec is

@@ -738,6 +738,7 @@ source "$KIT/tests/close_feedback.sh"
 source "$KIT/tests/squads_apart.sh"
 source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
+source "$KIT/tests/automation_interval.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo
