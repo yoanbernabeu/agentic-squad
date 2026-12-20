@@ -226,9 +226,11 @@ exist before).
       `--remove factory:in-progress` stays).
 14. **Relay claims, and releases in its hand-over.** The rendered gatekeeper SOUL's Input 2
     claims each issue with `issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress`
-    before reading its marker; on exit 4 it skips that issue. On `human:go`, the one
-    `issue-labels` command removes `factory:needs-human,human:go,factory:in-progress` and adds the
-    `next` label. On `human:no-go`, it removes `factory:needs-human,human:no-go,factory:in-progress`
+    before reading its marker; on exit 4 it skips that issue. On `human:go`, one `issue-labels`
+    command removes `factory:needs-human,human:go,factory:in-progress` and adds the `next` label;
+    beside it sits at most one #36 unblock command (`--remove factory:needs-human,human:go,factory:blocked`,
+    maybe with `factory:in-progress`, each label once, `--add` the next label), and no other
+    `issue-labels` command. On `human:no-go`, it removes `factory:needs-human,human:no-go,factory:in-progress`
     before `issue-close`.
 15. **Discovery claims each feedback issue.** The rendered discovery SOUL claims each untriaged
     feedback issue with

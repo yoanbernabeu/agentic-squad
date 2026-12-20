@@ -189,8 +189,10 @@ Terms used below:
     `--without support:triaged,factory:blocked`; the eight others:
     `--without factory:in-progress,factory:blocked`), and the gh argv is the one of #33 AC10
     with `-label:factory:in-progress,factory:blocked` (or `-label:support:triaged,factory:blocked`)
-    in the search. The relay precheck ("Relay human decisions") is unchanged, byte for byte.
-    The #33 AC10 table is updated to these argvs.
+    in the search. The relay precheck ("Relay human decisions") is the #33 one byte for byte, or
+    the same with ` --without factory:in-progress` (the #40 lock) before `| grep`: it has no
+    `--without`, or exactly one `--without factory:in-progress`, and never
+    `--without factory:blocked`. The #33 AC10 table is updated to these argvs.
 
 12. **The shared rules.** Given the rendered `bots/<bot>/SOUL.md` of every bot but the foreman
     (`squad/render.py` appends the filled `squad/bots/COMMON.md` to each role's SOUL except the
@@ -287,10 +289,12 @@ Terms used below:
 15. **Relaying the answer on a blocked topic.** Given the rendered gatekeeper SOUL,
     then "Input 2" says: on `human:go`, when the last escalation also holds
     `<!-- factory:unblock -->`, `factory:blocked` is removed in the same `issue-labels` command
-    (`--remove factory:needs-human,human:go,factory:blocked --add <next>`); without that
-    marker, `factory:blocked` is never removed. On `human:no-go`, the topic is closed as today
-    (and its own waiting topics are then scanned, criterion 14). The relay precheck stays as it
-    is (criterion 11), so this answer is picked up.
+    (`--remove factory:needs-human,human:go,factory:blocked --add <next>`; the `--remove` list
+    may also hold `factory:in-progress`, each label once, nothing else); without that marker,
+    `factory:blocked` is never removed. On `human:no-go`, the topic is closed as today (and its
+    own waiting topics are then scanned, criterion 14). The relay precheck has no `--without`, or
+    exactly one `--without factory:in-progress` (the #40 lock), and never
+    `--without factory:blocked` (criterion 11), so this answer is picked up.
 
 16. **The decision table, end to end.** Given the fake gh and a `decide` function written in
     the test from criterion 14's rules (input: `issue-deps` output, exit code, and whether the
