@@ -282,13 +282,14 @@ check "#48 AC13 — docs 'The guard' says an octopus merge fails and git 2.36 or
   "grep -qi 'octopus' '$GM/guard-doc.md' && grep -qF '2.36' '$GM/guard-doc.md'"
 check "#48 AC13 — docs 'The guard': whoever merges the base branch puts the right Factory-Role on the merge commit when resolving a conflict" \
   "awk -v RS= 'tolower(\$0) ~ /merge commit/ && tolower(\$0) ~ /conflict/ && /Factory-Role/' '$GM/guard-doc.md' | grep -q ."
-awk '/^## \[Unreleased\]/{on=1; next} on && /^## /{on=0} on' "$KIT/CHANGELOG.md" > "$GM/unreleased.md"
+# Unreleased or any released version: a release moves the entry out of Unreleased.
+awk '/^## /{on=1; next} on' "$KIT/CHANGELOG.md" > "$GM/unreleased.md"
 # Each entry ("- ..." plus its continuation lines), on one line.
 awk '/^- /{if (e) print e; e=$0; next} /^  /{if (e) e=e " " $0; next} {if (e) print e; e=""} END{if (e) print e}' \
   "$GM/unreleased.md" > "$GM/entries.txt"
-check "#48 AC13 — CHANGELOG [Unreleased] has an entry linking #48" \
+check "#48 AC13 — CHANGELOG (Unreleased or a release) has an entry linking #48" \
   "grep -qF '(https://github.com/yoanbernabeu/agentic-squad/issues/48)' '$GM/entries.txt'"
-check "#48 AC13 — the #48 entry tells owners to copy the template into .github/workflows/" \
+check "#48 AC13 — CHANGELOG (Unreleased or a release): the #48 entry tells owners to copy the template into .github/workflows/" \
   "grep -F 'issues/48' '$GM/entries.txt' | grep -i 'cop' | grep -i 'template' | grep -qF '.github/workflows'"
 
 git -C "$R" update-ref -d "refs/remotes/origin/$GM_BR"
