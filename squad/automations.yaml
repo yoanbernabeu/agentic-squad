@@ -6,6 +6,9 @@
 # before the run starts (`forge.py issue-take`); the bot then asks for the topic taken for it
 # (`forge.py issue-taken`). "Run now" in Orca and `orca automations run` skip the precheck: such
 # a run takes a topic itself with `forge.py issue-claim`.
+# "Stale locks" (the gatekeeper's, last) only reads: `forge.py issue-stale` prints the locks older
+# than lock_timeout_hours that wait for the owner, or on which the owner decided; it exits 4 when
+# there is nothing to do, or when the check is off (lock_timeout_hours: 0).
 
 defaults:
   runs_in: new                 # a fresh conversation per run (clean context)
@@ -92,3 +95,12 @@ automations:
       python3 {{squad_home}}/forge.py issue-take -R {{repo}}
       --any factory:ready-to-release --without factory:blocked --lock factory:in-progress
     prompt: "A topic is ready to ship (factory:ready-to-release, after human:go). Apply your SOUL.md."
+
+  - bot: gatekeeper
+    name: "Stale locks"
+    trigger: "{{trigger_stale}}"
+    precheck: >-
+      python3 {{squad_home}}/forge.py issue-stale -R {{repo}} --lock factory:in-progress --hours {{lock_timeout_hours}}
+      --inputs factory:intake,factory:ready-for-spec,factory:spec-changes,factory:spec-review,factory:gate,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:ready-to-release,{{support_label}}
+      --asked factory:needs-human --go human:go --no-go human:no-go
+    prompt: "Locks older than the limit wait for the owner, or the owner decided on one. Apply your SOUL.md."
