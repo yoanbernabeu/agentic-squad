@@ -539,12 +539,14 @@ cat > "$LB/same.py" <<'PY'
 import sys, yaml
 a = yaml.safe_load(open(sys.argv[1]))["automations"]
 b = yaml.safe_load(open(sys.argv[2]))["automations"]
-assert len(a) == len(b) == 10, (len(a), len(b))
-for x, y in zip(a, b):
+# #35 AC4: an eleventh automation, "Stale locks", comes last; the first ten are checked as before.
+assert len(a) == 10 and len(b) == 11, (len(a), len(b))
+for x, y in zip(a, b[:10]):
     for k in ("bot", "name", "prompt", "trigger"):
         assert x[k] == y[k], (k, x[k], y[k])
+assert (b[10]["bot"], b[10]["name"]) == ("gatekeeper", "Stale locks"), b[10]
 PY
-check "AC21 — the ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example)" \
+check "AC21 — the first ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example), the eleventh is gatekeeper's Stale locks (#35)" \
   "python3 '$LB/same.py' '$LB_V09' '$LB_OUT/automations.yaml'"
 check "AC21 — exactly nine prechecks still name factory:blocked" \
   "[ \"\$(yq -r '.automations[].precheck' '$LB_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
@@ -612,7 +614,9 @@ if what in ("trouble1", "trouble2"):
         raise AssertionError(f"no entry whose title holds {words}")
     if what == "trouble1":
         b = entry("keeps `factory:in-progress`", "no bot works on it")
-        for w in (r"(?i)did not start|didn.t start|never started", r"(?i)stopped early|stops early", r"(?i)remove", r"#35",
+        # #35 AC27: the entry no longer points to #35 for an automatic cleanup; it names the check
+        # (lock_timeout_hours) instead.
+        for w in (r"(?i)did not start|didn.t start|never started", r"(?i)stopped early|stops early", r"(?i)remove", r"#35|lock_timeout_hours",
                   r"taken\.json", r"Run now", r"(?i)own precheck", r"issue-taken|issue-take\b"):
             assert re.search(w, b), f"missing {w!r}"
     else:
@@ -770,7 +774,7 @@ check "AC27 — docs/how-it-works.md: the precheck takes the oldest free issue w
   "lb_t how '$KIT/docs/how-it-works.md'"
 check "AC27 — docs/squad.md 'One issue at a time': the same, and issue-claim for a run started by hand" \
   "lb_t squad '$KIT/docs/squad.md'"
-check "AC28 — docs/troubleshooting.md: 'A topic keeps \`factory:in-progress\` and no bot works on it' (run did not start or stopped early, remove by hand, #35, later topics not held back, taken.json)" \
+check "AC28 — docs/troubleshooting.md: 'A topic keeps \`factory:in-progress\` and no bot works on it' (run did not start or stopped early, remove by hand, #35 or lock_timeout_hours, later topics not held back, taken.json)" \
   "lb_t trouble1 '$KIT/docs/troubleshooting.md'"
 check "AC28 — docs/troubleshooting.md: 'A bot stops with \`forge: issue-taken: cannot read #<n>\`', with the exact flock hand-edit command, the check with gh issue view and 'wait'" \
   "lb_t trouble2 '$KIT/docs/troubleshooting.md' \"\$LB_HANDFIX\""

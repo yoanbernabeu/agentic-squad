@@ -26,7 +26,7 @@ check "foreman has no COMMON" "! grep -q 'Rules shared by the whole squad' '$TMP
 check "dev runs every project command" "grep -q 'pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build' '$TMP/out/bots/dev/SOUL.md'"
 check "project policy wins over the default" "grep -q localStorage '$TMP/out/policy.yaml'"
 check "every precheck targets the repo" "python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert all(\"-R yoanbernabeu/la-douloureuse \" in a[\"precheck\"] for a in d[\"automations\"])' '$TMP/out/automations.yaml'"
-check "automations parse" "python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert len(d[\"automations\"])==10' '$TMP/out/automations.yaml'"
+check "automations parse (eleven, #35)" "python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert len(d[\"automations\"])==11' '$TMP/out/automations.yaml'"
 check "every automation's bot exists" "python3 -c 'import yaml,sys,os; d=yaml.safe_load(open(sys.argv[1])); assert all(os.path.isdir(os.path.join(sys.argv[2],a[\"bot\"])) for a in d[\"automations\"])' '$TMP/out/automations.yaml' '$TMP/out/bots'"
 
 echo "Render the blank template"
@@ -744,6 +744,7 @@ source "$KIT/tests/automation_interval.sh"
 source "$KIT/tests/lock_before_start.sh"
 source "$KIT/tests/board_web.sh"
 source "$KIT/tests/agent_per_role.sh"
+source "$KIT/tests/stale_lock.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo

@@ -398,8 +398,9 @@ check "#33 AC9 — control: the scan passes on 'another \`gh\` command'" "python
 FG_AUTOS=("discovery|Triage feedback" "po|Qualify new topics" "spec|Write or fix specs"
   "spec-review|Review specs" "gatekeeper|Checkpoints" "gatekeeper|Relay human decisions"
   "tests|Write acceptance tests" "dev|Implement" "review|Code review" "release|Ship")
-check "#33 AC10 — the 10 automations keep their bots and names, in order" \
-  "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\")\" ]"
+# #35 AC4: an eleventh automation, gatekeeper's "Stale locks", comes last.
+check "#33 AC10 — the first 10 automations keep their bots and names, in order, and the eleventh is gatekeeper|Stale locks (#35)" \
+  "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\" 'gatekeeper|Stale locks')\" ]"
 FG_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
 # #36 AC11: the nine work prechecks also skip factory:blocked; the relay precheck is unchanged.
 fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:factory:intake -label:factory:in-progress,factory:blocked"
@@ -616,8 +617,10 @@ check "#33 AC12 — forge.py removed: apply.sh exits 1, installs no SOUL.md, mak
   "[ \$(sa_rc fg12br) = 0 ] && [ \$(sa_rc fg12b) = 1 ] && [ -z \"\$(find '$H12b.bots' -name SOUL.md)\" ] && ! grep -q '^gh' '$H12b.log'"
 check "#33 AC12 — forge.py removed: an 'apply.sh: ' line on stderr names forge.py and render.sh" \
   "grep '^apply.sh: ' '$(sa_err fg12b)' | grep 'forge.py' | grep -q 'render.sh'"
-check "#33 AC12 — tests/squads_apart.sh is unchanged" \
-  "[ \"\$(sha256sum '$KIT/tests/squads_apart.sh' | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
+# #35 adds an eleventh automation: the #24 checks that count ten automations count eleven. The
+# file with exactly those edits undone (tests/fixtures/stale-lock/squads_apart_undo.py) is #33's.
+check "#33 AC12 — tests/squads_apart.sh is unchanged, but for #35's eleventh automation" \
+  "[ \"\$(python3 '$KIT/tests/fixtures/stale-lock/squads_apart_undo.py' '$KIT/tests/squads_apart.sh' | sha256sum | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
 
 # --- AC13: everything else passes -------------------------------------------------------------
 check "#33 AC13 — every check of tests/test.sh before this one passes" "[ $fail -eq 0 ]"

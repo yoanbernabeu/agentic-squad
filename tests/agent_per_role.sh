@@ -267,11 +267,18 @@ ap_py() { python3 "$AP/cmp.py" "$@"; }
 check "#38 AC1 — the base manifest is committed: 30 lines, sha256sum format, the three profiles" \
   "[ \$(wc -l < '$AP_FX/render.before-38.sha256') -eq 30 ] && [ \$(grep -cE '^[0-9a-f]{64}  (example|template|prefixed)/(automations\.yaml|bots/[a-z-]+/SOUL\.md)\$' '$AP_FX/render.before-38.sha256') -eq 30 ] && ! grep -q foreman '$AP_FX/render.before-38.sha256'"
 # ap_manifest <case> <profile>: the case's squad/ matches the manifest's lines for that profile.
+# #35 changes every role SOUL (the Blocked topics sentence; the gatekeeper's Input 2 and 3) and
+# automations.yaml (an eleventh automation) on purpose: its spec asks the byte-for-byte checks to
+# take that into account. The manifest's lines are checked against the frozen render made before
+# #35 (tests/fixtures/render.before-35/<profile>, rendered with the same arguments), and the case
+# against that frozen render, #35's changes aside (tests/fixtures/stale-lock/before35.py).
 ap_manifest() {
   local c="$AP/sum/$1"; rm -rf "$c"; mkdir -p "$c"
-  ln -s "$AP/r/$1/squad" "$c/$2"
+  ln -s "$AP_FX/render.before-35/$2" "$c/$2"
   grep -E "  $2/" "$AP_FX/render.before-38.sha256" > "$c/want.sha256"
-  [ "$(wc -l < "$c/want.sha256")" -eq 10 ] && (cd "$c" && sha256sum -c --strict --quiet want.sha256)
+  [ "$(wc -l < "$c/want.sha256")" -eq 10 ] && (cd "$c" && sha256sum -c --strict --quiet want.sha256) &&
+    python3 "$AP_FX/stale-lock/before35.py" souls "$AP_FX/render.before-35/$2" "$AP/r/$1/squad" &&
+    python3 "$AP_FX/stale-lock/before35.py" automations "$AP_FX/render.before-35/$2" "$AP/r/$1/squad"
 }
 ap_bots() {
   local want="" b p=""; [ "$2" = prefixed ] && p="ld-"
@@ -287,7 +294,7 @@ for base in example template prefixed; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ap_render "ac1-$base-$k" "$base" "$extra"
     v="AP_BASE_OUT_$base"
-    check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest" \
+    check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest, #35's changes aside" \
       "ap_ok ac1-$base-$k && ap_manifest ac1-$base-$k $base"
     check "#38 AC1 — $base, $label: bots/ holds exactly the ten bot folders of the base commit" \
       "ap_ok ac1-$base-$k && ap_bots ac1-$base-$k $base"
@@ -357,8 +364,9 @@ done
 
 # --- AC6: a role with several automations -----------------------------------------------------
 ap_render ac6 example "roles: {gatekeeper: {model: claude-haiku-5-5}}"
-check "#38 AC6 — gatekeeper model: \"Checkpoints\" and \"Relay human decisions\" end with model: claude-haiku-5-5, no other entry has one" \
-  "ap_ok ac6 && ap_py models '$(ap_f ac6 automations.yaml)' claude-opus-5-5 gatekeeper=claude-haiku-5-5 && [ \$(grep -c '^  model: claude-haiku-5-5\$' '$(ap_f ac6 automations.yaml)') -eq 2 ]"
+# #35 AC4: the eleventh automation, "Stale locks", is the gatekeeper's too and takes its model.
+check "#38 AC6 — gatekeeper model: \"Checkpoints\", \"Relay human decisions\" and \"Stale locks\" (#35) end with model: claude-haiku-5-5, no other entry has one" \
+  "ap_ok ac6 && ap_py models '$(ap_f ac6 automations.yaml)' claude-opus-5-5 gatekeeper=claude-haiku-5-5 && [ \$(grep -c '^  model: claude-haiku-5-5\$' '$(ap_f ac6 automations.yaml)') -eq 3 ]"
 check "#38 AC6 — gatekeeper model: the two entries are the reference's plus the model line, nothing else" \
   "ap_ok ac6 && ap_py autos '$(ap_f ref automations.yaml)' '$(ap_f ac6 automations.yaml)' gatekeeper=claude-haiku-5-5"
 

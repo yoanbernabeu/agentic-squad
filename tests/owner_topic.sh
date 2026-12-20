@@ -101,12 +101,28 @@ def files(out):
 
 mode = sys.argv[1]
 if mode == "fixture":
-    # fixture FIXDIR OUT: every rendered instruction and config file equals the frozen copy.
-    fix, out = sys.argv[2:]
+    # fixture FIXDIR OUT B35: every rendered instruction and config file equals the frozen copy,
+    # #35's changes aside: its spec asks byte-for-byte checks against a frozen copy to take them
+    # into account (the Blocked topics sentence in every role SOUL, the gatekeeper's Input 2 and
+    # 3, the eleventh automation, FLOW.md rule 5 and the gatekeeper row); B35 is
+    # tests/fixtures/stale-lock/before35.py.
+    fix, out, b35 = sys.argv[2:]
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("before35", b35)
+    B = importlib.util.module_from_spec(spec); spec.loader.exec_module(B)
     want = sorted(os.path.join("bots", b, "SOUL.md") for b in os.listdir(os.path.join(fix, "bots")))
     assert sorted(f for f in files(out) if f.startswith("bots")) == want, "not the same bots"
     for f in files(out):
-        assert norm(out, f) == norm(fix, f, fixture=True), f"{f} differs"
+        if f.startswith("bots"):
+            B.soul(norm(fix, f, fixture=True), norm(out, f), os.path.dirname(f))
+        elif f == "automations.yaml":
+            fx = open(os.path.join(fix, f), encoding="utf-8").read()
+            got = open(os.path.join(out, f), encoding="utf-8").read().replace(out, "@OUT@")
+            B.automations(fx, got)
+        elif f == "FLOW.md":
+            B.flow(norm(fix, f, fixture=True), norm(out, f))
+        else:
+            assert norm(out, f) == norm(fix, f, fixture=True), f"{f} differs"
 elif mode == "same":
     # same A B FILE...: these files are equal in both renders (out paths written @OUT@).
     a, b, *fs = sys.argv[2:]
@@ -170,8 +186,8 @@ check "#54 AC1 — the frozen copy of today's render is committed under tests/fi
 for c in $OT_OFF; do
   n="${c%%:*}"
   check "#54 AC1 — off ($(ot_lbl "$n")): render exits 0, no Traceback" "ot_rok off-$n"
-  check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render" \
-    "python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/off-$n'"
+  check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render, #35's changes aside" \
+    "python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/off-$n' '$KIT/tests/fixtures/stale-lock/before35.py'"
   check "#54 AC1 — off ($(ot_lbl "$n")): no rendered instruction or config holds owner:topic, issue-owner-topic or skip_for_owner_topics" \
     "python3 '$OT/ot.py' none-holds '$OT/r/off-$n' owner:topic issue-owner-topic skip_for_owner_topics"
   check "#54 AC1 — off ($(ot_lbl "$n")): no rendered SOUL holds {{" "! grep -rq '{{' '$OT/r/off-$n/bots'"
@@ -224,8 +240,8 @@ ot_render yes key yes
 check "#54 AC3 — skip_for_owner_topics: yes (unquoted) behaves as true: byte-identical to the on render" \
   "ot_rok yes && python3 '$OT/ot.py' same '$ON' '$OT/r/yes' \$(cd '$ON' && ls bots/*/SOUL.md) $OT_FILES && ! python3 '$OT/ot.py' same '$OFF' '$OT/r/yes' bots/po/SOUL.md"
 ot_render offw key off
-check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render" \
-  "ot_rok offw && python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/offw'"
+check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render, #35's changes aside" \
+  "ot_rok offw && python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/offw' '$KIT/tests/fixtures/stale-lock/before35.py'"
 
 # --- The fake gh ------------------------------------------------------------------------------
 # Logs its argv in $OT_LOG (one argument per line, then `---END---`). The fixture is chosen by the

@@ -474,7 +474,22 @@ def flat(block):
 if what == "step1":
     for b in ROLES: assert STEP1 in norm(shared(b)), f"{b}: step 1"
 elif what == "rule":
-    for b in ROLES: assert norm(RULE) in norm(shared(b)), f"{b}: blocked rule"
+    # #35 AC24 adds one item to the rule's list (the gatekeeper's stale-lock scan), before "These
+    # actions are not work on the topic": the rule is compared with that item taken out, the
+    # whitespace, `.` and `;` aside.
+    STALE = re.compile(re.escape(
+        'the gatekeeper\'s stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", '
+        'or a "Stale lock" notice when an earlier question waits) and acts on {{owner}}\'s decision (Go '
+        'releases the lock, No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock '
+        'only, and only if it is still the lock the notice named), never removing `factory:blocked`;'
+    ).replace(re.escape("{{owner}}"), r"[^()]+?"))
+    squash = lambda s: re.sub(r"[\s.;]", "", s)
+    for b in ROLES:
+        s = norm(shared(b)); found = STALE.findall(s)
+        assert len(found) <= 1, f"{b}: the stale-lock item more than once"
+        if found:
+            s = s.replace(found[0], "")
+        assert squash(RULE) in squash(s), f"{b}: blocked rule"
 elif what == "nowords":
     for b in ROLES:
         for x in re.split(r"(?<=[.!?:;])\s+|\n", soul(b)):
