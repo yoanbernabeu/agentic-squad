@@ -52,7 +52,7 @@ LOCK = " --without factory:in-progress"
 def lines(p):
     return open(p, encoding="utf-8").read().split("\n")
 
-if what == "v080":
+if what == "v090":
     # fixture, rendered, expected full Relay precheck line
     fx, got, want = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
     assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
@@ -87,14 +87,14 @@ else:
     raise SystemExit(f"unknown {what}")
 PY
 
-# --- AC1: absent key, v0.8.0 triggers, one known difference ----------------------------------
-AI_V08_TRIG="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
+# --- AC1: absent key, v0.9.0 triggers, one known difference ----------------------------------
+AI_V09_TRIG="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
 AI_RELAY_LD="  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0\$'"
 AI_RELAY_TPL="${AI_RELAY_LD/yoanbernabeu\/la-douloureuse/your-org/your-repo}"
-check "AC1 — the three v0.8.0 fixtures are committed under tests/fixtures" \
-  "[ -s '$AI_FX/automations.v0.8.0.example.yaml' ] && [ -s '$AI_FX/automations.v0.8.0.template.yaml' ] && [ -s '$AI_FX/automations.v0.8.0.prefixed.yaml' ]"
-check "AC1 — the fixtures hold v0.8.0's ten triggers (*/10 Triage, */2 Relay, */3 the others)" \
-  "for b in example template prefixed; do python3 '$AI/cmp.py' triggers '$AI_FX/automations.v0.8.0.'\$b'.yaml' '$AI_V08_TRIG' || exit 1; done"
+check "AC1 — the three v0.9.0 fixtures are committed under tests/fixtures" \
+  "[ -s '$AI_FX/automations.v0.9.0.example.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.template.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.prefixed.yaml' ]"
+check "AC1 — the fixtures hold v0.9.0's ten triggers (*/10 Triage, */2 Relay, */3 the others)" \
+  "for b in example template prefixed; do python3 '$AI/cmp.py' triggers '$AI_FX/automations.v0.9.0.'\$b'.yaml' '$AI_V09_TRIG' || exit 1; done"
 AI_FORMS=("absent|" "schedule: (null)|schedule:" "schedule: {}|schedule: {}" "schedule: {every_minutes: null}|schedule: {every_minutes: null}")
 for base in example template prefixed; do
   if [ $base = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
@@ -102,10 +102,10 @@ for base in example template prefixed; do
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
-    check "AC1 — $base, key $label: automations.yaml equals the v0.8.0 render but the Relay precheck, which gains --without factory:in-progress" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v080 '$AI_FX/automations.v0.8.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
-    check "AC1 — $base, key $label: the ten triggers are v0.8.0's" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V08_TRIG'"
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress" \
+      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
+      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
   done
 done
 

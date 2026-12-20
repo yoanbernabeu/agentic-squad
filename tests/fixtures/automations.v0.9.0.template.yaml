@@ -1,4 +1,4 @@
-# Rendered by squad/render.py for yoanbernabeu/la-douloureuse. Edit the kit, not this file.
+# Rendered by squad/render.py for your-org/your-repo. Edit the kit, not this file.
 defaults:
   runs_in: new
   model: claude-opus-5-5
@@ -7,50 +7,50 @@ automations:
 - bot: discovery
   name: Triage feedback
   trigger: '*/10 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with support --without support:triaged | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with support --without support:triaged,factory:blocked | grep -q .
   prompt: 'Feedback issues are waiting to be triaged. Apply your SOUL.md: group them, check the code, open opportunities.'
 - bot: po
   name: Qualify new topics
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:intake --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:intake --without factory:in-progress,factory:blocked | grep -q .
   prompt: A topic is waiting in factory:intake. Apply your SOUL.md to the oldest one.
 - bot: spec
   name: Write or fix specs
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress,factory:blocked | grep -q .
   prompt: A spec is to write (factory:ready-for-spec) or to fix (factory:spec-changes). Apply your SOUL.md to the oldest one.
 - bot: spec-review
   name: Review specs
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:spec-review --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:spec-review --without factory:in-progress,factory:blocked | grep -q .
   prompt: A spec is waiting for review (factory:spec-review). Apply your SOUL.md, in a fresh context.
 - bot: gatekeeper
   name: Checkpoints
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:gate --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:gate --without factory:in-progress,factory:blocked | grep -q .
   prompt: A topic is at a checkpoint (factory:gate). Apply the policy as your SOUL.md says.
 - bot: gatekeeper
   name: Relay human decisions
   trigger: '*/2 * * * *'
-  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go | grep -qv '^0$'
+  precheck: python3 squad/forge.py issue-count -R your-org/your-repo --with factory:needs-human --any human:go,human:no-go | grep -qv '^0$'
   prompt: A human decided (human:go or human:no-go) on a factory:needs-human topic. Relay the decision as your SOUL.md says.
 - bot: tests
   name: Write acceptance tests
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:ready-for-tests --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:ready-for-tests --without factory:in-progress,factory:blocked | grep -q .
   prompt: 'Acceptance tests are to write (factory:ready-for-tests). Apply your SOUL.md: the Red phase is mandatory.'
 - bot: dev
   name: Implement
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:ready-for-dev --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:ready-for-dev --without factory:in-progress,factory:blocked | grep -q .
   prompt: 'Code is to write (factory:ready-for-dev). Apply your SOUL.md: never touch the tests or the spec.'
 - bot: review
   name: Code review
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:in-review --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:in-review --without factory:in-progress,factory:blocked | grep -q .
   prompt: A PR is waiting for review (factory:in-review). Apply your SOUL.md, in a fresh context.
 - bot: release
   name: Ship
   trigger: '*/3 * * * *'
-  precheck: python3 squad/forge.py issue-next -R yoanbernabeu/la-douloureuse --with factory:ready-to-release --without factory:in-progress | grep -q .
+  precheck: python3 squad/forge.py issue-next -R your-org/your-repo --with factory:ready-to-release --without factory:in-progress,factory:blocked | grep -q .
   prompt: A topic is ready to ship (factory:ready-to-release, after human:go). Apply your SOUL.md.
