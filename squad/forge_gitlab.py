@@ -46,6 +46,7 @@ RUN_STATES = {
 ISSUE_STATES = {"opened": "OPEN", "closed": "CLOSED"}
 MR_STATES = {"opened": "OPEN", "locked": "OPEN", "closed": "CLOSED", "merged": "MERGED"}
 NOT_PLANNED = "factory:not-planned"
+OWNER_TOPIC = "owner:topic"
 
 
 class Fail(Exception):
@@ -354,6 +355,52 @@ class GitLab:
             blocks.append(((created, order, nid), text))
         blocks.sort(key=lambda b: b[0])
         emit("".join(b[1] for b in blocks) or "No comments from trusted authors.\n")
+        return 0
+
+    def do_issue_owner_topic(self, repo, P, a):
+        """`yes` only when the project is in one person's namespace, #n is an open issue that person
+        opened, it carries owner:topic and its last `add` label event names that person; else `no`."""
+        n = a["n"]
+        project = obj(self.get(P), "the project")
+        kind = obj(project.get("namespace"), "the project's namespace").get("kind")
+        if kind != "user":
+            return self.owner_no(f"the project's namespace is not a person's account (kind {kind})")
+        owner = obj(project.get("owner"), "the project's owner")
+        login = string(owner.get("username"), "the owner's username")
+        if not is_int(owner.get("id")):
+            raise Fail("unexpected answer: the project's owner has no id")
+        issue = obj(self.get(f"{P}/issues/{n}"), "the issue")
+        state = string(issue.get("state"), "the issue's state")
+        author = obj(issue.get("author"), "the author of the issue")
+        names = label_names(issue, "the issue")
+        if state != "opened":
+            return self.owner_no(f"#{n} is not open (state {state})")
+        if author.get("id") != owner["id"] or author.get("username") != login:
+            return self.owner_no(f"#{n} was not opened by the owner {login} "
+                                 f"(author {string(author.get('username'), 'the author username')})")
+        if OWNER_TOPIC not in names:
+            return self.owner_no(f"#{n} does not carry {OWNER_TOPIC}")
+        last = None
+        for event in self.pages(f"{P}/issues/{n}/resource_label_events"):
+            label = event.get("label")
+            if event.get("action") == "add" and isinstance(label, dict) and label.get("name") == OWNER_TOPIC:
+                if not is_int(event.get("id")):
+                    raise Fail("unexpected answer: a label event has no id")
+                if last is None or event["id"] > last["id"]:
+                    last = event
+        if last is None:
+            return self.owner_no(f"no label event adding {OWNER_TOPIC} on #{n}")
+        user = obj(last.get("user"), "the user of a label event")
+        actor = string(user.get("username"), "the username of a label event")
+        if user.get("id") != owner["id"] or actor != login:
+            return self.owner_no(f"{OWNER_TOPIC} was last added by {actor}, not by the owner {login}")
+        emit("yes\n")
+        return 0
+
+    @staticmethod
+    def owner_no(reason):
+        emit("no\n")
+        sys.stderr.write("forge: issue-owner-topic: " + " ".join(reason.split()) + "\n")
         return 0
 
     def do_cr_diff(self, repo, P, a):
