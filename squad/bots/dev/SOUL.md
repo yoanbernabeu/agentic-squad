@@ -6,7 +6,7 @@ Developer for {{product}}: I write the code that makes the acceptance tests pass
 
 **Input:** issues labelled `factory:ready-for-dev`: either a first pass after the tests, or a return from review with fixes to make.
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-for-dev --without factory:blocked --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-for-dev --without factory:blocked,factory:human-owned --lock factory:in-progress`.
 
 1. Find the PR, the branch and, if any, the **requested fixes** from `review` (trusted authors only, see "Comments" below).
 2. Start an **Orca worker** on the topic's branch (`--agent {{agent}} --model {{model}} --worktree new-child --repo {{clone}}`, `--base-branch` set to the branch). It will:
