@@ -741,6 +741,7 @@ source "$KIT/tests/forge_helper.sh"
 source "$KIT/tests/topic_deps.sh"
 source "$KIT/tests/automation_interval.sh"
 source "$KIT/tests/board_web.sh"
+source "$KIT/tests/agent_per_role.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo
