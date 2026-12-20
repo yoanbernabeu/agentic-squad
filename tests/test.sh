@@ -269,6 +269,7 @@ check "still blocks dev touching tests after catching up" "! REF=factory/1-a BAS
 git update-ref -d refs/remotes/origin/main
 cd "$KIT"
 source "$KIT/tests/trailer_placement.sh"
+source "$KIT/tests/guard_merge.sh"
 
 echo "Trusted comments (#16)"
 pre_fail=$fail
