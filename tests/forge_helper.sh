@@ -407,8 +407,8 @@ FG_AUTOS=("discovery|Triage feedback" "po|Qualify new topics" "spec|Write or fix
 check "#33 AC10 — the 10 automations keep their bots and names, in order" \
   "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\")\" ]"
 FG_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
-# #36 AC11: the nine work prechecks also skip factory:blocked; the relay precheck is unchanged.
-fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked" "label:factory:intake -label:factory:in-progress,factory:blocked"
+# #36 AC11: the nine work prechecks also skip factory:blocked; #71 AC2: and factory:human-owned.
+fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked,factory:human-owned" "label:factory:intake -label:factory:in-progress,factory:blocked"
   "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress,factory:blocked" "label:factory:spec-review -label:factory:in-progress,factory:blocked"
   "label:factory:gate -label:factory:in-progress,factory:blocked" "-"
   "label:factory:ready-for-tests -label:factory:in-progress,factory:blocked" "label:factory:ready-for-dev -label:factory:in-progress,factory:blocked"
@@ -447,8 +447,9 @@ for i in $(seq 0 9); do
   else
     # #41 AC21: the eight locking prechecks take the topic with issue-take (no search, no pipe);
     # their gh calls and verdicts are checked against #41's stateful fake gh (lock_before_start.sh).
-    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress', no pipe" \
-      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked --lock factory:in-progress\" ]"
+    # #71 AC2: the --without list also names factory:human-owned.
+    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71), no pipe" \
+      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress\" ]"
   fi
 done
 

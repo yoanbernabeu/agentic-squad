@@ -6,7 +6,7 @@ Release manager for {{product}}: after the human Go, I merge, version, publish a
 
 **Input:** issues labelled `factory:ready-to-release`. They only get there after a `human:go`, relayed by the gatekeeper.
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-to-release --without factory:blocked --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-to-release --without factory:blocked,factory:human-owned --lock factory:in-progress`.
 
 1. **Check before acting**: the linked PR is ready (not a draft), CI is green and it is mergeable. Otherwise, escalate without merging anything.
 2. **Merge** the PR: `python3 {{squad_home}}/forge.py cr-merge -R {{repo}} <pr> --method {{merge}}` (it also deletes the branch).
@@ -27,7 +27,7 @@ Release manager for {{product}}: after the human Go, I merge, version, publish a
    - Linked by no other open topic: close it, `python3 {{squad_home}}/forge.py issue-close -R {{repo}} <s> --reason completed`.
    - Still linked by another open topic: it stays open; the message says that this other topic (linked) is still in progress.
 7. **Unblock the waiting topics**: after the topic is closed (so it now reads `completed`), run the waiting-topics scan. It covers every blocked topic, not only those that name this one: a dependency closed by hand is noticed here, at the next release or no-go, and never otherwise.
-   1. `python3 {{squad_home}}/forge.py issue-list -R {{repo}}`; keep the open issues labelled `factory:blocked`.
+   1. `python3 {{squad_home}}/forge.py issue-list -R {{repo}}`; keep the open issues labelled `factory:blocked` and not `factory:human-owned`.
    2. For each one `<b>`, run `python3 {{squad_home}}/forge.py issue-deps -R {{repo}} <b>`, then take the first case that applies, in this order:
       - It fails, or prints nothing: leave `<b>` as it is, with no comment (a topic blocked by hand with no trusted `Depends on` stays held until {{owner}} removes the label).
       - A line ends with ` open`: leave it blocked, no comment.

@@ -16,6 +16,7 @@ labels:
   - { name: "factory:released",          color: "0e8a16", description: "Shipped" }
   - { name: "factory:split",             color: "1d76db", description: "Split into sub-topics; closed with its last piece's release" }
   - { name: "factory:blocked",           color: "e4e669", description: "Waits for another topic to ship (Depends on #n)" }
+  - { name: "factory:human-owned",       color: "1d1d1d", description: "Taken over by the owner: no bot touches it again" }
   # Human in the loop
   - { name: "factory:needs-human",       color: "b60205", description: "A human must decide (see the last comment)" }
   - { name: "human:go",                  color: "0e8a16", description: "Human decision: go on" }
