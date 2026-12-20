@@ -27,6 +27,10 @@ the problem that it is fixed.
 6. Closes the loop: comments "Shipped in vX.Y.Z" on the topic and closes it, writes a short,
    friendly message on each feedback issue it fixes, and closes each one that no other open
    topic links. One still linked by another open topic stays open, and its message says so.
+7. Unblocks the waiting topics: for each open topic labelled `factory:blocked`, it reads its
+   dependencies again. When none is open any more, it removes `factory:blocked` with an
+   "Unblocked" comment, and the topic moves on. When one was closed as not planned, it asks you
+   whether the topic should go on without it.
 
 ## What it never does
 

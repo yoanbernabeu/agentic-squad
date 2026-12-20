@@ -3,6 +3,19 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.9.0] - 2026-12-20
+
+### Added
+- Topics can wait for other topics. Write `Depends on #n` (or `Depends on #12, #14 and #15`) on
+  its own line in a topic's body or a comment, as the owner or a trusted member: po adds the new
+  `factory:blocked` label while a dependency is still open, and no bot takes the topic up until
+  it ships. `release` lifts the block by itself; a dependency closed as not planned is asked
+  about at the next release or no-go. A `Depends on` from anyone else is ignored. The forge
+  helper gains a read-only verb, `issue-deps`, backed by a new `deps.py` rendered next to
+  `comments.py`.
+  ([#36](https://github.com/yoanbernabeu/agentic-squad/issues/36))
+- Upgrading: run "update" then "sync" as usual; `apply.sh` creates the `factory:blocked` label.
+
 ## [0.8.0] - 2026-12-19
 
 ### Changed
