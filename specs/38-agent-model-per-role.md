@@ -284,12 +284,26 @@ clone named in `<home>/clone`, read with `python3 <kit>/squad/render.py --projec
     prints `✅ agent codex: installed and signed in`. For `claude`, Orca reports no
     `systemDefault`, so a squad that relies on the `system` sign-in fails the check; the kit's
     install always selects a managed account (skill step 5, `docs/manual-setup.md` 5.2).
-15. **Orca cannot be read.** Given a fake `orca-ide` that exits 1 on `agent installed` (or on
-    `account list`), or prints JSON without `result.agents`: `check` prints on stderr
-    `agents.sh: cannot read the agents or accounts from Orca (<command>: <first 300 characters of its error, newlines as spaces>). Nothing was checked.`
-    (for bad JSON, `<command>: unexpected JSON`), prints no `✅`/`❌` line, and exits 4.
+15. **Orca cannot be read.** `<command>` is `orca-ide agent installed` or
+    `orca-ide account list`. Given a fake `orca-ide` that exits 1 on `agent installed` (or on
+    `account list`): `check` prints on stderr
+    `agents.sh: cannot read the agents or accounts from Orca (<command>: <first 300 characters of its error, newlines as spaces>). Nothing was checked.`,
+    prints no `✅`/`❌`/`⚠️` line, and exits 4. The same happens, with exactly these messages, when
+    a command exits 0 but its output has an unexpected shape:
+    - `agent installed --json` output that is not JSON (e.g. `not json`), or JSON without
+      `result.agents`: `agents.sh: cannot read the agents or accounts from Orca (orca-ide agent installed: unexpected JSON). Nothing was checked.`
+    - `account list --json` output that is not JSON (e.g. `not json`), or JSON whose `result` is
+      missing or not an object (e.g. `{"ok": true}`, or `{"result": []}`):
+      `agents.sh: cannot read the agents or accounts from Orca (orca-ide account list: unexpected JSON). Nothing was checked.`
+
+    One test per case, each with a fake `orca-ide` whose other command answers as in criterion 11:
+    `agent installed` exits 1; `account list` exits 1; `agent installed` prints `not json`;
+    `agent installed` prints `{"result": {}}`; `account list` prints `not json`; `account list`
+    prints `{"ok": true}`. Each asserts the exact stderr line, no `✅`/`❌`/`⚠️` on stdout, and
+    exit 4.
 16. **An agent whose sign-in Orca cannot report.** Given `--print-agents` naming `gemini`, listed
-    by `agent installed` but with no `result.gemini` in `account list`: `check` prints
+    by `agent installed`, and an `account list --json` whose `result` is an object (criterion 15)
+    with no `gemini` entry: `check` prints
     `⚠️  agent gemini: installed; Orca cannot tell whether it is signed in: check it by hand`, and
     this line alone does not make it fail (exit 0 when every other agent passes).
 17. **The install runs the check.** `.claude/skills/install-squad/SKILL.md` step 6, after the
