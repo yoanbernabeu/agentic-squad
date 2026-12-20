@@ -26,7 +26,9 @@ It checks, in this order:
    workarounds, like special cases for tests or hard-coded values that match the expectations?
    Does a test depend on the code before this change, through a merge-base, a previous commit,
    `origin/main` or a diff against main? It should compare with a frozen copy kept in
-   `tests/fixtures/` instead.
+   `tests/fixtures/` instead. When tests re-froze a fixture after merging `main`, review checks
+   its PR note itself: every change in the re-frozen fixture must come from a named `main` commit,
+   which it confirms by running the fixture's producer. If it cannot, it does not say ready.
 3. **Security:** user input shown without escaping, injection, authentication and permissions,
    secrets, stored data.
 4. **Quality:** readability, consistency with the surrounding code, forgotten edge cases.

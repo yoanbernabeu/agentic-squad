@@ -85,6 +85,23 @@ anyone else is ignored: it neither blocks nor unblocks a topic.
 - A dependency added after intake is not seen: add `factory:blocked` by hand, and the next
   release treats the topic like any other blocked one.
 
+## Taking a topic over
+
+When a topic has stalled and you would rather finish it yourself, take it out of the squad:
+
+- Add the `factory:human-owned` label to the topic yourself, by hand. No bot adds or removes it.
+- From then on, no bot takes the topic or acts on it or its PR: no comment, no label change, no
+  commit, no review. Status reports (the foreman's factory status, the squad board) may still
+  show it.
+- A bot already working on it (the topic carries `factory:in-progress`) finishes its run first.
+  Wait for that label to go before you start.
+- Finish the work on a branch of your own, outside `factory/*` (you may start it from the topic's
+  `factory/<n>-<slug>` branch): there, `factory-guard` does not check roles. Open your own PR, and
+  close the squad's PR yourself.
+- The topic never comes back into the squad: close it when you are done, and answer and close its
+  feedback issues yourself. Removing the label does not hand it back: it only lets the bots take
+  it again at whatever step label it still carries.
+
 ## The guardrails
 
 ![Who writes what: the spec bot writes only specs, the tests bot only tests, the dev bot only code; no bot touches the protected paths](img/guard.svg)

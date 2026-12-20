@@ -44,10 +44,10 @@ ai_fails() {
 }
 
 cat > "$AI/cmp.py" <<'PY'
-import sys, yaml
+import os, sys, yaml
 what = sys.argv[1]
 SUFFIX = " | grep -qv '^0$'"
-LOCK = " --without factory:in-progress"
+LOCK = " --without factory:in-progress,factory:human-owned"   # #40, then #71 AC3
 
 def lines(p):
     return open(p, encoding="utf-8").read().split("\n")
@@ -57,14 +57,13 @@ if what == "v090":
     fx, got, want = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
     # #41 AC22: the head comment of the rendered file may grow; its first line stays, and the
     # comparison starts after the head comment of each file.
-    assert got[0] == fx[0], f"first line is {got[0]!r}"
     def body(ls):
         k = 0
         while k < len(ls) and ls[k].startswith("#"):
             k += 1
         return ls[k:]
+    first, gfirst, ghead = fx[0], got[0], got[1:len(got) - len(body(got))]
     fx, got = body(fx), body(got)
-    assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
     def pre(name):
         names = [i for i, l in enumerate(fx) if l.startswith("  name: ") and name in l]
         assert len(names) == 1, f"no single {name} name line in the fixture"
@@ -82,7 +81,27 @@ if what == "v090":
         head = fx[k].split(" issue-next -R ", 1)
         assert len(head) == 2, f"fixture precheck shape of {name}"
         repo = head[1].split(" ", 1)[0]
-        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked,factory:needs-human --lock factory:in-progress"
+        # AI_WO: the --without list the check expects (#61 AC1/AC3: factory:blocked,factory:needs-human;
+        # #71 AC2: factory:blocked,factory:human-owned). Each spec's check passes its own.
+        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without {os.environ['AI_WO']} --lock factory:in-progress"
+    # #71 AC2: the Triage precheck's --without list also names factory:human-owned.
+    # AI_PRE71=1 (#61 AC3, which names only the Relay precheck, unchanged from #41, and the eight
+    # prechecks as differing lines): no Triage change, and the Relay keeps #41's --without.
+    if os.environ.get("AI_PRE71") == "1":
+        LOCK = " --without factory:in-progress"
+    k = pre("Triage feedback")
+    assert fx[k].endswith(",factory:blocked | grep -q ."), "fixture Triage precheck shape"
+    if os.environ.get("AI_PRE71") != "1":
+        takes[k] = fx[k][: -len(" | grep -q .")] + ",factory:human-owned | grep -q ."
+    if len(sys.argv) > 5:
+        # #63: the expected text (fixture body with its known differences), for the diff.
+        exp = list(fx)
+        for k, line in takes.items():
+            exp[k] = line
+        exp[j] = fx[j][: -len(SUFFIX)] + LOCK + SUFFIX
+        open(sys.argv[5], "w", encoding="utf-8").write("\n".join([first] + ghead + exp))
+    assert gfirst == first, f"first line is {gfirst!r}"
+    assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
     diff = [i for i in range(len(fx)) if fx[i] != got[i]]
     assert diff == sorted([j] + list(takes)), f"lines that differ: {[i + 1 for i in diff]} (expected {sorted(i + 1 for i in [j] + list(takes))})"
     for k, line in takes.items():
@@ -115,12 +134,15 @@ PY
 
 # --- AC1: absent key, v0.9.0 triggers, one known difference ----------------------------------
 AI_V09_TRIG="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
-AI_RELAY_LD="  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0\$'"
+AI_RELAY_LD="  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'"
 AI_RELAY_TPL="${AI_RELAY_LD/yoanbernabeu\/la-douloureuse/your-org/your-repo}"
 check "AC1 — the three v0.9.0 fixtures are committed under tests/fixtures" \
   "[ -s '$AI_FX/automations.v0.9.0.example.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.template.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.prefixed.yaml' ]"
 check "AC1 — the fixtures hold v0.9.0's ten triggers (*/10 Triage, */2 Relay, */3 the others)" \
   "for b in example template prefixed; do python3 '$AI/cmp.py' triggers '$AI_FX/automations.v0.9.0.'\$b'.yaml' '$AI_V09_TRIG' || exit 1; done"
+# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
+SNAP="$KIT/tests/snapshot_diff.py"
+snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
 AI_FORMS=("absent|" "schedule: (null)|schedule:" "schedule: {}|schedule: {}" "schedule: {every_minutes: null}|schedule: {every_minutes: null}")
 for base in example template prefixed; do
   if [ $base = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
@@ -128,8 +150,14 @@ for base in example template prefixed; do
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress, and the eight locking prechecks, which become issue-take (#41)" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    f0=$fail
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:needs-human (#61 AC1, AC3)" \
+      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    snap_after "$f0" eval "AI_WO=factory:blocked,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
+    f0=$fail
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned (#71 AC2)" \
+      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
     check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
   done
@@ -451,8 +479,8 @@ check "AC12 — issue-count without --without: argv unchanged, counts 2" \
   "cmp -s '$AI/run/c12c.log' <(printf '%s\n' 'issue list -R o/r --state open --label factory:needs-human --json labels -q [.[] | select(any(.labels[]; .name == \"human:go\" or .name == \"human:no-go\"))] | length') && [ \"\$(cat '$AI/run/c12c.out')\" = 2 ]"
 cl_state c12u OPEN; cl c12u "${COUNT_RELAY[@]}" --without 'a b'
 check "AC12 — issue-count --without 'a b' → exit 2, no gh call" "cl_usage2 c12u"
-check "AC12 — the rendered Relay precheck is 'python3 <home>/forge.py issue-count … --without factory:in-progress | grep -qv '^0\$''" \
-  "[ \"\$(yq -r '.automations[] | select(.name == \"Relay human decisions\") | .precheck' '$TMP/out/automations.yaml')\" = \"python3 $TMP/out/forge.py issue-count -R $AI_R --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0\$'\" ]"
+check "AC12 — the rendered Relay precheck is 'python3 <home>/forge.py issue-count … --without factory:in-progress,factory:human-owned | grep -qv '^0\$'' (#71 AC3)" \
+  "[ \"\$(yq -r '.automations[] | select(.name == \"Relay human decisions\") | .precheck' '$TMP/out/automations.yaml')\" = \"python3 $TMP/out/forge.py issue-count -R $AI_R --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'\" ]"
 
 # --- AC13-AC17: the rendered instructions -----------------------------------------------------
 # The example with support_label: feedback, rendered to an absolute --out (the SOULs name its forge.py).

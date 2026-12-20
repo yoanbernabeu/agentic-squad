@@ -317,10 +317,11 @@ for b in $SN_BASES; do
     "sn ac5 '$o' '$r'"
 done
 for b in $SN_BASES; do
-  if [ $b = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
+  # #61 AC3: the Relay precheck is unchanged from #41 (no factory:human-owned, which #71 adds).
+  if [ $b = template ]; then want="${AI_RELAY_TPL/,factory:human-owned/}"; else want="${AI_RELAY_LD/,factory:human-owned/}"; fi
   ai_render "sn-ac3-$b" "$b"
   check "#61 AC3 — $b: against the v0.9.0 fixture, only the Relay precheck and the eight prechecks of AC1 differ, each ending in '$SN_NH --lock factory:in-progress'" \
-    "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
+    "ai_ok sn-ac3-$b && AI_WO=factory:blocked,factory:needs-human AI_PRE71=1 python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
   check "#61 AC3 — $b: the ten triggers are unchanged" \
     "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG'"
 done

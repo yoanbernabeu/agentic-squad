@@ -35,3 +35,15 @@ cd site && uv run --no-project --with pillow --with fonttools --with brotli pyth
 
 Commits follow `type: subject` (feat, fix, docs, refactor, test, chore), in English, in the
 imperative, and reference the issue they close.
+
+## Guardrail checks and snapshots
+
+The kit's guardrails (trusted comments, protected paths, the lock protocol, the human decision
+and the others) each have a named check in `tests/guardrails.sh`, with its data under
+`tests/guardrails/`. A guardrail check is never refreshed: changing one needs the owner (rule
+`guardrail-checks`), and a change to a guardrail fails the check that names it.
+
+The other frozen outputs are snapshots, listed in `tests/fixtures/SNAPSHOTS.md` with their
+checks and how to refresh each one. A failing snapshot check prints a diff to review: if the
+change is intended, refresh the snapshot by hand as that file says (until #60 adds a refresh
+mechanism).
