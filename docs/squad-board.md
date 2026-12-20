@@ -84,6 +84,27 @@ orca plugin update local.squad-board
 
 On another computer, clone the kit there first: the plugin is installed from the folder.
 
+## On your phone: the web board
+
+The Orca mobile app shows no plugin. The squad's server can serve the same board as a web page,
+read-only, to your tailnet only: open it on any device signed in to Tailscale, and add it to the
+phone's home screen. It updates live, and has no buttons that change GitHub.
+
+The install offers it, and the foreman too ("web board", or after an "update"). By hand, on the
+server, as `orca`, with your squad's `SQUAD_HOME`:
+
+```sh
+SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http://<tailscale-ip>:8787/board/
+```
+
+- It needs Node.js on the server (`bootstrap.sh` with `NODE_MAJOR=24`).
+- It reads GitHub with the server's `gh`, the squad's own account, not yours.
+- It listens on the server's Tailscale address only, and refuses any client outside the tailnet.
+- Each squad of a server gets its own port (8787, 8788…) and its own user service
+  (`squad-board-web`, or `squad-board-web-<bot_prefix>`).
+- Every sync rebuilds it from the kit, so an update reaches it. `board-web.sh status` says where
+  it is, `board-web.sh remove` takes it away.
+
 ## What it cannot do
 
 - **Open the bot's conversation.** An Orca plugin sees only the workspaces of the computer it runs

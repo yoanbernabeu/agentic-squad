@@ -25,6 +25,10 @@ what waits for you, and a notification tells you when a topic starts waiting.
 
 It refreshes every minute, and at once with the refresh button.
 
+The same board also runs as a read-only web page served by the squad's server, for the phone:
+`web/` (its server and page), installed by `squad/board-web.sh`. See
+[the docs page](../docs/squad-board.md#on-your-phone-the-web-board).
+
 ## How it works
 
 The panel (`src/panel.html`, drawn by `src/view.ts`) asks the plugin's worker (`src/worker.ts`).
