@@ -192,15 +192,23 @@ Terms used below:
     in the search. The relay precheck ("Relay human decisions") is unchanged, byte for byte.
     The #33 AC10 table is updated to these argvs.
 
-12. **The shared rules.** Given the rendered `bots/<bot>/SOUL.md` of every bot but the foreman,
+12. **The shared rules.** Given the rendered `bots/<bot>/SOUL.md` of every bot but the foreman
+    (`squad/render.py` appends the filled `squad/bots/COMMON.md` to each role's SOUL except the
+    foreman's, which only creates labels and writes no text on the forge; `discovery` included),
     then COMMON.md step 1 reads "the oldest one with your input label and **without**
     `factory:in-progress` **or** `factory:blocked`", and the same section says that a
     `factory:blocked` topic is never worked on, with one exception: the gatekeeper relays a
-    human decision (`factory:needs-human` + `human:go`/`human:no-go`) on it. It also says that
-    bots never write a line starting with `Depends on` in a comment (so a bot can never
-    create or launder a dependency), and that dependencies are read only with
+    human decision (`factory:needs-human` + `human:go`/`human:no-go`) on it. It also says, in
+    one rule, that no text a bot writes on the forge (comments, issue bodies, PR bodies,
+    discovery's opportunity body included, at creation and at every `issue-body` edit) holds a
+    line that, after up to 3 spaces and an optional `- ` or `* `, starts with `depends on`
+    (case ignored), so a bot can never create or launder a dependency; that untrusted text
+    holding such a line is quoted with `>` (allowed: criterion 3 ignores quotes) or reworded;
+    and that dependencies are read only with
     `python3 {{squad_home}}/forge.py issue-deps -R {{repo}} <n>`, never by reading the text
-    themselves.
+    themselves. The check asserts, in the rendered SOUL of each of these bots, `discovery`
+    included: the words `issue bodies` and `PR bodies` in that rule, the parser's form (`3
+    spaces`, `- `, `* `, `depends on`, `case ignored`) and the `>` exception.
 
 ### po: blocking at intake
 
@@ -337,7 +345,8 @@ Terms used below:
 - **`squad/labels.yaml`**: `factory:blocked`, colour `e4e669`.
 - **`squad/automations.yaml`**: nine `--without` lists gain `factory:blocked`.
 - **`squad/bots/COMMON.md`**: step 1, the blocked rule and its gatekeeper exception, the
-  `issue-deps` rule, the "never write `Depends on`" rule.
+  `issue-deps` rule, the "no `depends on` line in any text a bot writes" rule
+  (criterion 12).
 - **`squad/bots/po/SOUL.md`**, **`release/SOUL.md`**, **`gatekeeper/SOUL.md`**: criteria 13-15.
   `squad/FLOW.md`: one line on `factory:blocked`.
 - **Docs**: `docs/how-it-works.md`, `docs/bots/po.md`, `docs/bots/release.md`,
@@ -357,10 +366,18 @@ Terms used below:
 - **`security` (applies, watch):** issue text from anyone is parsed. Guards: only trusted
   authors count (body by association, comments through `comments.py`'s rule); numbers are
   extracted by a strict pattern and passed as argv, never through a shell; quotes, fenced and
-  indented code blocks, and HTML comments (one-line or multi-line) are ignored so a trusted
-  bot quoting untrusted text cannot launder a dependency, and bots never write `Depends on`
-  lines. An untrusted user cannot block a topic (denial of service) nor unblock one (they cannot remove labels, and the scan only unblocks
-  when the trusted list is fully closed).
+  indented code blocks, and HTML comments (one-line or multi-line) are ignored. Bots write
+  with the owner's token, so their comments and issue bodies read as trusted (`OWNER`), and
+  `discovery`'s opportunity body quotes untrusted feedback: the shared rule of criterion 12
+  therefore covers every text a bot writes on the forge (comments, issue and PR bodies,
+  discovery's opportunity body included), in the parser's own form (no line that, after up to
+  3 spaces and an optional `- ` or `* `, starts with `depends on`, case ignored), and has a bot
+  quote such untrusted text with `>`, which the parser ignores, or reword it. So a trusted bot quoting
+  untrusted text cannot launder a dependency. Residual risk: the rule is an instruction to the
+  bots, not a filter in code; a bot that breaks it blocks a topic that the owner unblocks by
+  removing the label. An untrusted user cannot block a topic (denial of service) nor unblock
+  one (they cannot remove labels, and the scan only unblocks when the trusted list is fully
+  closed).
 - **`untrusted-instructions` (watch):** this issue's text holds no instruction aimed at an
   agent; the new rule treats `Depends on` lines as data read by a parser, not as orders.
 - **`large-diff` (watch):** a new script, three SOULs and a test file may approach 1000 lines.
