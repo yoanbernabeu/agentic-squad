@@ -3,6 +3,30 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Added
+- Large topics are split. When a topic is a whole feature (size L: more than 5 success items, 3
+  or more independent parts, or the instructions of 4 or more bots), the PO proposes a split
+  into 3 to 5 ordered sub-topics and asks you **one** Go for all of them. On your Go, the forge
+  helper creates the sub-topics from exactly the plan you saw, with their order, and each one
+  goes through spec, tests, dev, review and every rule of your policy on its own, without a Go
+  of its own. Every piece but the last is merged inactive and released without a version; the
+  last piece ships the whole feature in one release. Works the same on GitHub and GitLab: the
+  links between the topics are plain text, no sub-issue or linked-item feature is used. See
+  docs/bots/po.md. ([#67](https://github.com/yoanbernabeu/agentic-squad/issues/67))
+- New forge helper verbs `split-check` (checks a split plan and prints its hash), `issue-split`
+  (creates the sub-topics of an approved plan; a re-run completes a split and never creates a
+  sub-topic twice) and `issue-part` (says whether an issue is a piece of a split topic), and a
+  new label `factory:split` for the topic that was split.
+
+### Upgrading
+- Run "update" then "sync" as usual (sync creates the `factory:split` label). Your
+  `.factory/policy.yaml` is yours: copy the new comment of `templates/.factory/policy.yaml`, the
+  line right after the `why` of `product-go-no-go`, into your `.factory/policy.yaml`. It
+  documents that a sub-topic created from a split plan you approved needs no Go of its own; it
+  changes no rule.
+
 ## [0.23.0] - 2026-12-21
 
 ### Added
