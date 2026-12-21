@@ -19,8 +19,11 @@ timezone: Europe/Paris            # for the automation schedules
 bot_prefix: ""                    # optional: running several squads on one server? "shop" names the bots
                                   # shop-foreman, shop-po, shop-dev... Lowercase letters, digits, dashes.
 large_diff_lines: 1000            # a PR bigger than this (generated files and lockfiles aside) waits for you
-# Optional: how many minutes the squad waits between two looks for work, one value for all ten
-# automations. Allowed: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60. When absent, the defaults stay:
+# Optional: a topic locked (factory:in-progress) for longer than this, in whole hours (1 to 168), is
+# brought to you once by the gatekeeper's "Stale locks" automation. 0 turns the check off.
+lock_timeout_hours: 6             # whole hours; 0 turns the check off
+# Optional: how many minutes the squad waits between two looks for work, one value for the ten work
+# automations ("Stale locks" runs every 10 minutes, or every every_minutes when larger). Allowed: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60. When absent, the defaults stay:
 # every 3 minutes, Relay human decisions every 2 and Triage feedback every 10. Takes effect on the next sync.
 # schedule:
 #   every_minutes: 3

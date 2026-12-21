@@ -374,8 +374,9 @@ done
 
 # --- AC6: a role with several automations -----------------------------------------------------
 ap_render ac6 example "roles: {gatekeeper: {model: claude-haiku-5-5}}"
-check "#38 AC6 — gatekeeper model: \"Checkpoints\" and \"Relay human decisions\" end with model: claude-haiku-5-5, no other entry has one" \
-  "ap_ok ac6 && ap_py models '$(ap_f ac6 automations.yaml)' claude-opus-5-5 gatekeeper=claude-haiku-5-5 && [ \$(grep -c '^  model: claude-haiku-5-5\$' '$(ap_f ac6 automations.yaml)') -eq 2 ]"
+# #35 AC4: the eleventh automation, "Stale locks", is the gatekeeper's too and takes its model.
+check "#38 AC6 — gatekeeper model: \"Checkpoints\", \"Relay human decisions\" and \"Stale locks\" (#35) end with model: claude-haiku-5-5, no other entry has one" \
+  "ap_ok ac6 && ap_py models '$(ap_f ac6 automations.yaml)' claude-opus-5-5 gatekeeper=claude-haiku-5-5 && [ \$(grep -c '^  model: claude-haiku-5-5\$' '$(ap_f ac6 automations.yaml)') -eq 3 ]"
 check "#38 AC6 — gatekeeper model: the two entries are the reference's plus the model line, nothing else" \
   "ap_ok ac6 && ap_py autos '$(ap_f ref automations.yaml)' '$(ap_f ac6 automations.yaml)' gatekeeper=claude-haiku-5-5"
 

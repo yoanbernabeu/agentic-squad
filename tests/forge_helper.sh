@@ -409,8 +409,9 @@ check "#33 AC9 — control: the scan passes on 'another \`gh\` command'" "python
 FG_AUTOS=("discovery|Triage feedback" "po|Qualify new topics" "spec|Write or fix specs"
   "spec-review|Review specs" "gatekeeper|Checkpoints" "gatekeeper|Relay human decisions"
   "tests|Write acceptance tests" "dev|Implement" "review|Code review" "release|Ship")
-check "#33 AC10 — the 10 automations keep their bots and names, in order" \
-  "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\")\" ]"
+# #35 AC4: an eleventh automation, gatekeeper's "Stale locks", comes last.
+check "#33 AC10 — the first 10 automations keep their bots and names, in order, and the eleventh is gatekeeper|Stale locks (#35)" \
+  "[ \"\$(yq -r '.automations[] | .bot + \"|\" + .name' '$TMP/out/automations.yaml')\" = \"\$(printf '%s\n' \"\${FG_AUTOS[@]}\" 'gatekeeper|Stale locks')\" ]"
 FG_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
 # #36 AC11: the nine work prechecks also skip factory:blocked; #71 AC2: and factory:human-owned.
 fg_searches=("label:$FG_SUP -label:$FG_SUP:triaged,factory:blocked,factory:human-owned" "label:factory:intake -label:factory:in-progress,factory:blocked"

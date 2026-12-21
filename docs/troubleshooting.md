@@ -13,8 +13,16 @@ the `orca` user, or the label in the precheck does not exist on the repo.
 
 ## A topic keeps `factory:in-progress` and no bot works on it
 A run whose precheck locked the topic did not start, or stopped early (it crashed or timed out).
-Check that no run is still working on it, then remove `factory:in-progress` by hand
-(`gh issue edit <n> -R <repo> --remove-label factory:in-progress`); an automatic cleanup is #35.
+With the check on, the gatekeeper's "Stale locks" automation brings a lock older than
+`lock_timeout_hours` (6 hours by default) to you once: a "Needs a human" naming the role that
+holds it, since when, and a link to the last comment. Go releases the lock and the topic goes back
+to its input label; No-go keeps it, and that lock is not raised again. When the topic already waits
+for your answer to an earlier question, you get a "Stale lock" notice instead: the lock is released
+by your Go in Orca, only if it is still the lock the notice named, and your `human:go`/`human:no-go`
+still answers the earlier question. No lock is ever released without you.
+With the check off (`0`), on a GitLab forge, or before the limit, the manual fix stays: check that
+no run is still working on it, then remove `factory:in-progress` by hand
+(`gh issue edit <n> -R <repo> --remove-label factory:in-progress`).
 It does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
 just took (`forge.py issue-take`, then `forge.py issue-taken`), and only a run whose own precheck
 took nothing newer (for example "Run now") is handed this one. The issue's number may stay in
