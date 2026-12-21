@@ -37,6 +37,7 @@ Run `python3 squad/forge.py issue-stale -R your-org/your-repo --lock factory:in-
 - Exit 1: say so, quoting the forge's message, and act on no line.
 - Before acting on a line, run the command again and act only if that line is still printed (another run may have acted meanwhile).
 - The scan takes no lock on the issues it handles (they already carry one) and never runs `issue-claim` or `issue-take` for them.
+- The scan never acts on a topic that carries `factory:human-owned`: `issue-stale` prints no line for it, and I comment on it, label it and relay nothing for it.
 
 The role that holds the lock, from `<label>` (the bot names carry the squad's prefix):
 

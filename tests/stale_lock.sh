@@ -3,7 +3,8 @@
 # Sourced by tests/test.sh after tests/agent_per_role.sh, before tests/no_past_state.sh. Uses KIT,
 # TMP and check/ok/ko from tests/test.sh. Spec: specs/35-stale-lock-escalation.md. Needs python3
 # with PyYAML, yq v4 and jq. No network: a stateful fake `gh` (tests/fixtures/stale-lock/gh.py)
-# and a fake `glab` come first in PATH and log every call. Every check name starts with "#35 ACn".
+# and a fake `glab` come first in PATH and log every call. Every check name starts with "#35 ACn",
+# or "#35 review-2" for the owner-taken topics of the second review (no criterion in the spec).
 #
 # "The reference" of criteria 3, 4 and 24 is a frozen copy of the render before this change,
 # committed under tests/fixtures/render.before-35/ (as #30 does), not the merge base the spec
@@ -967,3 +968,47 @@ st e32 labels 10 "+$IP"; echo 10 > "$SL/c/e32/eventsfail"; cp "$SL/c/e32/issues.
 sla e32 d 10
 check "#35 AC32 — an events read that exits 1: exit 1, nothing on stdout" "sl_rc e32 d 1 && sl_noout e32 d"
 check "#35 AC32 — then: no issue edit and the labels unchanged" "sl_noedit e32 d && cmp -s '$SL/c/e32/before.d' '$SL/c/e32/issues.json'"
+
+# --- review 2: a topic the owner took is never acted on -----------------------------------------
+# COMMON.md: a topic carrying factory:human-owned (case ignored) is the owner's; no bot acts on it.
+# issue-stale prints no line for one, whatever its state, and the gatekeeper's Input 3 says so.
+HO=factory:human-owned
+SL_HO_LINE='- The scan never acts on a topic that carries `factory:human-owned`: `issue-stale` prints no line for it, and I comment on it, label it and relay nothing for it.'
+sl_case ho
+st ho issue 3 OPEN "$RFD,$HO,$IP"; st ho event 3 labeled "$IP" 25200 > /dev/null
+st ho issue 4 OPEN "$RFT,Factory:Human-Owned,$IP"; st ho event 4 labeled "$IP" 25200 > /dev/null
+s5=$(st ho event 5 labeled "$IP" 25200); st ho issue 5 OPEN "$RFD,$IP"
+st ho issue 6 OPEN "$RFT,$NH,$HG,$HO,$IP"; s6=$(st ho event 6 labeled "$IP" 25200); slc ho 6 OWNER sl_marker "$s6" "$RFT"
+st ho issue 7 OPEN "$RFT,$NH,$HN,FACTORY:HUMAN-OWNED,$IP"; s7=$(st ho event 7 labeled "$IP" 25200); slc ho 7 OWNER sl_marker "$s7" "$RFT"
+st ho issue 8 OPEN "$RFD,$NH,$HO,$IP"; st ho event 8 labeled "$IP" 25200 > /dev/null
+st ho issue 9 OPEN "$RFD,$HO,$IP"
+sls ho r
+check "#35 review-2 — stale locks on topics with $HO (also Factory:Human-Owned, FACTORY:HUMAN-OWNED) print no line; the other stale lock (#5) in the same run is still printed, exit 0" \
+  "sl_rc ho r 0 && sl_out ho r '#5 escalate $s5 420 $RFD'"
+check "#35 review-2 — an owner-taken topic asked and decided ($NH with $HG, or with $HN, and the marker) prints nothing: no go, no no-go" \
+  "! grep -q '^#6 \|^#7 ' '$SL/c/ho/r.out'"
+check "#35 review-2 — an owner-taken topic with an earlier question ($NH, no marker), or with no labeled event, prints nothing: no escalate-relay, no escalate" \
+  "! grep -q '^#8 \|^#9 \|^#3 \|^#4 ' '$SL/c/ho/r.out'"
+sl_case ho2; st ho2 issue 3 OPEN "$RFD,$HO,$IP"; st ho2 event 3 labeled "$IP" 25200 > /dev/null
+st ho2 issue 4 OPEN "$RFT,$NH,$HG,Factory:Human-Owned,$IP"; s4=$(st ho2 event 4 labeled "$IP" 25200); slc ho2 4 OWNER sl_marker "$s4" "$RFT"
+sls ho2 r
+check "#35 review-2 — the only stale locks are on owner-taken topics: nothing on stdout, exit 4, 'forge: issue-stale: no stale lock to act on'" \
+  "sl_rc ho2 r 4 && sl_noout ho2 r && sl_err ho2 r 'forge: issue-stale: no stale lock to act on'"
+cat > "$SL/ho.py" <<'PY'
+import re, sys
+path, want = sys.argv[1], sys.argv[2]
+lines = open(path, encoding="utf-8").read().split("\n")
+hits = [i for i, l in enumerate(lines) if l == want]
+assert len(hits) == 1, f"{len(hits)} lines are exactly the sentence"
+i = hits[0]
+assert lines[i - 1].startswith("- The scan takes no lock on the issues it handles"), f"line {i}: {lines[i - 1][:60]!r} is not the 'The scan takes no lock' bullet"
+assert lines[i + 1] == "", "not followed by the blank line"
+s = max(k for k in range(i) if re.search(r"^(\*\*|#+ )Input \d", lines[k]) or re.search(r"^#+ |^\*\*My escalations\*\*|^\*\*What I don't do", lines[k]))
+assert re.search(r"^(\*\*|#+ )Input 3\b.*[Ss]tale lock", lines[s]), f"in {lines[s][:60]!r}, not Input 3"
+PY
+check "#35 review-2 — squad/bots/gatekeeper/SOUL.md: Input 3 holds the owner-taken sentence exactly once, directly after the 'The scan takes no lock' bullet" \
+  "python3 '$SL/ho.py' '$KIT/squad/bots/gatekeeper/SOUL.md' \"\$SL_HO_LINE\""
+check "#35 review-2 — the rendered gatekeeper SOUL (example): Input 3 holds the sentence exactly once, directly after the 'The scan takes no lock' bullet" \
+  "python3 '$SL/ho.py' '$GK' \"\$SL_HO_LINE\""
+check "#35 review-2 — the rendered gatekeeper SOUL (bot_prefix: ld): the same" \
+  "python3 '$SL/ho.py' '$GKP' \"\$SL_HO_LINE\""

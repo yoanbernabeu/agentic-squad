@@ -192,9 +192,10 @@ done
   compares it); in `automations.yaml`, the head comment paragraph that starts `# "Stale locks"`
   and the last automation, named `Stale locks` (or `<prefix>: Stale locks`), are dropped; in each
   `bots/*/SOUL.md`, the #35 criterion 24 clause is taken out of the Blocked topics line; in the
-  gatekeeper's SOUL, the inserted blocks that mention a stale lock (Input 3 and the Input 2
-  paragraph) are dropped; in `FLOW.md`, the frozen rule 5 and gatekeeper row are kept. Run on the
-  kit of #35 itself, it gives back the render of `5c6b27c` byte for byte.
+  gatekeeper's SOUL, the inserted blocks that mention a stale lock (Input 3, its owner-taken
+  bullet included, and the Input 2 paragraph) are dropped; in `FLOW.md`, the frozen rule 5 and
+  gatekeeper row are kept. Run on the kit of #35 itself, it gives back the render of `5c6b27c`
+  byte for byte.
 
 ```sh refresh
 k="$PWD"; f=tests/fixtures/render.before-35; o="$(mktemp -d)"; cp -a "$f" "$o/old"
