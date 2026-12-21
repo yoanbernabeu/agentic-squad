@@ -269,12 +269,18 @@ of its stdin per call, and answers `api` calls from files of the test.
 28. **Given** the new `SKILL.md`, **when** its step `## 1. Gather the inputs` is read, **then** it
     asks **GitHub or GitLab** (default GitHub) and, for GitLab only, the instance URL (default
     `https://gitlab.com`, self-hosted allowed) and the project path (`group/project`, subgroups
-    allowed) instead of the GitHub repo.
+    allowed) instead of the GitHub repo. It says that the instance URL given there has its trailing
+    `/` characters removed (the same rule as criterion 15, nothing else rewritten), and that this
+    one url is the one step 2 writes in `forge.url` (then checked by step 2's existing
+    `render.py` validation, which refuses any url `gitlab_url_ok` refuses) and the one step 5
+    passes as `<url>` to `glab-login.sh`.
 29. **Given** step `## 2.`, **when** it is read, **then** it has a GitLab part saying: write
-    `forge:` with `type: gitlab` and the url `glab-login.sh` prints (criterion 15); set
+    `forge:` with `type: gitlab` and the url from step 1, trailing `/` removed (criterion 28); set
     `paths.protected` to `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`; copy
     `templates/.gitlab/factory-guard.gitlab-ci.yml` to `.gitlab/factory-guard.gitlab-ci.yml` and
-    `templates/.gitlab/issue_templates/` to `.gitlab/issue_templates/` (not the `.github/` files);
+    `templates/.gitlab/issue_templates/` to `.gitlab/issue_templates/` (not the `.github/` files)
+    and, if `support_label` is not `support`, update the label of `.gitlab/issue_templates/feedback.md`
+    (its `/label ~support` line) to that label;
     add to `.gitlab-ci.yml` the block `include:` / `  - local: .gitlab/factory-guard.gitlab-ci.yml`
     (creating the file when absent, adding the entry to an existing `include:` otherwise) and keep
     a `test` stage when the file sets `stages:`; read the project with `git clone`, not `gh`; and
@@ -293,6 +299,10 @@ of its stdin per call, and answers `api` calls from files of the test.
 32. **Given** step `## 6.`, **when** it is read, **then** its GitLab clone line is
     `git clone <url>/<project>.git ~/projects/<repo-name>`, and every line naming `squad/apply.sh`
     still carries `SQUAD_HOME=` (the existing #24 check).
+
+32a. **Given** step `## 8.`, **when** it is read, **then** it has a GitLab part saying that on
+    GitLab the web board is not available yet (#47), and that part does not offer
+    `board-web.sh install` (the GitHub text, which offers it, stays as it is, criterion 4).
 
 ### Docs
 
@@ -359,7 +369,7 @@ section in `T_SECTIONS`/`T_GROUPS`, which is how every section is added, not a c
   git credential helper and identity, permission fix of glab's config, advice checks, `✅` line.
   glab stores the token in `~/.config/glab-cli/config.yml` of the `orca` user (mode 0600, folder
   0700), as `gh` stores its own in `~/.config/gh/hosts.yml`: on the server, never in a repo.
-- **`.claude/skills/install-squad/SKILL.md`**: GitLab parts added to steps 1, 2, 3, 5 and 6; the
+- **`.claude/skills/install-squad/SKILL.md`**: GitLab parts added to steps 1, 2, 3, 5, 6 and 8; the
   GitHub text unchanged (criterion 4).
 - **New `templates/.gitlab/issue_templates/new-topic.md` and `feedback.md`.**
 - **`templates/.factory/project.yaml`**: comments only.
