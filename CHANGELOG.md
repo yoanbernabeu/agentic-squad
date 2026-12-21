@@ -27,6 +27,32 @@ from its first release.
   documents that a sub-topic created from a split plan you approved needs no Go of its own; it
   changes no rule.
 
+## [0.25.0] - 2026-12-21
+
+### Added
+- You can now install a squad on a GitLab project, on gitlab.com or on a self-hosted instance
+  (`https://<host>[:<port>][/<path>]`). The install skill asks **GitHub or GitLab**; for GitLab it
+  asks the instance URL and writes `forge: {type: gitlab, url: ...}` to your profile.
+  ([#76](https://github.com/yoanbernabeu/agentic-squad/issues/76))
+- On GitLab, the server gets a pinned `glab` (`install/glab-install.sh`, checked by sha256) and
+  signs it in for your instance (`install/glab-login.sh`). The token is typed on the server and
+  read from standard input only, never shown or stored in the repo; the glab config is kept 0600.
+- The bots log in with the smallest token that works: a project access token where the instance
+  offers one (self-managed GitLab, gitlab.com Premium or Ultimate), or on gitlab.com Free the
+  personal access token of a bot account that is a Developer member of the project only. Either
+  way: role Developer, scopes `api` and `write_repository`, an expiry date.
+- GitLab issue templates (`templates/.gitlab/issue_templates/`), and the install tells you how to
+  add the guard: `.gitlab/factory-guard.gitlab-ci.yml`, its include in `.gitlab-ci.yml`, and the
+  protected paths `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`.
+- The README, docs/quick-start.md, docs/manual-setup.md ("On GitLab") and docs/configuration.md
+  cover the GitLab setup, self-hosted included, and what differs from GitHub.
+
+### Notes
+- Nothing changes on GitHub: answer "GitHub" and the install is the same as before.
+- On GitLab, the squad board is not available yet.
+- Upgrading: run "update" as usual. Its report now lists changed `templates/.gitlab/` files in a
+  section for GitLab projects.
+
 ## [0.24.0] - 2026-12-21
 
 ### Fixed
