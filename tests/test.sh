@@ -776,7 +776,7 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 # tests/no_past_state.sh come after them, in this shell, last.
 T_SECTIONS="base owner_language bot_account update yq guard trailer_placement guard_merge comments
   close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
-  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks human_owned stale_lock guardrails"
+  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks human_owned stale_lock gitlab_install guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
@@ -794,6 +794,7 @@ T_GROUPS=(
   "human_owned"
   "guardrails"
   "-base stale_lock"
+  "gitlab_install"
   "base owner_language bot_account update yq"
   "-base guard trailer_placement guard_merge gitlab_guard"
 )

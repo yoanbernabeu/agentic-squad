@@ -35,6 +35,15 @@ Ask in one message, with defaults:
 - the name of the server in Orca and in their tailnet (default `agentic-squad`);
 - whether this server will host other squads later. If so, set `bot_prefix` in the profile
   (step 2): the bots become `<prefix>-foreman`, `<prefix>-po`... and never clash between projects.
+- the forge: **GitHub or GitLab** (default GitHub). For GitLab only, ask instead of the GitHub repo:
+  the instance URL (default `https://gitlab.com`; a self-hosted instance is allowed,
+  `https://<host>[:<port>][/<path>]`) and the project path (`group/project`, subgroups allowed:
+  `group/subgroup/project`).
+
+On GitLab, remove the trailing `/` characters of the instance URL the user gives, and nothing else
+(no other rewrite): `https://gitlab.example.com/` becomes `https://gitlab.example.com`. That one
+url is the one step 2 writes in `forge.url` (the `render.py` validation of step 2 then refuses any
+url the forge helper refuses) and the one step 5 passes as `<url>` to `glab-login.sh`.
 
 Then check the client side yourself and report:
 - `orca --version`: the Orca app must be the version pinned in `install/bootstrap.sh`
@@ -43,6 +52,7 @@ Then check the client side yourself and report:
   stop and point the user to https://tailscale.com/download.
 - `ssh -p <port> -o BatchMode=yes <user@host> true`: SSH works with a key.
 - `gh auth status`: only needed on this computer for step 2 (reading the repo).
+  On GitLab it is not needed: step 2 reads the project with `git clone`.
 
 ## 2. The repo's profile (`.factory/`)
 
@@ -69,6 +79,28 @@ If not, draft it:
 Validate the profile before moving on: `python3 squad/render.py --project <clone> --out <tmp>`
 must succeed (it needs PyYAML; `uv run --no-project --with pyyaml python3 ...` works too).
 
+**GitLab.** The same steps, with these differences:
+- Read the project with `git clone <url>/<project>.git` into a temporary folder, not `gh`: check
+  there whether `.factory/project.yaml` already exists.
+- In the profile, write `forge:` with `type: gitlab` and the url from step 1, its trailing `/`
+  removed (`url: https://gitlab.com`, or the self-hosted url), and `repo:` the project path.
+- Set `paths.protected` to `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`.
+- Copy `templates/.gitlab/factory-guard.gitlab-ci.yml` to `.gitlab/factory-guard.gitlab-ci.yml`
+  and `templates/.gitlab/issue_templates/` to `.gitlab/issue_templates/` (not the `.github/` files).
+  If `support_label` is not `support`, update the label of `.gitlab/issue_templates/feedback.md`
+  (its `/label ~support` line) to that label.
+- Add the guard to `.gitlab-ci.yml`: create the file when it is absent, holding the block below;
+  when the file exists, add the entry to its existing `include:` (or add the block when it has none).
+  When the file sets `stages:`, keep a `test` stage in it: the guard job runs in the `test` stage.
+- Show the files, then **ask** whether to open a merge request on their project with them
+  (`chore: add agentic-squad profile`); open it only after the user says yes. The user merges it
+  before step 6.
+
+```yaml
+include:
+  - local: .gitlab/factory-guard.gitlab-ci.yml
+```
+
 ## 3. The server
 
 Copy both scripts side by side (the bootstrap installs `gh-login.sh` into the `orca` user's
@@ -86,6 +118,12 @@ the same command again yourself (no terminal needed): it installs the Orca servi
 the server's Tailscale IP. Check `ssh ... 'sudo -iu orca orca-ide status'`.
 
 `orca-ide status` reporting "Browser automation has no backend" is expected on a server.
+
+**GitLab.** Copy `install/glab-install.sh` and `install/glab-login.sh` too, next to the bootstrap
+files (`scp -P <port> install/bootstrap.sh install/gh-login.sh install/glab-install.sh install/glab-login.sh <user@host>:`).
+After the bootstrap, run `ssh -t -p <port> <user@host> 'bash glab-install.sh'` as root: it
+installs a pinned, checksum-checked `glab` and puts `glab-login.sh` into the `orca` user's home
+for step 5. The bootstrap's "GitHub token" line does not apply on GitLab: skip it.
 
 ## 4. Pair this Orca with the server
 
@@ -122,6 +160,21 @@ The token is typed there, never shown. Check with `ssh ... 'sudo -iu orca gh aut
 With a bot account, check that `gh-login.sh` printed no `⚠️` line: one means the account
 cannot push yet (most often the invitation was not accepted); fix it and run it again.
 
+**GitLab.** The bots act with one token, limited to the project. Ask the user to create one of two
+kinds, depending on the instance:
+- a **project access token** where the instance offers one: a self-managed GitLab (any tier), or
+  gitlab.com Premium or Ultimate (project → Settings → Access tokens);
+- otherwise (gitlab.com Free) the **personal access token of a bot account**: a dedicated GitLab
+  account, member of this project only, then its token (User settings → Access tokens).
+Either way: role **Developer**, scopes `api` and `write_repository` only, and an expiry date
+(when it expires the squad stops: run `glab-login.sh` again with a new token).
+Then open a terminal: `ssh -t -p <port> <user@host> 'sudo -iu orca bash ~/glab-login.sh <project> <url>'`,
+with `<url>` the instance url of step 1. The token is typed there, never shown. Check that
+`glab-login.sh` printed no `⚠️` line: one means a missing or extra scope, or a token that cannot
+push to the project; fix it and run it again. Then check with
+`ssh ... 'sudo -iu orca glab auth status --hostname <hostname>'` (`<hostname>` is the host the
+script printed, with its port if any). On GitLab, skip the GitHub part above.
+
 ## 6. The kit and the repo on the server
 
 Ship the kit as committed (no local junk), clone the repo, register it in Orca and render:
@@ -132,6 +185,11 @@ git archive --format=tar HEAD | ssh -p <port> <user@host> \
 ssh -p <port> <user@host> "sudo -iu orca bash -lc 'mkdir -p ~/projects && { [ -d ~/projects/<repo-name> ] || git clone https://github.com/<repo>.git ~/projects/<repo-name>; } && orca-ide repo add --path ~/projects/<repo-name>'"
 ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>"
 ```
+
+On GitLab, the clone in the second command is
+`git clone <url>/<project>.git ~/projects/<repo-name>`
+(with `<url>` the instance url of step 1 and `<repo-name>` the last part of the project path),
+instead of the github.com one.
 
 The last command must print "Rendered 10 bots…" and the foreman's name: `foreman`, or
 `<prefix>-foreman` with a `bot_prefix`. Use that name below. Its last line names the squad's home
@@ -178,6 +236,9 @@ ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agenti
 ```
 
 Give the address it prints. Every sync rebuilds it; `board-web.sh remove` takes it away.
+
+**GitLab.** On GitLab the web board is not available yet (#47): skip this step and tell the user
+the squad board works on GitHub only for now.
 
 ## 9. First run
 
