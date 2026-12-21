@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.24.0] - 2026-12-21
 
 ### Fixed
 - Topics waiting for the owner (`factory:needs-human`) are no longer taken by the bots'
@@ -12,6 +12,8 @@ from its first release.
   started by hand, now skips it until the gatekeeper relays your decision. If you answer by
   putting an input label back by hand, also remove `factory:needs-human`.
   ([#61](https://github.com/yoanbernabeu/agentic-squad/issues/61))
+
+### Notes
 - Upgrading: run "update" then "sync" as usual, so every automation gets its new precheck.
 
 ## [0.23.0] - 2026-12-21
