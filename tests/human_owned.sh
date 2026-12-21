@@ -102,6 +102,17 @@ out, kit = pathlib.Path(out), pathlib.Path(kit)
 F = f"python3 {out}/forge.py "
 HO = "factory:human-owned"
 SHARED = "## Rules shared by the whole squad"
+# What #35 (stale locks, specs/35-stale-lock-escalation.md) adds on purpose to what these checks
+# compare: the automations.yaml head comment paragraph, the gatekeeper's "Stale locks" automation
+# (last), and the criterion 24 clause of the Blocked topics paragraph.
+STALE_HEAD = ('# "Stale locks" (the gatekeeper\'s, last) only reads: `forge.py issue-stale` prints the locks older\n'
+              '# than lock_timeout_hours that wait for the owner, or on which the owner decided; it exits 4 when\n'
+              '# there is nothing to do, or when the check is off (lock_timeout_hours: 0).\n')
+STALE_AUTO = "- bot: gatekeeper\n  name: Stale locks\n"
+STALE_SENT = ('the gatekeeper\'s stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", '
+              'or a "Stale lock" notice when an earlier question waits) and acts on {{owner}}\'s decision (Go '
+              'releases the lock, No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock '
+              'only, and only if it is still the lock the notice named), never removing `factory:blocked`;')
 def norm(s): return " ".join(s.split())
 def sents(t): return re.split(r"(?<=[.!?])\s+", norm(t))
 def soul(bot): return (out / "bots" / bot / "SOUL.md").read_text(encoding="utf-8")
@@ -176,6 +187,13 @@ elif what == "auto-same":
     NH61 = "," + HO + ",factory:needs-human --lock"
     assert sum(p.count(NH61) for p in pres) == 8, "the eight locking prechecks do not each end in ,factory:human-owned,factory:needs-human (#61 AC1)"
     got = t.replace(NH61, "," + HO + " --lock").replace("," + HO, "")
+    # #35 (stale locks) adds, on purpose, a head comment paragraph and an eleventh automation, last:
+    # the gatekeeper's "Stale locks". Both are taken out, exactly, before comparing.
+    assert got.count(STALE_HEAD) == 1, "the #35 head comment paragraph is not there once"
+    got = got.replace(STALE_HEAD, "")
+    k = got.find(STALE_AUTO)
+    assert k > 0 and got[k:].count("\n- bot: ") == 0, "the #35 Stale locks automation is not the last one"
+    got = got[:k]
     def split(s):
         ls = s.split("\n"); k = 0
         while k < len(ls) and ls[k].startswith("#"):
@@ -199,7 +217,11 @@ elif what == "auto-head":
     fx = head(frozen)
     assert "(not blocked)" in fx
     W = "(not blocked, not human-owned, not waiting for a human)"
-    assert head(out / "automations.yaml") == fx.replace("(not blocked)", W), head(out / "automations.yaml")
+    # #35 (stale locks) appends its head comment paragraph, on purpose: it is taken out, exactly.
+    h = head(out / "automations.yaml")
+    assert h.endswith(" " + norm(STALE_HEAD.replace("# ", ""))), h
+    h = h[: -len(" " + norm(STALE_HEAD.replace("# ", "")))]
+    assert h == fx.replace("(not blocked)", W), head(out / "automations.yaml")
     assert head(kit / "squad" / "automations.yaml").count(W) == 1, "squad/automations.yaml head comment"
 elif what == "doc-reserved":
     doc = ast.get_docstring(ast.parse((kit / "squad" / "forge.py").read_text(encoding="utf-8")))
@@ -287,7 +309,7 @@ elif what == "blocked-rule":
              "Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the intake "
              "that blocked it (the re-check, then the brief and handover if no dependency is open any more); "
              "release and the gatekeeper run the waiting-topics scan on it (comment, ask for a human, remove the "
-             "label); discovery links a feedback issue that duplicates it (the comment on it and the one-line body "
+             "label); " + STALE_SENT.replace("{{owner}}", owner) + " discovery links a feedback issue that duplicates it (the comment on it and the one-line body "
              "link `#<s>`, discovery step 5). These actions are not work on the topic: do them.")
     new = f"None of these actions touches a topic that also carries `{HO}` (see \"Topics the owner has taken over\")."
     for bot in ROLES:
@@ -332,7 +354,11 @@ elif what == "issues-only":
     for a in yaml.safe_load((out / "automations.yaml").read_text(encoding="utf-8"))["automations"]:
         p = a["precheck"]
         verbs = re.findall(r"forge\.py (\S+)", p)
-        assert verbs and all(v in ("issue-next", "issue-count", "issue-take") for v in verbs), (a["name"], verbs)
+        if a["name"] == "Stale locks" and a["bot"].endswith("gatekeeper"):
+            # #35 (stale locks): its gatekeeper precheck reads with issue-stale, on purpose.
+            assert verbs == ["issue-stale"], (a["name"], verbs)
+        else:
+            assert verbs and all(v in ("issue-next", "issue-count", "issue-take") for v in verbs), (a["name"], verbs)
         assert not re.search(r"\bcr-|\bgh pr\b|\bgh\b", p.replace("forge.py", "")), (a["name"], p)
 elif what == "foreman":
     fx = pathlib.Path(args[0]).read_text(encoding="utf-8")

@@ -7,7 +7,8 @@
 echo "Several squads on one server (#24)"
 SA="$TMP/sa"; mkdir -p "$SA/bin" "$SA/clones" "$SA/run"
 SA_BASES=("Triage feedback" "Qualify new topics" "Write or fix specs" "Review specs" "Checkpoints"
-  "Relay human decisions" "Write acceptance tests" "Implement" "Code review" "Ship")
+  "Relay human decisions" "Write acceptance tests" "Implement" "Code review" "Ship"
+  "Stale locks")  # #35 AC4: an eleventh automation, the gatekeeper's "Stale locks", last
 SA_ROLES="dev discovery foreman gatekeeper po release review spec spec-review tests"
 SA_GIT() { git -c user.email=t@t -c user.name=t -c init.defaultBranch=main -c advice.detachedHead=false "$@"; }
 
@@ -214,8 +215,8 @@ P1="$SA/p1"; mkdir -p "$P1"; cp -R "$KIT/examples/la-douloureuse/.factory" "$P1/
 printf 'bot_prefix: ld\n' >> "$P1/.factory/project.yaml"
 python3 "$KIT/squad/render.py" --project "$P1" --out "$SA/o1" --kit "$KIT" > /dev/null 2>&1 || true
 check "AC1 — prefixed automation names are 'ld: <base name>', in the kit's order" "[ \"\$(sa_names '$SA/o1/automations.yaml')\" = \"\$(sa_expect_names ld)\" ]"
-check "AC1 — every automation's bot is ld-<role> as today" "[ \"\$(sa_autobots '$SA/o1/automations.yaml' | grep -vc '^ld-')\" = 0 ] && [ \"\$(sa_autobots '$SA/o1/automations.yaml' | wc -l)\" = 10 ]"
-check "AC1 — no two automations share a name" "[ \"\$(sa_names '$SA/o1/automations.yaml' | sort | uniq -d | wc -l)\" = 0 ] && [ \"\$(sa_names '$SA/o1/automations.yaml' | wc -l)\" = 10 ]"
+check "AC1 — every automation's bot is ld-<role> as today" "[ \"\$(sa_autobots '$SA/o1/automations.yaml' | grep -vc '^ld-')\" = 0 ] && [ \"\$(sa_autobots '$SA/o1/automations.yaml' | wc -l)\" = 11 ]"
+check "AC1 — no two automations share a name" "[ \"\$(sa_names '$SA/o1/automations.yaml' | sort | uniq -d | wc -l)\" = 0 ] && [ \"\$(sa_names '$SA/o1/automations.yaml' | wc -l)\" = 11 ]"
 
 # --- Criterion 2 ------------------------------------------------------------------------------
 P2="$SA/p2"; mkdir -p "$P2"; cp -R "$KIT/examples/la-douloureuse/.factory" "$P2/"
@@ -518,7 +519,7 @@ sa_fix15() { # home: the main fixture of criterion 15
 }
 sa_renamed_all() { # home run: one edit per entry, on a<i>, and the message, and nothing else
   local h="$1" i=0 role b
-  [ "$(sa_count "$h" "^orca-ide${T}automations${T}edit")" = 10 ] || return 1
+  [ "$(sa_count "$h" "^orca-ide${T}automations${T}edit")" = 11 ] || return 1
   [ "$(sa_count "$h" "^orca-ide${T}automations${T}remove")" = 0 ] || return 1
   while IFS= read -r role; do
     i=$((i + 1)); b="${SA_BASES[$((i - 1))]}"
@@ -546,7 +547,7 @@ check "AC15 — after apply, the Orca fixture has each 'ld: N' once and no base 
 import json,sys
 a=json.load(open(sys.argv[1]))[\"result\"][\"automations\"]
 ld=[x[\"name\"] for x in a if x[\"bot\"][\"name\"].startswith(\"ld-\")]
-sys.exit(0 if len(ld)==10 and len(set(ld))==10 and all(n.startswith(\"ld: \") for n in ld) else 1)' '$H15.orca/autos.json'"
+sys.exit(0 if len(ld)==11 and len(set(ld))==11 and all(n.startswith(\"ld: \") for n in ld) else 1)' '$H15.orca/autos.json'"
 
 # The rules, one entry each (bot b, new name ld: N, among the automations of b):
 H15r="$(sa_home)"; sa_migrated "$H15r"
@@ -583,7 +584,7 @@ sa_sh ac16r1 "$H16" render.sh; sa_sh ac16a1 "$H16" apply.sh
 LINK16="$(readlink "$H16/.squad" 2>/dev/null || echo none)"; INO16="$(stat -c %i "$H16/.squad-ld" 2>/dev/null || echo none)"
 sa_files "$H16/.squad-ld" > "$SA/run/ac16.files"; cp "$H16.log" "$SA/run/ac16.log1"
 sa_sh ac16r2 "$H16" render.sh; sa_sh ac16a2 "$H16" apply.sh
-check "AC16 — first pass migrated and renamed (state after 14 and 15)" "[ -L '$H16/.squad' ] && [ \$(sa_rc ac16r1) = 0 ] && [ \$(sa_rc ac16a1) = 0 ] && [ \"\$(grep -c \"^orca-ide${T}automations${T}edit\" '$SA/run/ac16.log1')\" = 10 ]"
+check "AC16 — first pass migrated and renamed (state after 14 and 15)" "[ -L '$H16/.squad' ] && [ \$(sa_rc ac16r1) = 0 ] && [ \$(sa_rc ac16a1) = 0 ] && [ \"\$(grep -c \"^orca-ide${T}automations${T}edit\" '$SA/run/ac16.log1')\" = 11 ]"
 check "AC16 — the second render moves nothing: same link, same folder, no .squad.bak-*" "[ \$(sa_rc ac16r2) = 0 ] && [ -L '$H16/.squad' ] && [ \"\$(readlink '$H16/.squad')\" = '$LINK16' ] && [ \"\$(stat -c %i '$H16/.squad-ld')\" = '$INO16' ] && [ -z \"\$(ls -d '$H16'/.squad.bak-* 2>/dev/null)\" ] && ! sa_both ac16r2 | grep -q '^Moved '"
 check "AC16 — the home holds the same files" "[ -L '$H16/.squad' ] && [ \"\$(sa_files '$H16/.squad-ld')\" = \"\$(cat '$SA/run/ac16.files')\" ]"
 check "AC16 — the second apply.sh runs no automations edit and no remove" "[ \$(sa_rc ac16a2) = 0 ] && [ \"\$(grep -c \"^orca-ide${T}automations${T}list\" '$H16.log')\" -ge 2 ] && [ \"\$(grep -cE \"^orca-ide${T}automations${T}(edit|remove)\" '$H16.log')\" = \"\$(grep -cE \"^orca-ide${T}automations${T}(edit|remove)\" '$SA/run/ac16.log1')\" ]"

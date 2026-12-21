@@ -163,7 +163,7 @@ in on the server (`orca-ide account add --agent <agent>`, then `orca-ide account
      --subject "Build the squad" --body "Build the squad, as your SOUL.md says."
    ```
 4. The foreman offers 9 "Create bot" cards in Orca: the user accepts each one. The foreman then
-   installs every SOUL and creates the 10 automations, and reports a table. Wait for it
+   installs every SOUL and creates the 11 automations, and reports a table. Wait for it
    (`orca orchestration check`) and relay the table.
 
 ## 8. The web board (optional)

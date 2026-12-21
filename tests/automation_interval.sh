@@ -64,6 +64,15 @@ if what == "v090":
         return ls[k:]
     first, gfirst, ghead = fx[0], got[0], got[1:len(got) - len(body(got))]
     fx, got = body(fx), body(got)
+    # #35 AC4: an eleventh automation, "Stale locks", comes last: the comparison stops where it
+    # starts (its "- bot: " line), and the eleventh is checked by the "eleventh" mode.
+    starts = [i for i, l in enumerate(got) if l.startswith("- bot: ")]
+    assert len(starts) == 11, f"{len(starts)} automations, want 11"
+    got = got[:starts[10]]
+    while fx and fx[-1] == "":
+        fx = fx[:-1]
+    while got and got[-1] == "":
+        got = got[:-1]
     def pre(name):
         names = [i for i, l in enumerate(fx) if l.startswith("  name: ") and name in l]
         assert len(names) == 1, f"no single {name} name line in the fixture"
@@ -96,7 +105,7 @@ if what == "v090":
         exp[j] = fx[j][: -len(SUFFIX)] + LOCK + SUFFIX
         open(sys.argv[5], "w", encoding="utf-8").write("\n".join([first] + ghead + exp))
     assert gfirst == first, f"first line is {gfirst!r}"
-    assert len(fx) == len(got), f"{len(got)} lines, the fixture has {len(fx)}"
+    assert len(fx) == len(got), f"{len(got)} lines before the eleventh automation, the fixture has {len(fx)}"
     diff = [i for i in range(len(fx)) if fx[i] != got[i]]
     assert diff == sorted([j] + list(takes)), f"lines that differ: {[i + 1 for i in diff]} (expected {sorted(i + 1 for i in [j] + list(takes))})"
     for k, line in takes.items():
@@ -104,25 +113,35 @@ if what == "v090":
     assert fx[j].endswith(SUFFIX), "fixture precheck shape"
     assert got[j] == fx[j][: -len(SUFFIX)] + LOCK + SUFFIX, f"Relay precheck is {got[j]!r}"
     assert got[j] == want, f"Relay precheck is {got[j]!r}"
+elif what == "eleventh":
+    # #35 AC4: rendered, bot name: the eleventh automation is the bot's "Stale locks"
+    d = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))["automations"]
+    assert len(d) == 11, f"{len(d)} automations"
+    name = "Stale locks" if sys.argv[3] == "gatekeeper" else sys.argv[3].split("-")[0] + ": Stale locks"
+    assert d[10]["bot"] == sys.argv[3] and d[10]["name"] == name, d[10]
 elif what == "triggers":
     # rendered, expected triggers in order (comma-separated)
     d = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
     got = [a["trigger"] for a in d["automations"]]
     assert got == sys.argv[3].split(","), f"triggers are {got}"
 elif what == "every":
-    # reference, rendered, cron: same lines but the ten trigger lines, each the expected cron
-    ref, got, cron = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
+    # reference, rendered, cron, eleventh cron: same lines but the trigger lines, the first ten
+    # each the expected cron, the eleventh ("Stale locks", #35 AC6) its own cron
+    ref, got, cron, cron11 = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4], sys.argv[5]
     want = "  " + yaml.safe_dump({"trigger": cron}, width=200).strip()
+    want11 = "  " + yaml.safe_dump({"trigger": cron11}, width=200).strip()
     assert len(ref) == len(got), f"{len(got)} lines, the reference has {len(ref)}"
     trig = [i for i, l in enumerate(ref) if l.startswith("  trigger: ")]
-    assert len(trig) == 10, "reference has not ten trigger lines"
+    assert len(trig) == 11, "reference has not eleven trigger lines"
     for i in range(len(ref)):
-        if i in trig:
+        if i in trig[:10]:
             assert got[i] == want, f"line {i + 1} is {got[i]!r}, want {want!r}"
+        elif i == trig[10]:
+            assert got[i] == want11, f"line {i + 1} is {got[i]!r}, want {want11!r}"
         else:
             assert got[i] == ref[i], f"line {i + 1} differs: {got[i]!r}"
     d = yaml.safe_load("\n".join(got))
-    assert [a["trigger"] for a in d["automations"]] == [cron] * 10
+    assert [a["trigger"] for a in d["automations"]] == [cron] * 10 + [cron11]
 else:
     raise SystemExit(f"unknown {what}")
 PY
@@ -145,12 +164,15 @@ for base in example template prefixed; do
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
+    if [ $base = prefixed ]; then gk=ld-gatekeeper; else gk=gatekeeper; fi
     f0=$fail
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2)" \
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2), up to the eleventh automation (#35)" \
       "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
     snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
-    check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
+    check "AC1 — $base, key $label: the eleventh automation is $gk's Stale locks (#35)" \
+      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' eleventh '$AI/r/ac1-$base-$k/squad/automations.yaml' $gk"
+    check "AC1 — $base, key $label: the first ten triggers are v0.9.0's, the eleventh */10 (#35)" \
+      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG,*/10 * * * *'"
   done
 done
 
@@ -158,9 +180,11 @@ done
 ai_render ac2-ref example
 for n in $AI_ALLOWED; do
   case $n in 1) cron='* * * * *' ;; 60) cron='0 * * * *' ;; *) cron="*/$n * * * *" ;; esac
+  # #35 AC6: the eleventh ("Stale locks") runs every 10 minutes, or every every_minutes when larger.
+  if [ "$n" -le 10 ]; then cron11='*/10 * * * *'; else cron11="$cron"; fi
   ai_render "ac2-$n" example "schedule: {every_minutes: $n}"
-  check "AC2 — every_minutes: $n → all ten triggers are '$cron', every other line as with the key absent" \
-    "ai_ok ac2-ref && ai_ok ac2-$n && python3 '$AI/cmp.py' every '$AI/r/ac2-ref/squad/automations.yaml' '$AI/r/ac2-$n/squad/automations.yaml' '$cron'"
+  check "AC2 — every_minutes: $n → the ten work triggers are '$cron', the eleventh '$cron11' (#35), every other line as with the key absent" \
+    "ai_ok ac2-ref && ai_ok ac2-$n && python3 '$AI/cmp.py' every '$AI/r/ac2-ref/squad/automations.yaml' '$AI/r/ac2-$n/squad/automations.yaml' '$cron' '$cron11'"
 done
 
 # --- AC3: allowed values ----------------------------------------------------------------------
@@ -205,9 +229,9 @@ check "AC5 — render.py --print-home fails on every_minutes: 7 with the same me
 check "AC5 — render.py --claim <dir> fails on every_minutes: 7 with the same message" "ai_mode claim"
 
 # --- AC6: a sync keeps the value --------------------------------------------------------------
-AI_EVERY1="* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *"
+AI_EVERY1="* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,*/10 * * * *"
 step5() { grep -m1 '^5\. Create the automations of `automations.yaml`' "$1"; }
-check "AC6 — every_minutes: 1: every trigger of automations.yaml is '* * * * *'" \
+check "AC6 — every_minutes: 1: the ten work triggers of automations.yaml are '* * * * *', the eleventh '*/10 * * * *' (#35)" \
   "ai_ok ac2-1 && python3 '$AI/cmp.py' triggers '$AI/r/ac2-1/squad/automations.yaml' '$AI_EVERY1'"
 check "AC6 — every_minutes: 1: the foreman's step 5 still passes --trigger \"<trigger>\" from automations.yaml, unchanged" \
   "ai_ok ac2-1 && ai_ok ac2-ref && step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md' | grep -qF -- '--trigger \"<trigger>\"' && [ \"\$(step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md')\" = \"\$(step5 '$AI/r/ac2-ref/squad/bots/foreman/SOUL.md')\" ]"
