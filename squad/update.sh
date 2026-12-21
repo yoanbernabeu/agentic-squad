@@ -51,6 +51,7 @@ section() { # title, path pattern
 }
 section "The squad (bots, labels, automations): applied by a sync" "squad/"
 section "Your repo: copy these by hand, from templates/ to the root of the repo" "templates/\.github/"
+section "Your repo, GitLab projects only: copy these by hand, from templates/ to the root of the project" "templates/\.gitlab/"
 section "Your profile: new or changed options, see the changelog" "templates/\.factory/"
 section "The server: run by hand, as root (install/bootstrap.sh is safe to run again)" "install/"
 others=$(grep -cvE "^[a-z]+ +(squad/|templates/|install/)" "$TMP/diff.txt" || true)

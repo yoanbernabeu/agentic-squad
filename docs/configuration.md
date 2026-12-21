@@ -15,7 +15,7 @@ bots' instructions again from the kit and your files, and updates the automation
 
 | Field | What it does |
 |---|---|
-| `repo` | Your repo, as `owner/name`. |
+| `repo` | Your repo, as `owner/name` on GitHub, or your project, as `group/project` on GitLab (subgroups allowed: `group/subgroup/project`). |
 | `product` | How the bots call your product. |
 | `context` | A paragraph every bot reads before every task: what the product does, for whom, and the constraints that matter. Worth writing well. |
 | `owner` | How the bots address you. |
@@ -29,13 +29,15 @@ bots' instructions again from the kit and your files, and updates the automation
 | `agent`, `model` | The agent CLI and the model: the default for every role and its workers. The role overrides go under `roles`. The server's own default model (a bot's chat when you write to it) stays `model`. |
 | `roles` | Optional. An agent and a model per role (the squad's bots except the foreman, which you create by hand in Orca): `agent` and `model` for the role's bot and its automations, `workers.agent` and `workers.model` for the workers it starts. What you leave out falls back: the bot's `agent` and `model` to the top-level ones, the workers' to the bot's. The names are letters, digits and `. _ : / @ + -`. A changed agent of an existing bot is only warned about at the next sync: the bot keeps its old agent, the kit never re-creates it. The install checks that every agent is installed and signed in (`squad/agents.sh check`). A role whose agent changes needs a model that agent runs: render does not check that pairing. See [Agent and model per role](#agent-and-model-per-role). |
 | `paths.specs`, `paths.tests` | Where specs and tests live. Each has one owner: only the spec bot writes specs, only the tests bot writes tests. |
-| `paths.protected` | Paths no bot ever edits. The CI workflows and `.factory/` itself are protected by default. |
+| `paths.protected` | Paths no bot ever edits. The CI workflows and `.factory/` itself are protected by default. On GitLab, list `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`. |
 | `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. |
 | `test_framework` | Named in the tests bot's instructions. |
 | `toolchain.node` | Installs this Node.js major version on the server. |
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
-| `forge` | Optional. Where the repo is hosted: `type` and `url`. Only `github` with `https://github.com` is supported for now, and it is the default when the key is absent. Every forge call of the squad goes through one helper, `forge.py`, rendered into the squad's home with a `forge.json`; any other value stops the render. |
+| `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `forge.py`, rendered into the squad's home with a `forge.json`; any other value stops the render. |
+| `forge.type` | `github` or `gitlab`. On GitLab, see [Manual setup, On GitLab](manual-setup.md#on-gitlab). |
+| `forge.url` | The instance URL. For `github`, only `https://github.com`. For `gitlab`, `https://gitlab.com` or a self-hosted `https://<host>[:<port>][/<path>]`: https only, no trailing `/`, no user, query or fragment. |
 
 ## Agent and model per role
 
@@ -106,6 +108,10 @@ Refs #12
 Factory-Role: tests
 Co-Authored-By: A. Person <a.person@example.com>
 ```
+
+On GitLab, the same guard is a CI job: copy `templates/.gitlab/factory-guard.gitlab-ci.yml` into
+your project as `.gitlab/factory-guard.gitlab-ci.yml` and include it from `.gitlab-ci.yml` (see
+[The guard on GitLab](manual-setup.md#the-guard-on-gitlab)).
 
 On every other branch, commits without a trailer are ignored: your own PRs are never blocked.
 This is where you finish a topic you have taken over (`factory:human-owned`): see

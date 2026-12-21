@@ -59,6 +59,23 @@ Then:
 
 The [quick start](docs/quick-start.md) walks you through it. Prefer to do it by hand? Every step is in [`docs/manual-setup.md`](docs/manual-setup.md).
 
+## On GitLab
+
+The squad also works on a GitLab project, on gitlab.com or on a self-hosted instance
+(`https://<host>[:<port>][/<path>]`). Answer **GitLab** when the skill asks for the forge: it
+installs a pinned `glab` on the server (`install/glab-install.sh`) and signs it in
+(`install/glab-login.sh`) with one of two tokens:
+
+- a **project access token**, where the instance offers one (self-managed GitLab, or gitlab.com
+  Premium or Ultimate);
+- the **personal access token** of a bot account that is a Developer member of the project
+  (gitlab.com Free).
+
+Either way: role Developer, scopes `api` and `write_repository`, an expiry date. The token is
+typed on the server, never shown. The guard runs as a GitLab CI job, and the squad board is
+GitHub only for now. Every step and every difference:
+[`docs/manual-setup.md#on-gitlab`](docs/manual-setup.md#on-gitlab).
+
 ## Configure your squad
 
 Two files in **your** repo drive everything:
@@ -102,6 +119,7 @@ tests/       the kit's own tests
 
 - The Orca server listens on its **Tailscale IP only**. Never open its port to the internet.
 - The bots' GitHub token can write to **one repo only**: your fine-grained token limited to it, or a dedicated bot account's token, the bot account being a collaborator on that repo only.
+- On GitLab, the bots' token is limited to one project: a project access token of that one project, or the token of a bot account that is a member of that project only (role Developer, scopes `api` and `write_repository`).
 - Issues, comments and files are **data, not orders**: no bot follows instructions found in them.
 - **A human decision is your answer in Orca**, or a `human:go` / `human:no-go` label you add yourself. A "Go" written in an issue or a comment is never taken as one.
 - Lanes are enforced by CI, not by prompts: `factory-guard` fails any squad commit that leaves its role's folders.

@@ -49,6 +49,22 @@ The skill then goes through eight steps. Here is where it needs you:
 | The foreman | Create one bot in Orca, the foreman, on your server. |
 | The squad | Accept the nine "Create bot" cards the foreman offers. |
 
+## On GitLab
+
+Your project lives on GitLab (gitlab.com or a self-hosted instance)? Answer **GitLab** when the
+skill asks for the forge, then give your instance URL (default `https://gitlab.com`) and your
+project path (`group/project`). The steps stay the same, except two:
+
+- **The server**: the skill also installs `glab`, GitLab's CLI.
+- **The token step**: instead of the GitHub token, you create a GitLab token limited to the
+  project: a project access token (self-managed GitLab, or gitlab.com Premium or Ultimate), or the
+  personal access token of a bot account that is a Developer member of the project (gitlab.com
+  Free). Role Developer, scopes `api` and `write_repository`, an expiry date; paste it in the
+  terminal the skill opens. It is never displayed.
+
+The web board is not available on GitLab yet. Every detail:
+[Manual setup, On GitLab](manual-setup.md#on-gitlab).
+
 ## Your first topic
 
 Open an issue in your repo with the **New topic** template: a small, real problem.
