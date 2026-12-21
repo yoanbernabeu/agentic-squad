@@ -81,18 +81,13 @@ if what == "v090":
         head = fx[k].split(" issue-next -R ", 1)
         assert len(head) == 2, f"fixture precheck shape of {name}"
         repo = head[1].split(" ", 1)[0]
-        # AI_WO: the --without list the check expects (#61 AC1/AC3: factory:blocked,factory:needs-human;
-        # #71 AC2: factory:blocked,factory:human-owned). Each spec's check passes its own.
+        # AI_WO: the --without list the check expects (#61 AC1/AC3 and #71 AC2, combined by the
+        # decision on #61: factory:blocked,factory:human-owned,factory:needs-human).
         takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without {os.environ['AI_WO']} --lock factory:in-progress"
     # #71 AC2: the Triage precheck's --without list also names factory:human-owned.
-    # AI_PRE71=1 (#61 AC3, which names only the Relay precheck, unchanged from #41, and the eight
-    # prechecks as differing lines): no Triage change, and the Relay keeps #41's --without.
-    if os.environ.get("AI_PRE71") == "1":
-        LOCK = " --without factory:in-progress"
     k = pre("Triage feedback")
     assert fx[k].endswith(",factory:blocked | grep -q ."), "fixture Triage precheck shape"
-    if os.environ.get("AI_PRE71") != "1":
-        takes[k] = fx[k][: -len(" | grep -q .")] + ",factory:human-owned | grep -q ."
+    takes[k] = fx[k][: -len(" | grep -q .")] + ",factory:human-owned | grep -q ."
     if len(sys.argv) > 5:
         # #63: the expected text (fixture body with its known differences), for the diff.
         exp = list(fx)
@@ -151,13 +146,9 @@ for base in example template prefixed; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
     f0=$fail
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:needs-human (#61 AC1, AC3)" \
-      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
-    snap_after "$f0" eval "AI_WO=factory:blocked,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
-    f0=$fail
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned (#71 AC2)" \
-      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
-    snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2)" \
+      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
     check "AC1 — $base, key $label: the ten triggers are v0.9.0's" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG'"
   done

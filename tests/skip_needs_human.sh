@@ -8,11 +8,18 @@
 # v0.16.0 kit (never against git history): COMMON.md is a verbatim copy of squad/bots/COMMON.md,
 # v0.16.0.json holds what `sn.py snap` printed on the v0.16.0 renders (rebuild it, only on
 # purpose, with SN_FREEZE=<file> bash tests/test.sh).
+# #71 (factory:human-owned) shipped while #61 was open. The decision relayed on #61
+# (https://github.com/yoanbernabeu/agentic-squad/issues/61#issuecomment-7897694592) combines the
+# two specs' texts: the prechecks and issue-taken use --without
+# factory:blocked,factory:human-owned,factory:needs-human, step 1 names both labels, the head
+# comment says '(not blocked, not human-owned, not waiting for a human)', and #71's own changes
+# (Relay, Triage, 'Topics that wait for other topics', labels) stay. The checks below compare
+# with v0.16.0 plus exactly those #71 changes.
 
 echo "Skip topics that wait for the owner (#61)"
 SN="$TMP/sn"; mkdir -p "$SN/bin" "$SN/r"
 SN_FX="$KIT/tests/fixtures/before-61"
-SN_NH="--without factory:blocked,factory:needs-human"
+SN_NH="--without factory:blocked,factory:human-owned,factory:needs-human"
 NHL=factory:needs-human
 
 # --- Helpers ----------------------------------------------------------------------------------
@@ -22,7 +29,9 @@ import yaml
 
 op = sys.argv[1]
 def norm(s): return " ".join(s.split())
-NH = "--without factory:blocked,factory:needs-human"
+NH = "--without factory:blocked,factory:human-owned,factory:needs-human"   # take, taken (combined with #71)
+NH_CLAIM = "--without factory:blocked,factory:needs-human"                  # step 2's issue-claim
+HO = "factory:human-owned"
 LOCK = "--lock factory:in-progress"
 TAKERS = [("Qualify new topics", "factory:intake", "po"),
           ("Write or fix specs", "factory:spec-changes,factory:ready-for-spec", "spec"),
@@ -34,7 +43,7 @@ TAKERS = [("Qualify new topics", "factory:intake", "po"),
           ("Ship", "factory:ready-to-release", "release")]
 SHARED = "## Rules shared by the whole squad"
 OLD_STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`."
-NEW_STEP1 = "the oldest one with your input label and **without** `factory:in-progress`, `factory:blocked` **or** `factory:needs-human`."
+NEW_STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked` **or** `factory:human-owned` **or** `factory:needs-human`."
 EXCEPTION = ("The gatekeeper's human decisions (Input 2) are the exception to steps 1 and 2: it takes and "
              "claims `factory:needs-human` topics exactly as its Input 2 says.")
 
@@ -68,6 +77,21 @@ if op == "squad-doc":
     assert "(not locked, not blocked)" not in b, b
     sys.exit(0)
 
+# The sentence #71 AC16 adds at the end of the first paragraph of "Topics that wait for other topics".
+HO_SENT = f"None of these actions touches a topic that also carries `{HO}` (see \"Topics the owner has taken over\")."
+def section(text, start, end):
+    i = text.index(start); j = text.index(end, i); return text[i:j]
+def want22(frozen_text):
+    s = section(frozen_text, "**Topics that wait for other topics**", "**Human decisions (in Orca)**")
+    old = " These actions are not work on the topic: do them.\n"
+    assert s.count(old) == 1, "frozen section shape"
+    return s.replace(old, old[:-1] + " " + HO_SENT + "\n")
+if op == "common22":
+    # common22 KIT_COMMON FROZEN_COMMON: the section, up to #71's next section, is v0.16.0's plus HO_SENT.
+    got = section(open(sys.argv[2], encoding="utf-8").read(), "**Topics that wait for other topics**", "**Topics the owner has taken over**")
+    assert got == want22(open(sys.argv[3], encoding="utf-8").read()), got
+    sys.exit(0)
+
 # --- A render ---------------------------------------------------------------------------------
 out, repo = pathlib.Path(sys.argv[2]), sys.argv[3]
 F = f"python3 {out}/forge.py "
@@ -94,8 +118,6 @@ def steps(text):
     return {int(parts[k]): parts[k + 1] for k in range(1, len(parts), 2)}
 def fill(t): return t.replace("{{squad_home}}", str(out)).replace("{{repo}}", repo)
 def frozen_common(): return fill(open(sys.argv[4], encoding="utf-8").read())
-def section(text, start, end):
-    i = text.index(start); j = text.index(end, i); return text[i:j]
 def gk_input2(): o = own("gatekeeper"); return o[o.index("**Input 2"):]
 def claims(text): return re.findall(r"`(python3 \S+/forge\.py issue-claim [^`]*)`", text)
 def labels():
@@ -124,10 +146,13 @@ elif op == "ac1":
         assert got == want and "|" not in got, f"{name}: {got!r}"
 elif op == "ac2":
     sl = sys.argv[6]
-    relay = F + f"issue-count -R {repo} --with factory:needs-human --any human:go,human:no-go --without factory:in-progress | grep -qv '^0$'"
-    triage = F + f"issue-next -R {repo} --with {sl} --without {sl}:triaged,factory:blocked | grep -q ."
-    assert auto("Relay human decisions")["precheck"] == relay == frozen("relay"), auto("Relay human decisions")["precheck"]
-    assert auto("Triage feedback")["precheck"] == triage == frozen("triage"), auto("Triage feedback")["precheck"]
+    # v0.16.0's prechecks, with only #71's ',factory:human-owned' at the end of each --without list.
+    relay = F + f"issue-count -R {repo} --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,{HO} | grep -qv '^0$'"
+    triage = F + f"issue-next -R {repo} --with {sl} --without {sl}:triaged,factory:blocked,{HO} | grep -q ."
+    fr = frozen("relay").replace(" --without factory:in-progress |", f" --without factory:in-progress,{HO} |")
+    ft = frozen("triage").replace(",factory:blocked |", f",factory:blocked,{HO} |")
+    assert auto("Relay human decisions")["precheck"] == relay == fr, auto("Relay human decisions")["precheck"]
+    assert auto("Triage feedback")["precheck"] == triage == ft, auto("Triage feedback")["precheck"]
 elif op == "ac4":
     pre = {a["name"]: a["precheck"] for a in autos}
     bl = [n for n, p in pre.items() if "factory:blocked" in p]
@@ -147,7 +172,7 @@ elif op == "ac5":
         head.append(l)
     assert head[0] == f"# Rendered by squad/render.py for {repo}. Edit the kit, not this file.", head[0]
     c = norm(" ".join(l[1:] for l in head))
-    assert "takes the oldest free topic with the bot's input label (not blocked, not waiting for a human)" in c, c
+    assert "takes the oldest free topic with the bot's input label (not blocked, not human-owned, not waiting for a human)" in c, c
 elif op == "ac14":
     role, labs = sys.argv[4], sys.argv[5]
     cmd = F + f"issue-taken -R {repo} --any {labs} {NH} {LOCK}"
@@ -179,7 +204,7 @@ elif op == "ac16":
 elif op == "ac17":
     fz = steps(frozen_common())
     claim = ("Claim it, which takes the lock: `" + F + f"issue-claim -R {repo} <n> --with <the input label the issue carries> "
-             f"{NH} {LOCK}`.")
+             f"{NH_CLAIM} {LOCK}`.")
     old2 = fz[2].split("\n")[0]
     rest = old2[old2.index("`--with` names that one label"):old2.index("say so and stop.") + len("say so and stop.")]
     for role in ROLES:
@@ -201,12 +226,14 @@ elif op == "ac21":
          "If you answer by putting an input label back by hand, also remove `factory:needs-human`: a topic that carries both stays idle until you do."]
     assert any(all(s in r for s in S) for r in rules), "no rule holds the three sentences"
 elif op == "ac22":
-    a, b = "**Topics that wait for other topics**", "**Human decisions (in Orca)**"
-    want = section(frozen_common(), a, b)
+    a, b = "**Topics that wait for other topics**", "**Topics the owner has taken over**"
+    want = want22(frozen_common())
     for role in ROLES:
         assert section(shared(role), a, b) == want, f"{role}: the section changed"
 elif op == "ac25":
-    assert labels() == frozen("labels"), labels()
+    # v0.16.0's label names, plus #71's factory:human-owned right after factory:blocked.
+    want = list(frozen("labels")); want.insert(want.index("factory:blocked") + 1, HO)
+    assert labels() == want, labels()
 elif op == "ac26":
     files = [out / "automations.yaml", out / "FLOW.md"] + sorted(out.glob("bots/*/SOUL.md"))
     for f in files:
@@ -214,12 +241,14 @@ elif op == "ac26":
         for m in re.findall(r"--without ([^\s`'\"]+)", t):
             m = m.rstrip(".,;:)")
             if "factory:needs-human" in m.split(","):
-                assert m == "factory:blocked,factory:needs-human", f"{f}: --without {m}"
+                assert m in (NH.split()[1], NH_CLAIM.split()[1]), f"{f}: --without {m}"
             assert m != "factory:blocked", f"{f}: --without factory:blocked alone"
         for c in re.findall(r"issue-take -R [^`'\"\n]*", t):
             assert NH in c, f"{f}: {c}"
         for c in re.findall(r"issue-taken -R [^`'\"\n]*", t):
             assert NH in c, f"{f}: {c}"
+        for c in re.findall(r"issue-claim -R [^`'\"\n]*factory:needs-human[^`'\"\n]*", t):
+            assert "--with factory:needs-human" in c or NH_CLAIM + " " in c, f"{f}: {c}"
     assert len(re.findall(r"issue-take -R ", (out / "automations.yaml").read_text(encoding="utf-8"))) == 8
 elif op == "cmd":
     # cmd OUT REPO <taken ROLE | gk2 | step2 ROLE>: a command as the rendered SOUL gives it
@@ -309,19 +338,19 @@ for b in $SN_BASES; do
   o="$(sn_out $b)"; r="$(sn_repo $b)"
   check "#61 AC1 — $b: the eight locking prechecks are exactly 'python3 <home>/forge.py issue-take -R <repo> --any <labels> $SN_NH --lock factory:in-progress', no pipe" \
     "sn ac1 '$o' '$r'"
-  check "#61 AC2 — $b: the Relay and Triage prechecks are byte-identical to their v0.16.0 render" \
+  check "#61 AC2 — $b: the Relay and Triage prechecks are their v0.16.0 render plus only #71's ',factory:human-owned' at the end of the --without list (no factory:needs-human excluded)" \
     "sn ac2 '$o' '$r' '$SN_FX/v0.16.0.json' $b support"
   check "#61 AC4 — $b: nine prechecks name factory:blocked (the eight and Triage), nine name factory:needs-human (the eight and Relay), only Relay after --with" \
     "sn ac4 '$o' '$r'"
-  check "#61 AC5 — $b: the head comment keeps its first line and says 'takes the oldest free topic with the bot's input label (not blocked, not waiting for a human)'" \
+  check "#61 AC5 — $b: the head comment keeps its first line and says 'takes the oldest free topic with the bot's input label (not blocked, not human-owned, not waiting for a human)'" \
     "sn ac5 '$o' '$r'"
 done
 for b in $SN_BASES; do
-  # #61 AC3: the Relay precheck is unchanged from #41 (no factory:human-owned, which #71 adds).
-  if [ $b = template ]; then want="${AI_RELAY_TPL/,factory:human-owned/}"; else want="${AI_RELAY_LD/,factory:human-owned/}"; fi
+  # #61 AC3: the Relay precheck is #41's, with #71's ',factory:human-owned' (combined texts).
+  if [ $b = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
   ai_render "sn-ac3-$b" "$b"
-  check "#61 AC3 — $b: against the v0.9.0 fixture, only the Relay precheck and the eight prechecks of AC1 differ, each ending in '$SN_NH --lock factory:in-progress'" \
-    "ai_ok sn-ac3-$b && AI_WO=factory:blocked,factory:needs-human AI_PRE71=1 python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
+  check "#61 AC3 — $b: against the v0.9.0 fixture, only the Relay and Triage prechecks (#71's ',factory:human-owned') and the eight prechecks of AC1 differ, the eight each ending in '$SN_NH --lock factory:in-progress'" \
+    "ai_ok sn-ac3-$b && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
   check "#61 AC3 — $b: the ten triggers are unchanged" \
     "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG'"
 done
@@ -381,9 +410,9 @@ for b in $SN_BASES; do
   done
   check "#61 AC15 — $b: every role SOUL's protocol step 0 holds 'python3 <home>/forge.py issue-taken -R <repo> --any <your input labels> $SN_NH --lock factory:in-progress'; its exit 0, 4 and 1 branches keep the v0.16.0 text" \
     "sn ac15 '$o' '$r' '$SN_FX/COMMON.md'"
-  check "#61 AC16 — $b: every role SOUL's step 1 says '… **without** \`factory:in-progress\`, \`factory:blocked\` **or** \`factory:needs-human\`.', no longer the v0.16.0 sentence, then the gatekeeper's Input 2 exception; Input 2 still claims with the command of AC12" \
+  check "#61 AC16 — $b: every role SOUL's step 1 says '… **without** \`factory:in-progress\` **or** \`factory:blocked\` **or** \`factory:human-owned\` **or** \`factory:needs-human\`.', no longer the v0.16.0 sentence, then the gatekeeper's Input 2 exception; Input 2 still claims with the command of AC12" \
     "sn ac16 '$o' '$r'"
-  check "#61 AC17 — $b: every role SOUL's step 2 claims with 'issue-claim -R <repo> <n> --with <the input label the issue carries> $SN_NH --lock factory:in-progress'; the rest of step 2 and steps 3, 4 and 5 keep the v0.16.0 text" \
+  check "#61 AC17 — $b: every role SOUL's step 2 claims with 'issue-claim -R <repo> <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress'; the rest of step 2 and steps 3, 4 and 5 keep the v0.16.0 text" \
     "sn ac17 '$o' '$r' '$SN_FX/COMMON.md'"
   check "#61 AC20 — $b: discovery's issue-claim and the gatekeeper's Input 2 issue-claim are byte-identical to v0.16.0" \
     "sn ac20 '$o' '$r' '$SN_FX/v0.16.0.json' $b"
@@ -418,11 +447,11 @@ check "#61 AC19 — the same with the issue-taken command read from the rendered
 for b in $SN_BASES; do
   check "#61 AC21 — $b: a numbered rule of FLOW.md's 'The rules of the game' holds the three sentences of 'A topic waits for the owner's decision'" \
     "sn ac21 '$(sn_out $b)' '$(sn_repo $b)'"
-  check "#61 AC22 — $b: the section 'Topics that wait for other topics' of every role SOUL is byte-identical to v0.16.0's COMMON.md" \
+  check "#61 AC22 — $b: the section 'Topics that wait for other topics' of every role SOUL is v0.16.0's COMMON.md one plus only #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
     "sn ac22 '$(sn_out $b)' '$(sn_repo $b)' '$SN_FX/COMMON.md'"
 done
-check "#61 AC22 — squad/bots/COMMON.md: the section 'Topics that wait for other topics' is byte-identical to v0.16.0" \
-  "cmp -s <(sed -n '/^\*\*Topics that wait for other topics\*\*\$/,/^\*\*Human decisions (in Orca)\*\*\$/p' '$KIT/squad/bots/COMMON.md') <(sed -n '/^\*\*Topics that wait for other topics\*\*\$/,/^\*\*Human decisions (in Orca)\*\*\$/p' '$SN_FX/COMMON.md') && grep -q 'Topics that wait for other topics' '$SN_FX/COMMON.md'"
+check "#61 AC22 — squad/bots/COMMON.md: the section 'Topics that wait for other topics' is v0.16.0's plus only #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
+  "grep -q 'Topics that wait for other topics' '$SN_FX/COMMON.md' && python3 '$SN/sn.py' common22 '$KIT/squad/bots/COMMON.md' '$SN_FX/COMMON.md'"
 check "#61 AC23 — docs/squad.md 'One issue at a time': '(not locked, not blocked, not waiting for a human)' in place of '(not locked, not blocked)'" \
   "python3 '$SN/sn.py' squad-doc '$KIT/docs/squad.md'"
 check "#61 AC24 — CHANGELOG.md: an entry under a '## ' heading links issues/61 and says topics waiting for the owner (factory:needs-human) are no longer taken by the automations" \
@@ -430,12 +459,12 @@ check "#61 AC24 — CHANGELOG.md: an entry under a '## ' heading links issues/61
 
 # --- AC25-AC26: nothing else changes -----------------------------------------------------------
 for b in $SN_BASES optin; do
-  check "#61 AC25 — $b: the rendered labels.yaml lists exactly v0.16.0's label names$([ $b = optin ] && echo ' (owner:topic, the squad opted in)')" \
+  check "#61 AC25 — $b: the rendered labels.yaml lists exactly v0.16.0's label names, plus #71's factory:human-owned right after factory:blocked$([ $b = optin ] && echo ' (owner:topic, the squad opted in)')" \
     "sn ac25 '$(sn_out $b)' '$(sn_repo $b)' '$SN_FX/v0.16.0.json' $b"
 done
 check "#61 AC25 — owner:topic only when the squad opts in, as in v0.16.0" \
   "grep -q 'owner:topic' '$(sn_out optin)/labels.yaml' && ! grep -q 'owner:topic' '$(sn_out example)/labels.yaml'"
 for b in $SN_BASES; do
-  check "#61 AC26 — $b: every --without list naming factory:needs-human is exactly 'factory:blocked,factory:needs-human'; every issue-take and issue-taken carries it; no --without factory:blocked alone" \
+  check "#61 AC26 — $b: every --without list naming factory:needs-human is exactly 'factory:blocked,factory:human-owned,factory:needs-human' (every issue-take and issue-taken carries it) or, in an issue-claim, 'factory:blocked,factory:needs-human'; no --without factory:blocked alone" \
     "sn ac26 '$(sn_out $b)' '$(sn_repo $b)'"
 done
