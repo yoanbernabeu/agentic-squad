@@ -128,10 +128,11 @@ for d, _, fs in os.walk(fz):
         if rel.startswith("bots/") and rel.endswith("/SOUL.md") and rel != "bots/foreman/SOUL.md":
             fl = open(os.path.join(fz, rel), encoding="utf-8").read().split("\n")
             nl = open(os.path.join(new, rel), encoding="utf-8").read().split("\n")
-            bot, add67 = rel.split("/")[1], collections.Counter()
+            bot, add67, rem67 = rel.split("/")[1], collections.Counter(), collections.Counter()
             if bot in ("po", "gatekeeper", "release"):
-                t = open(os.path.join(d67, bot + ".added"), encoding="utf-8").read()
-                add67.update(t[:-1].split("\n") if t.endswith("\n") else t.split("\n") if t else [])
+                for ext, cnt in (("added", add67), ("removed", rem67)):
+                    t = open(os.path.join(d67, bot + "." + ext), encoding="utf-8").read()
+                    cnt.update(t[:-1].split("\n") if t.endswith("\n") else t.split("\n") if t else [])
             out = []
             for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, fl, nl, autojunk=False).get_opcodes():
                 nb = []
@@ -141,7 +142,12 @@ for d, _, fs in os.walk(fz):
                     else:
                         nb.append(l)
                 keep = op != "equal" and fl[a1:a2] and all(c21(l) for l in fl[a1:a2]) and all(any(v in l for v in VERBS) for l in nb)
-                out += fl[a1:a2] if op == "equal" or keep else nb
+                kept = []
+                for l in fl[a1:a2] if op != "equal" and not keep else []:
+                    if rem67[l] > 0:
+                        rem67[l] -= 1
+                        kept.append(l)
+                out += fl[a1:a2] if op == "equal" or keep else kept + nb
             open(os.path.join(fz, rel), "w", encoding="utf-8").write("\n".join(out))
         else:
             shutil.copyfile(os.path.join(new, rel), os.path.join(fz, rel))
