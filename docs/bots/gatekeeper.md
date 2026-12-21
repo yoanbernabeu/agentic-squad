@@ -13,7 +13,7 @@ it stopped.
 - **Reads:** your policy, `.factory/policy.yaml`.
 - **May change:** labels and comments. It never touches the code or the spec.
 - **Hands over to:** the next step, or to you with `factory:needs-human`.
-- **Asks you:** whenever a rule of your policy applies, and always before a release.
+- **Asks you:** whenever a rule of your policy applies, and before a release, and again when the topic's own changes differ from the ones you approved.
 
 ## What it does
 
@@ -24,7 +24,10 @@ At a checkpoint, it looks at where the topic stands:
   one: it asks you, and shows the spec's "Existing checks changed" section when it is not
   `None`. The section alone never makes it ask you.
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
-  review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship.
+  review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
+  and records the commit you approve. After an update from `main`, your Go holds without a new
+  question when review's "Release Go check" shows that only `main` came in and CI is green;
+  otherwise it asks you again, naming what differs.
 
 When it asks, it names the rule that applies and the decision expected, in one sentence.
 

@@ -33,6 +33,11 @@ It checks, in this order:
    secrets, stored data.
 4. **Quality:** readability, consistency with the surrounding code, forgotten edge cases.
 
+When you already gave a release Go, it also runs the **Release Go check**: it compares, file by
+file, the topic's own changes on the commit you approved with those on the current head, and
+records on the PR whether only `main` came in. The check never changes its verdict; it tells
+the gatekeeper whether your Go still holds.
+
 Its verdict is a PR comment, summarised on the issue: **ready**, with the checks done, or
 **fixes needed**, as a numbered list where each point gives the file and line, the scenario
 that breaks and the expected behaviour.

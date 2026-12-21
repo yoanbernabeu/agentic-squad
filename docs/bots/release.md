@@ -12,12 +12,20 @@ the problem that it is fixed.
 - **May change:** it merges the PR, pushes a tag and publishes a GitHub Release. It never
   changes code.
 - **Hands over to:** nobody: the topic ends with `factory:released`.
-- **Asks you:** when the PR is not ready to merge, or when the deploy fails.
+- **Asks you:** when the PR is still a draft or CI is not green, when the forge refuses the merge,
+  or when the deploy fails. A branch that is only behind `main` goes back to dev, not to you.
 
 ## What it does
 
-1. Checks before acting: the PR is out of draft, CI is green and it can be merged. Otherwise it
-   asks you, without merging anything.
+Topics are released one at a time, in the order of your Go: the topic whose Go came first goes
+first, and the others wait their turn. A topic waiting for your answer leaves the queue and
+comes back with its earlier Go.
+
+1. Checks before acting: the PR is out of draft, the branch holds the latest `main`, and its
+   head is the commit you approved, or one whose own changes review proved to be the same. A
+   branch behind `main`, or a head your Go does not cover, goes back to dev for the update from
+   `main`, then CI, review and the gate: your Go is kept if only `main` came in. CI must be green;
+   otherwise it asks you, without merging anything.
 2. Merges the PR, with the merge method of your project, and deletes the branch.
 3. Computes the next version from the last `v*` tag: a `feat:` commit makes a minor version,
    otherwise a `fix:` makes a patch. Never a major one without your decision.
