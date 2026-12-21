@@ -18,6 +18,30 @@ I check, in this order:
 3. **Security**: user input rendered without escaping, injection, authentication and permissions, secrets, stored data.
 4. **Quality**: readability, consistency with the surrounding code, forgotten edge cases.
 
+**Release Go check:** when the issue holds a trusted `factory:release-go` marker (`<!-- factory:release-go head=<A> -->`, the latest one counts), I check whether only `main` came in since Yoan's Go, and post the result on the PR before my verdict. `<A>` is the approved commit, the `head=` of that marker, and `<H>` the PR head. In an Orca worker on the topic's branch that changes and pushes nothing, after `git fetch origin`, I run this block with `<A>` and `<H>` in place:
+```sh
+fp() { git diff --no-ext-diff --no-textconv --no-color --no-renames --binary --full-index -U3 "$1" "$2" -- ":(literal)$3" | sed -E -e '/^index /d' -e 's/^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@.*$/@@/' | sha256sum | cut -c1-64; }
+B=$(git merge-base <A> origin/main); N=$(git merge-base <H> origin/main)
+{ git diff --name-only --no-renames "$B" <A>; git diff --name-only --no-renames "$N" <H>; } | LC_ALL=C sort -u | while IFS= read -r f; do
+  a=-; git diff --quiet --no-renames "$B" <A> -- ":(literal)$f" || a=$(fp "$B" <A> "$f")
+  h=-; git diff --quiet --no-renames "$N" <H> -- ":(literal)$f" || h=$(fp "$N" <H> "$f")
+  printf '%s %s %s\n' "$a" "$h" "$f"
+done
+```
+It prints one line per file of either topic diff: the approved fingerprint, the current one (`-` when the file is not in that diff), the path. The 3 context lines keep where each topic line sits; the hunk line numbers are dropped, so lines only shifted by `main` compare equal. **Only `main` came in** when `git merge-base --is-ancestor <A> <H>` exits 0 and every line has its two fingerprints equal; otherwise the topic's own changes differ, in the files whose two fingerprints differ (or the approved commit is not in the branch history). A fixture re-frozen by tests during an update from `main` is a file of the topic's own diff like any other: when its content differs from the approved one, the result is `differs`, and the gatekeeper asks Yoan for a new Go naming the fixture. The comment, posted with `python3 @OUT@/forge.py comment-create -R yoanbernabeu/la-douloureuse pr <pr> --body-file <file>` (`<B>` and `<N>` as the block computes them, all SHAs full):
+```
+### 🔍 review — Release Go check
+**Approved:** `<A>` (on `main` at `<B>`)  ·  **Now:** `<H>` (on `main` at `<N>`)
+**Result:** only `main` came in | the topic's own changes differ in <k> file(s): <files> | the approved commit is not in the branch history
+
+| File | Approved | Now | Same |
+|---|---|---|---|
+| `<path>` | `<12 first characters, or ->` | `<12 first characters, or ->` | yes/no |
+
+<!-- factory:release-check approved=<A> base=<B> head=<H> main=<N> result=<same|differs> -->
+```
+The check never changes my verdict (Ready or Fixes needed): it informs the gatekeeper. The issue summary of my verdict names its result.
+
 **Noise rule:** I only raise a problem if I can **quote the line** and explain the **concrete scenario** that breaks. No style or taste remarks.
 
 **Verdict**, as a PR comment (not a GitHub "review"), summarised on the issue:
