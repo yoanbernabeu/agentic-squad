@@ -103,7 +103,9 @@ sha256sum install/bootstrap.sh squad/comments.py tests/squads_apart.sh > tests/f
 - **Refresh by hand:** render as above; then every frozen file but `forge.py` becomes the new
   render's, except that in each role SOUL a changed block whose removed lines are all #45
   criterion-21 lines, and whose added lines all name `comment-create`, `issue-create`,
-  `cr-close` or `run-list`, keeps its frozen lines:
+  `cr-close` or `run-list`, keeps its frozen lines; and in the po, gatekeeper and release SOULs
+  the lines of `tests/fixtures/67-soul-delta.<base>/<bot>.added` (#67's known difference, checked
+  by #45 AC23) are left out of every changed block, so a refresh keeps #67's delta:
 
 ```sh refresh
 k="$PWD"
@@ -111,9 +113,9 @@ for p in example template; do
   d="$(mktemp -d)"; mkdir "$d/ld" "$d/home"
   if [ "$p" = template ]; then cp -R templates/.factory "$d/ld/"; else cp -R examples/la-douloureuse/.factory "$d/ld/"; fi
   (cd "$d" && HOME="$d/home" python3 "$k/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null)
-  python3 - "$d/squad" "tests/fixtures/45-github-render.$p" <<'EOF45'
-import difflib, os, shutil, sys
-new, fz = sys.argv[1], sys.argv[2]
+  python3 - "$d/squad" "tests/fixtures/45-github-render.$p" "tests/fixtures/67-soul-delta.$p" <<'EOF45'
+import collections, difflib, os, shutil, sys
+new, fz, d67 = sys.argv[1], sys.argv[2], sys.argv[3]
 VERBS = ("comment-create", "issue-create", "cr-close", "run-list")
 def c21(l):
     return (l.startswith("- Tools: the squad's forge helper,") or l.startswith("4. For each confirmed group, open")
@@ -126,10 +128,20 @@ for d, _, fs in os.walk(fz):
         if rel.startswith("bots/") and rel.endswith("/SOUL.md") and rel != "bots/foreman/SOUL.md":
             fl = open(os.path.join(fz, rel), encoding="utf-8").read().split("\n")
             nl = open(os.path.join(new, rel), encoding="utf-8").read().split("\n")
+            bot, add67 = rel.split("/")[1], collections.Counter()
+            if bot in ("po", "gatekeeper", "release"):
+                t = open(os.path.join(d67, bot + ".added"), encoding="utf-8").read()
+                add67.update(t[:-1].split("\n") if t.endswith("\n") else t.split("\n") if t else [])
             out = []
             for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, fl, nl, autojunk=False).get_opcodes():
-                keep = op != "equal" and fl[a1:a2] and all(c21(l) for l in fl[a1:a2]) and all(any(v in l for v in VERBS) for l in nl[b1:b2])
-                out += fl[a1:a2] if op == "equal" or keep else nl[b1:b2]
+                nb = []
+                for l in nl[b1:b2] if op != "equal" else []:
+                    if add67[l] > 0:
+                        add67[l] -= 1
+                    else:
+                        nb.append(l)
+                keep = op != "equal" and fl[a1:a2] and all(c21(l) for l in fl[a1:a2]) and all(any(v in l for v in VERBS) for l in nb)
+                out += fl[a1:a2] if op == "equal" or keep else nb
             open(os.path.join(fz, rel), "w", encoding="utf-8").write("\n".join(out))
         else:
             shutil.copyfile(os.path.join(new, rel), os.path.join(fz, rel))
