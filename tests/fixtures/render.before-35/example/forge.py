@@ -3,6 +3,7 @@
 
 Usage:
     forge.py <verb> -R <owner>/<name> [args]
+    (on GitLab, -R names the project's full path: group/project or group/subgroup/.../project)
 
 Verbs (the arguments come in this order, options in any order after them):
     issue-next     -R <repo> --with <labels> --without <labels>
@@ -28,14 +29,25 @@ Verbs (the arguments come in this order, options in any order after them):
     run-watch      -R <repo> <run-id>
     label-create   -R <repo> <name> --color <rrggbb> --description <text>
     comments       -R <repo> issue|pr <n>   (trusted authors only, through comments.py)
+    comment-create -R <repo> issue|pr <n> --body-file <file>
+    issue-create   -R <repo> --title <title> --body-file <file> [--label <labels>]
+    cr-close       -R <repo> <n>
+    run-list       -R <repo> [--branch <name>]   (the 20 newest runs, as JSON)
 
 <labels> is a comma-separated list of label names (no whitespace, no `"`, no `,` in a name).
 The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and
 issue-claim --lock refuse it, in any letter case (a usage error). Removing it is not refused.
+The label `factory:human-owned` is reserved for the owner, who adds and removes it by hand when
+taking a topic out of the squad: issue-labels --add and --remove and the --lock of issue-claim,
+issue-take and issue-taken refuse it, in any letter case (a usage error). issue-claim, issue-take
+and issue-taken never treat an issue carrying `factory:human-owned` as free, whatever --without says.
 Every option value is one argument and never starts with `-`.
 
-The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}.
-Only GitHub is supported for now. Nothing is guessed: a missing or wrong forge.json calls nothing.
+The forge is read from forge.json, next to this file: {"type": "github", "url": "https://github.com"}
+or {"type": "gitlab", "url": "https://<host>[:<port>][/<path>]"} (gitlab.com or a self-hosted
+instance). Nothing is guessed: a missing or wrong forge.json calls nothing. GitHub goes through
+`gh`, one command per verb; GitLab goes through the `api` command of `glab`, from forge_gitlab.py, next to this file,
+which is loaded only for GitLab and prints the same shapes as GitHub (numbers are iids).
 
 issue-count counts the open issues with the --with labels and at least one --any label, leaving
 out those with any --without label.
@@ -67,7 +79,7 @@ issue-taken is run by the bot: under the same lock, it goes through its key's li
 newest take first, and re-reads each issue until one is its own (open, carrying the --lock label,
 at least one --any label and none of the --without labels). It prints "#<n> <label>", <label>
 being the first --any label the issue carries, and removes the number from the file. A number
-that is not its own is dropped (its lock is released first when it was blocked after the take);
+that is not its own is dropped (its lock is released first when it was blocked or taken over after the take);
 one that cannot be read is moved to the front of its list and skipped. For issue-taken, exit 4
 means nothing was taken for the bot, and exit 1 that a number could not be read.
 
@@ -75,9 +87,11 @@ Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 wh
 command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
 and stderr are the helper's own). For issue-claim, exit 4 means the issue is not free (taken,
 or not in the state asked), and nothing else. Unlike the other verbs, issue-claim never passes
-the forge's exit code through: a failed read or edit exits 1.
+the forge's exit code through: a failed read or edit exits 1. On GitLab, every verb exits 1 when
+a `glab` call fails or answers an unexpected shape (cr-checks keeps 8 for pending checks).
 """
 import fcntl
+import importlib.util
 import json
 import os
 import re
@@ -92,12 +106,18 @@ QUEUE = os.path.join(HERE, "taken.json")
 USAGE = "usage: forge.py <verb> -R <owner>/<name> [args] (see the head of forge.py for every verb)"
 
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
+NESTED_REPO = re.compile(r"[\w.-]+(?:/[\w.-]+)+")   # GitLab only: group/subgroup/.../project
+GITLAB_URL = re.compile(r"https://([A-Za-z0-9.-]+)(?::([1-9][0-9]{0,4}))?((?:/[A-Za-z0-9._~-]+)*)")
+REPO_MESSAGE = "the repo must look like owner/name, got {!r}"
 NUMBER = re.compile(r"[1-9][0-9]*")
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 COLOR = re.compile(r"[0-9a-fA-F]{6}")
 LABEL = re.compile(r'[^\s",]+')
 # Labels only the owner adds, by hand: forge.py never adds them (compared with casefold()).
 RESERVED = ("owner:topic",)
+# The label the owner puts on a topic taken out of the squad: forge.py never adds or removes it,
+# and the lock verbs never treat an issue carrying it as free, whatever --without says.
+HUMAN_OWNED = "factory:human-owned"
 
 
 class Usage(Exception):
@@ -192,6 +212,10 @@ VERBS = {
     "run-watch": ([("run_id", run_id)], {}),
     "label-create": ([("name", label_name)], {"--color": (color, True), "--description": (any_text, True)}),
     "comments": ([("kind", choice("issue", "pr")), ("n", number)], {}),
+    "comment-create": ([("kind", choice("issue", "pr")), ("n", number)], {"--body-file": (text, True)}),
+    "issue-create": ([], {"--title": (text, True), "--body-file": (text, True), "--label": (labels, False)}),
+    "cr-close": ([("n", number)], {}),
+    "run-list": ([], {"--branch": (text, False)}),
 }
 
 
@@ -205,8 +229,9 @@ def parse(argv):
     if len(argv) < 3 or argv[1] != "-R":
         raise Usage("-R <owner>/<name> must come right after the verb")
     repo = argv[2]
-    if repo.startswith("-") or not REPO.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
-        raise Usage(f"the repo must look like owner/name, got {repo!r}")
+    # A nested repo (group/sub/project) is GitLab's only: main() accepts it once forge.json says so.
+    if repo.startswith("-") or not NESTED_REPO.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
+        raise Usage(REPO_MESSAGE.format(repo))
     positionals, options = VERBS[verb]
     rest = argv[3:]
     args = {}
@@ -242,6 +267,11 @@ def parse(argv):
     for name in added:
         if name.casefold() in RESERVED:
             raise Usage(f"{verb}: the label {name!r} (owner:topic) is reserved for the owner, who adds it by hand")
+    changed = added + (args.get("--remove", []) if verb == "issue-labels" else [])
+    for name in changed:
+        if name.casefold() == HUMAN_OWNED:
+            raise Usage(f"{verb}: the label {name!r} ({HUMAN_OWNED}) is reserved for the owner, "
+                        "who adds and removes it by hand")
     if verb in ("issue-take", "issue-taken"):
         for opt in ("--any", "--without"):
             if args["--lock"] in args.get(opt, []):
@@ -251,8 +281,16 @@ def parse(argv):
 
 # --- Config -----------------------------------------------------------------------------------
 
+def gitlab_url_ok(url):
+    """A GitLab instance url: https://<host>[:<port>][/<path>], no trailing /, user, query or fragment."""
+    if not isinstance(url, str):
+        return False
+    m = GITLAB_URL.fullmatch(url)
+    return bool(m) and (m.group(2) is None or 1 <= int(m.group(2)) <= 65535)
+
+
 def load_config():
-    """The forge of forge.json, next to this file. Raises ConfigError, never guesses."""
+    """(type, url) of forge.json, next to this file. Raises ConfigError, never guesses."""
     try:
         with open(CONFIG, encoding="utf-8") as f:
             raw = f.read()
@@ -274,12 +312,9 @@ def load_config():
     extra = sorted(set(data) - {"type", "url"})
     if extra:
         raise ConfigError(f"{CONFIG}: unknown key {json.dumps(extra[0])}")
-    backend = BACKENDS[kind]
     url = data.get("url")
-    if url not in backend.URLS:
-        raise ConfigError(f"{CONFIG}: url {json.dumps(url)} is not supported for {kind}; "
-                          f"supported: {', '.join(backend.URLS)}")
-    return backend
+    BACKENDS[kind].check_url(kind, url)
+    return kind, url
 
 
 # --- Backends: one class per forge ------------------------------------------------------------
@@ -288,9 +323,20 @@ class GitHub:
     """GitHub, through the gh CLI. The JSON shapes the bots read are gh's field names."""
 
     URLS = ("https://github.com",)
+    CLI = "gh"   # the forge's command line tool, named in the rendered instructions
     ISSUE_FIELDS = "number,title,body,author,labels,state"
     CR_FIELDS = "number,title,body,author,labels,state,headRefName,isDraft"
     REASONS = {"not-planned": "not planned", "completed": "completed"}
+
+    @classmethod
+    def check_url(cls, kind, url):
+        if url not in cls.URLS:
+            raise ConfigError(f"{CONFIG}: url {json.dumps(url)} is not supported for {kind}; "
+                              f"supported: {', '.join(cls.URLS)}")
+
+    @classmethod
+    def load(cls, url):
+        return cls
 
     @classmethod
     def command(cls, verb, repo, a):
@@ -356,6 +402,17 @@ class GitHub:
         if verb == "label-create":
             return ["gh", "label", "create", a["name"], "-R", repo, "--color", a["--color"],
                     "--description", a["--description"], "--force"]
+        if verb == "comment-create":
+            return ["gh", a["kind"], "comment", n, "-R", repo, "--body-file", a["--body-file"]]
+        if verb == "issue-create":
+            argv = ["gh", "issue", "create", "-R", repo, "--title", a["--title"], "--body-file", a["--body-file"]]
+            return argv + (["--label", ",".join(a["--label"])] if "--label" in a else [])
+        if verb == "cr-close":
+            return ["gh", "pr", "close", n, "-R", repo]
+        if verb == "run-list":
+            argv = ["gh", "run", "list", "-R", repo, "--limit", "20",
+                    "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,url"]
+            return argv + (["--branch", a["--branch"]] if "--branch" in a else [])
         raise AssertionError(verb)
 
     @classmethod
@@ -405,7 +462,32 @@ class GitHub:
         return str(data.get("state", "")).upper() == "OPEN", names
 
 
-BACKENDS = {"github": GitHub}
+class GitLabLoader:
+    """GitLab: its url is checked here; its code, forge_gitlab.py, is loaded only for GitLab."""
+
+    MODULE = os.path.join(HERE, "forge_gitlab.py")
+
+    @staticmethod
+    def check_url(kind, url):
+        if not gitlab_url_ok(url):
+            raise ConfigError(f"{CONFIG}: url {json.dumps(url)} is not supported for {kind}; "
+                              f"expected https://<host>[:<port>][/<path>], with no trailing /, user, query or fragment")
+
+    @classmethod
+    def load(cls, url):
+        if not os.path.isfile(cls.MODULE):
+            raise ConfigError(f"{cls.MODULE} not found: the GitLab backend is missing, render the squad again (render.sh)")
+        spec = importlib.util.spec_from_file_location("forge_gitlab", cls.MODULE)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["forge_gitlab"] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception as e:
+            raise ConfigError(f"{cls.MODULE} cannot be loaded ({type(e).__name__})") from None
+        return module.GitLab(url, claim_lock=CLAIM_LOCK, not_free=not_free)
+
+
+BACKENDS = {"github": GitHub, "gitlab": GitLabLoader}
 
 
 # --- Main -------------------------------------------------------------------------------------
@@ -414,6 +496,8 @@ def not_free(is_open, names, a):
     """The reason the issue is not free (the first that applies), or None when it is free."""
     if not is_open:
         return "closed"
+    if HUMAN_OWNED in names:
+        return f"has {HUMAN_OWNED}"
     for name in a["--with"]:
         if name not in names:
             return f"missing {name}"
@@ -437,6 +521,8 @@ def claim(backend, repo, a):
         return 1
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        if hasattr(backend, "claim_locked"):
+            return backend.claim_locked(repo, a)
         read = backend.claim_read(repo, n)
         try:
             proc = subprocess.run(read, check=False, stdout=subprocess.PIPE)
@@ -543,6 +629,8 @@ def call(verb, argv, stdout=subprocess.PIPE):
 
 def read_issue(verb, backend, repo, n):
     """(open, [label names]) of issue n, re-read from the forge; None when it cannot be read."""
+    if hasattr(backend, "issue_state"):
+        return backend.issue_state(verb, repo, n, quiet=True)
     proc = call(verb, backend.claim_read(repo, str(n)))
     if proc is None or proc.returncode != 0:
         return None
@@ -550,6 +638,21 @@ def read_issue(verb, backend, repo, n):
         return backend.claim_state(proc.stdout)
     except (ValueError, TypeError, KeyError):
         return None
+
+
+def took(verb, queue, anys, n):
+    """issue-take, once #n is locked: record it in the queue under its --any key."""
+    queue = {k: [x for x in v if x != n] for k, v in queue.items()}
+    key = queue_key(anys)
+    queue[key] = queue.get(key, []) + [n]
+    try:
+        save_queue(queue)
+    except OSError as e:
+        sys.stderr.write(f"forge: {verb}: #{n} is locked but {QUEUE} cannot be written: "
+                         f"{e.strerror or type(e).__name__}\n")
+        return 1
+    print(f"claimed #{n}", flush=True)
+    return 0
 
 
 def take(backend, repo, a):
@@ -562,6 +665,14 @@ def take(backend, repo, a):
     # The list is read before the lock, to keep each hold short; the lock check is the re-read.
     candidates = set()
     for label in anys:
+        if hasattr(backend, "labelled"):
+            issues = backend.labelled(verb, repo, label)
+            if issues is None:
+                return 1
+            for n, names in issues:
+                if any(x in names for x in anys) and not any(x in names for x in without) and lock not in names:
+                    candidates.add(n)
+            continue
         proc = call(verb, backend.take_list(repo, label))
         if proc is None:
             return 1
@@ -582,6 +693,19 @@ def take(backend, repo, a):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         for n in sorted(candidates):
+            if hasattr(backend, "issue_state"):
+                state = backend.issue_state(verb, repo, n)
+                if state is None:
+                    return 1
+                if not_free(*state, {"--with": [], "--any": anys, "--without": without, "--lock": lock}):
+                    continue
+                try:
+                    queue, _ = load_queue()
+                except BadQueue:
+                    return bad_queue()
+                if not backend.set_lock(verb, repo, n, lock, add=True):
+                    return 1
+                return took(verb, queue, anys, n)
             proc = call(verb, backend.claim_read(repo, str(n)))
             if proc is None:
                 return 1
@@ -605,17 +729,7 @@ def take(backend, repo, a):
             if proc.returncode != 0:
                 sys.stderr.write(f"forge: {verb}: could not add {lock} to #{n}\n")
                 return 1
-            queue = {k: [x for x in v if x != n] for k, v in queue.items()}
-            key = queue_key(anys)
-            queue[key] = queue.get(key, []) + [n]
-            try:
-                save_queue(queue)
-            except OSError as e:
-                sys.stderr.write(f"forge: {verb}: #{n} is locked but {QUEUE} cannot be written: "
-                                 f"{e.strerror or type(e).__name__}\n")
-                return 1
-            print(f"claimed #{n}", flush=True)
-            return 0
+            return took(verb, queue, anys, n)
         sys.stderr.write(f"forge: {verb}: no free issue with {','.join(anys)}\n")
         return 4
     finally:
@@ -624,7 +738,9 @@ def take(backend, repo, a):
 
 def taken(backend, repo, a):
     """issue-taken: 0 the topic taken for the bot, 4 nothing taken, 1 when a number could not be read."""
-    verb, anys, without, lock = "issue-taken", a["--any"], a.get("--without", []), a["--lock"]
+    verb, anys, lock = "issue-taken", a["--any"], a["--lock"]
+    # A topic the owner took over after its precheck is never the bot's own: its lock is released.
+    without = a.get("--without", []) + [HUMAN_OWNED]
     key = queue_key(anys)
     fd = open_lock(verb)
     if fd is None:
@@ -652,10 +768,14 @@ def taken(backend, repo, a):
                     found = (n, next(x for x in anys if x in names))
                     break
                 if mine:
-                    # Blocked after its precheck took it: release the lock the precheck took.
-                    proc = call(verb, backend.take_release(repo, str(n), lock), stdout=sys.stderr.fileno())
-                    if proc is None or proc.returncode != 0:
-                        state = None
+                    # Blocked or taken over after its precheck took it: release the lock the precheck took.
+                    if hasattr(backend, "set_lock"):
+                        if not backend.set_lock(verb, repo, n, lock, add=False):
+                            state = None
+                    else:
+                        proc = call(verb, backend.take_release(repo, str(n), lock), stdout=sys.stderr.fileno())
+                        if proc is None or proc.returncode != 0:
+                            state = None
                 if state is not None:
                     order.remove(n)
                     continue
@@ -687,8 +807,20 @@ def main(argv):
     except Usage as e:
         sys.stderr.write(f"forge: {e}\n{USAGE}\n")
         return 2
+    nested = repo.count("/") > 1
     try:
-        backend = load_config()
+        kind, url = load_config()
+    except ConfigError as e:
+        if nested:   # not valid on every forge: the arguments are wrong first
+            sys.stderr.write(f"forge: {REPO_MESSAGE.format(repo)}\n{USAGE}\n")
+            return 2
+        sys.stderr.write(f"forge: {e}\n")
+        return 3
+    if nested and kind != "gitlab":
+        sys.stderr.write(f"forge: {REPO_MESSAGE.format(repo)}\n{USAGE}\n")
+        return 2
+    try:
+        backend = BACKENDS[kind].load(url)
     except ConfigError as e:
         sys.stderr.write(f"forge: {e}\n")
         return 3
@@ -698,6 +830,8 @@ def main(argv):
         return take(backend, repo, args)
     if verb == "issue-taken":
         return taken(backend, repo, args)
+    if hasattr(backend, "run"):
+        return backend.run(verb, repo, args)
     command = backend.command(verb, repo, args)
     try:
         proc = subprocess.run(command, check=False)

@@ -629,10 +629,10 @@ check "#33 AC12 — forge.py removed: apply.sh exits 1, installs no SOUL.md, mak
   "[ \$(sa_rc fg12br) = 0 ] && [ \$(sa_rc fg12b) = 1 ] && [ -z \"\$(find '$H12b.bots' -name SOUL.md)\" ] && ! grep -q '^gh' '$H12b.log'"
 check "#33 AC12 — forge.py removed: an 'apply.sh: ' line on stderr names forge.py and render.sh" \
   "grep '^apply.sh: ' '$(sa_err fg12b)' | grep 'forge.py' | grep -q 'render.sh'"
-# #35 adds an eleventh automation: the #24 checks that count ten automations count eleven. The
-# file with exactly those edits undone (tests/fixtures/stale-lock/squads_apart_undo.py) is #33's.
-check "#33 AC12 — tests/squads_apart.sh is unchanged, but for #35's eleventh automation" \
-  "[ \"\$(python3 '$KIT/tests/fixtures/stale-lock/squads_apart_undo.py' '$KIT/tests/squads_apart.sh' | sha256sum | cut -d' ' -f1)\" = 3b2e4829ccd19d42abd9d242e3e80e199157984972a4922ec41eb9a170f854b6 ]"
+f0=$fail
+check "#33 AC12 — tests/squads_apart.sh is unchanged" \
+  "python3 '$SNAP' file '$KIT' tests/squads_apart.sh"
+snap_after "$f0" python3 "$SNAP" file "$KIT" tests/squads_apart.sh
 
 # --- AC13: everything else passes -------------------------------------------------------------
 none_failed "#33 AC13 — every check of tests/test.sh before this one passes"

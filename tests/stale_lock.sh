@@ -12,7 +12,9 @@
 # holding the profile as ld/, with exactly
 #   python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad
 # for the example (every file of --out), the template and the prefixed example (bot_prefix: ld;
-# automations.yaml and bots/ only). Its files match tests/fixtures/render.before-38.sha256.
+# automations.yaml and bots/ only), from main 5c6b27c, #35 aside. Its files match the
+# render.before-38.sha256 of 5c6b27c (that manifest now holds #35's render, refreshed by hand).
+# It is refreshed by hand as tests/fixtures/SNAPSHOTS.md S11 says (#63).
 
 echo "Stale locks (#35)"
 SL="$TMP/sl"; mkdir -p "$SL/bin" "$SL/c" "$SL/r" "$SL/run" "$SL/home"

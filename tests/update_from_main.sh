@@ -577,7 +577,7 @@ done
 check "#60 AC16 — every check run before this file passed" "[ -s '$UF/before.txt' ] && ! grep -q '^  ✗' '$UF/before.txt'"
 check "#60 AC16 — no new label: the rendered labels.yaml is the frozen one of tests/fixtures/render.before-54" \
   "cmp -s '$UF_OUT/labels.yaml' '$KIT/tests/fixtures/render.before-54/labels.yaml'"
-UF_VERBS='comment-create comments cr-checks cr-close cr-create cr-diff cr-merge cr-ready cr-view issue-body issue-claim issue-close issue-count issue-create issue-deps issue-labels issue-list issue-next issue-owner-topic issue-search issue-take issue-taken issue-view label-create release-create run-list run-watch'
+UF_VERBS='comment-create comments cr-checks cr-close cr-create cr-diff cr-merge cr-ready cr-view issue-body issue-claim issue-close issue-count issue-create issue-deps issue-labels issue-list issue-locked-at issue-next issue-owner-topic issue-search issue-stale issue-take issue-taken issue-view label-create release-create run-list run-watch'
 check "#60 AC16 — squad/forge.py gains no verb" "[ \"\$(uf verbs '$KIT/squad/forge.py' | tr '\\n' ' ' | sed 's/ \$//')\" = \"\$UF_VERBS\" ]"
 check "#60 AC16 — the guard workflow and its template are still identical" \
   "cmp -s '$KIT/.github/workflows/factory-guard.yml' '$UF_TPL'"

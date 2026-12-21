@@ -277,18 +277,11 @@ ap_py() { python3 "$AP/cmp.py" "$@"; }
 check "#38 AC1 — the base manifest is committed: 30 lines, sha256sum format, the three profiles" \
   "[ \$(wc -l < '$AP_FX/render.before-38.sha256') -eq 30 ] && [ \$(grep -cE '^[0-9a-f]{64}  (example|template|prefixed)/(automations\.yaml|bots/[a-z-]+/SOUL\.md)\$' '$AP_FX/render.before-38.sha256') -eq 30 ] && ! grep -q foreman '$AP_FX/render.before-38.sha256'"
 # ap_manifest <case> <profile>: the case's squad/ matches the manifest's lines for that profile.
-# #35 changes every role SOUL (the Blocked topics sentence; the gatekeeper's Input 2 and 3) and
-# automations.yaml (an eleventh automation) on purpose: its spec asks the byte-for-byte checks to
-# take that into account. The manifest's lines are checked against the frozen render made before
-# #35 (tests/fixtures/render.before-35/<profile>, rendered with the same arguments), and the case
-# against that frozen render, #35's changes aside (tests/fixtures/stale-lock/before35.py).
 ap_manifest() {
   local c="$AP/sum/$1"; rm -rf "$c"; mkdir -p "$c"
-  ln -s "$AP_FX/render.before-35/$2" "$c/$2"
+  ln -s "$AP/r/$1/squad" "$c/$2"
   grep -E "  $2/" "$AP_FX/render.before-38.sha256" > "$c/want.sha256"
-  [ "$(wc -l < "$c/want.sha256")" -eq 10 ] && (cd "$c" && sha256sum -c --strict --quiet want.sha256) &&
-    python3 "$AP_FX/stale-lock/before35.py" souls "$AP_FX/render.before-35/$2" "$AP/r/$1/squad" &&
-    python3 "$AP_FX/stale-lock/before35.py" automations "$AP_FX/render.before-35/$2" "$AP/r/$1/squad"
+  [ "$(wc -l < "$c/want.sha256")" -eq 10 ] && (cd "$c" && sha256sum -c --strict --quiet want.sha256)
 }
 ap_bots() {
   local want="" b p=""; [ "$2" = prefixed ] && p="ld-"
@@ -305,7 +298,7 @@ for base in example template prefixed; do
     ap_render "ac1-$base-$k" "$base" "$extra"
     v="AP_BASE_OUT_$base"
     f0=$fail
-    check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest, #35's changes aside" \
+    check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest" \
       "ap_ok ac1-$base-$k && ap_manifest ac1-$base-$k $base"
     snap_after "$f0" python3 "$SNAP" sha "$AP_FX/render.before-38.sha256" "$base" "$AP/r/ac1-$base-$k/squad"
     check "#38 AC1 — $base, $label: bots/ holds exactly the ten bot folders of the base commit" \
