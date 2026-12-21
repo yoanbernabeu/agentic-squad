@@ -25,8 +25,8 @@ only your tailnet can reach, and works on one GitHub repo with a token limited t
 
 Each bot has a scheduled automation whose precheck checks, for free and without waking an agent,
 whether an issue carries its label. If one does, the precheck takes the oldest free issue with
-the bot's label (not locked, not blocked) and locks it with `factory:in-progress` before the bot
-starts. The bot then works on that issue, does its part and hands over by changing the label.
+the bot's label (not locked, not blocked, not waiting for a human) and locks it with
+`factory:in-progress` before the bot starts. The bot then works on that issue, does its part and hands over by changing the label.
 
 ## The roles
 

@@ -12,7 +12,9 @@
 # changes every role SOUL on purpose (the forge helper's new verbs, held by #45 AC23), so its
 # role SOUL lines were refreshed once from the squad/render.py of #45, as produced. #62
 # changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
-# checks), so their 12 lines were refreshed once from the squad/render.py of #62, as produced. #67
+# checks), so their 12 lines were refreshed once from the squad/render.py of #62, as produced. #61
+# changes them again (every input-label precheck also skips factory:needs-human), so it was
+# refreshed once more from the squad/render.py of #61, as produced. #67
 # changes the po, gatekeeper and release SOULs on purpose (the split of large topics, held by
 # #67 AC27), so their 9 lines (three profiles) are refreshed once from the squad/render.py of
 # #67, as produced. No
