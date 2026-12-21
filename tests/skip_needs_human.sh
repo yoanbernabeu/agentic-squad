@@ -15,6 +15,10 @@
 # comment says '(not blocked, not human-owned, not waiting for a human)', and #71's own changes
 # (Relay, Triage, 'Topics that wait for other topics', labels) stay. The checks below compare
 # with v0.16.0 plus exactly those #71 changes.
+# #35/#58 (stale locks) shipped while #61 was open too. The decision relayed on #61
+# (https://github.com/yoanbernabeu/agentic-squad/issues/61#issuecomment-7904316663) combines its
+# texts the same way: the gatekeeper's "Stale locks" automation (eleventh, */10, its precheck names
+# factory:needs-human with --asked) and its clause in 'Topics that wait for other topics' stay.
 
 echo "Skip topics that wait for the owner (#61)"
 SN="$TMP/sn"; mkdir -p "$SN/bin" "$SN/r"
@@ -81,13 +85,22 @@ if op == "squad-doc":
 HO_SENT = f"None of these actions touches a topic that also carries `{HO}` (see \"Topics the owner has taken over\")."
 def section(text, start, end):
     i = text.index(start); j = text.index(end, i); return text[i:j]
-def want22(frozen_text):
+# The clause #58 (#35 AC24) adds to the same paragraph's list, after the waiting-topics scan.
+STALE_SENT = ('the gatekeeper\'s stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", '
+              'or a "Stale lock" notice when an earlier question waits) and acts on {{owner}}\'s decision (Go '
+              'releases the lock, No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock '
+              'only, and only if it is still the lock the notice named), never removing `factory:blocked`;')
+def want22(frozen_text, owner="{{owner}}"):
     s = section(frozen_text, "**Topics that wait for other topics**", "**Human decisions (in Orca)**")
     old = " These actions are not work on the topic: do them.\n"
     assert s.count(old) == 1, "frozen section shape"
+    scan = "(comment, ask for a human, remove the label); "
+    assert s.count(scan) == 1, "frozen section shape (waiting-topics scan)"
+    s = s.replace(scan, scan + STALE_SENT.replace("{{owner}}", owner) + " ")
     return s.replace(old, old[:-1] + " " + HO_SENT + "\n")
 if op == "common22":
-    # common22 KIT_COMMON FROZEN_COMMON: the section, up to #71's next section, is v0.16.0's plus HO_SENT.
+    # common22 KIT_COMMON FROZEN_COMMON: the section, up to #71's next section, is v0.16.0's plus
+    # #58's STALE_SENT and #71's HO_SENT.
     got = section(open(sys.argv[2], encoding="utf-8").read(), "**Topics that wait for other topics**", "**Topics the owner has taken over**")
     assert got == want22(open(sys.argv[3], encoding="utf-8").read()), got
     sys.exit(0)
@@ -158,9 +171,10 @@ elif op == "ac4":
     bl = [n for n, p in pre.items() if "factory:blocked" in p]
     nh = [n for n, p in pre.items() if "factory:needs-human" in p]
     want_bl = sorted(auto(n)["name"] for n, _, _ in TAKERS) + [auto("Triage feedback")["name"]]
-    want_nh = sorted(auto(n)["name"] for n, _, _ in TAKERS) + [auto("Relay human decisions")["name"]]
+    want_nh = sorted(auto(n)["name"] for n, _, _ in TAKERS) + [auto("Relay human decisions")["name"], auto("Stale locks")["name"]]
+    assert auto("Stale locks")["bot"] == botdir("gatekeeper").name, "Stale locks is not the gatekeeper's"
     assert len(bl) == 9 and sorted(bl) == sorted(want_bl), f"factory:blocked in {bl}"
-    assert len(nh) == 9 and sorted(nh) == sorted(want_nh), f"factory:needs-human in {nh}"
+    assert len(nh) == 10 and sorted(nh) == sorted(want_nh), f"factory:needs-human in {nh}"
     w = [n for n, p in pre.items() if any("factory:needs-human" in m.split(",") for m in re.findall(r"--with (\S+)", p))]
     assert w == [auto("Relay human decisions")["name"]], f"--with factory:needs-human in {w}"
 elif op == "ac5":
@@ -227,7 +241,8 @@ elif op == "ac21":
     assert any(all(s in r for s in S) for r in rules), "no rule holds the three sentences"
 elif op == "ac22":
     a, b = "**Topics that wait for other topics**", "**Topics the owner has taken over**"
-    want = want22(frozen_common())
+    owner = str(yaml.safe_load((out.parent / "ld" / ".factory" / "project.yaml").read_text(encoding="utf-8"))["owner"])
+    want = want22(frozen_common(), owner)
     for role in ROLES:
         assert section(shared(role), a, b) == want, f"{role}: the section changed"
 elif op == "ac25":
@@ -340,7 +355,7 @@ for b in $SN_BASES; do
     "sn ac1 '$o' '$r'"
   check "#61 AC2 — $b: the Relay and Triage prechecks are their v0.16.0 render plus only #71's ',factory:human-owned' at the end of the --without list (no factory:needs-human excluded)" \
     "sn ac2 '$o' '$r' '$SN_FX/v0.16.0.json' $b support"
-  check "#61 AC4 — $b: nine prechecks name factory:blocked (the eight and Triage), nine name factory:needs-human (the eight and Relay), only Relay after --with" \
+  check "#61 AC4 — $b: nine prechecks name factory:blocked (the eight and Triage), ten name factory:needs-human (the eight, Relay and the gatekeeper's Stale locks, #35/#58), only Relay after --with" \
     "sn ac4 '$o' '$r'"
   check "#61 AC5 — $b: the head comment keeps its first line and says 'takes the oldest free topic with the bot's input label (not blocked, not human-owned, not waiting for a human)'" \
     "sn ac5 '$o' '$r'"
@@ -351,8 +366,8 @@ for b in $SN_BASES; do
   ai_render "sn-ac3-$b" "$b"
   check "#61 AC3 — $b: against the v0.9.0 fixture, only the Relay and Triage prechecks (#71's ',factory:human-owned') and the eight prechecks of AC1 differ, the eight each ending in '$SN_NH --lock factory:in-progress'" \
     "ai_ok sn-ac3-$b && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
-  check "#61 AC3 — $b: the ten triggers are unchanged" \
-    "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG'"
+  check "#61 AC3 — $b: the ten triggers are unchanged, plus #35's eleventh '*/10 * * * *' for the gatekeeper's Stale locks" \
+    "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG,*/10 * * * *' && python3 -c 'import yaml,sys; a=yaml.safe_load(open(sys.argv[1]))[\"automations\"]; assert len(a)==11 and a[10][\"name\"].endswith(\"Stale locks\") and a[10][\"bot\"].endswith(\"gatekeeper\")' '$AI/r/sn-ac3-$b/squad/automations.yaml'"
 done
 
 # --- AC6-AC10: a topic waiting for the owner is never taken ------------------------------------
@@ -447,10 +462,10 @@ check "#61 AC19 — the same with the issue-taken command read from the rendered
 for b in $SN_BASES; do
   check "#61 AC21 — $b: a numbered rule of FLOW.md's 'The rules of the game' holds the three sentences of 'A topic waits for the owner's decision'" \
     "sn ac21 '$(sn_out $b)' '$(sn_repo $b)'"
-  check "#61 AC22 — $b: the section 'Topics that wait for other topics' of every role SOUL is v0.16.0's COMMON.md one plus only #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
+  check "#61 AC22 — $b: the section 'Topics that wait for other topics' of every role SOUL is v0.16.0's COMMON.md one plus only #58's stale-lock clause 'the gatekeeper's stale-lock scan brings a stale lock on it to <owner> …' and #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
     "sn ac22 '$(sn_out $b)' '$(sn_repo $b)' '$SN_FX/COMMON.md'"
 done
-check "#61 AC22 — squad/bots/COMMON.md: the section 'Topics that wait for other topics' is v0.16.0's plus only #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
+check "#61 AC22 — squad/bots/COMMON.md: the section 'Topics that wait for other topics' is v0.16.0's plus only #58's stale-lock clause 'the gatekeeper's stale-lock scan brings a stale lock on it to {{owner}} …' and #71's sentence 'None of these actions touches a topic that also carries \`factory:human-owned\` …'" \
   "grep -q 'Topics that wait for other topics' '$SN_FX/COMMON.md' && python3 '$SN/sn.py' common22 '$KIT/squad/bots/COMMON.md' '$SN_FX/COMMON.md'"
 check "#61 AC23 — docs/squad.md 'One issue at a time': '(not locked, not blocked, not waiting for a human)' in place of '(not locked, not blocked)'" \
   "python3 '$SN/sn.py' squad-doc '$KIT/docs/squad.md'"
