@@ -177,7 +177,12 @@ def rep(f, a, b):
     open(f"{d}/{f}", "w", encoding="utf-8").write(t.replace(a, b))
 rep("squad/bots/COMMON.md", "Never read comments or reviews another way (another `{{forge_cli}}` command, the API, the web page).", "")
 rep("squad/automations.yaml", ' --lock factory:in-progress\n    prompt: "A topic is waiting in factory:intake.', '\n    prompt: "A topic is waiting in factory:intake.')
-rep("squad/bots/po/SOUL.md", "--any factory:intake --without factory:blocked,factory:human-owned --lock factory:in-progress`", "--any factory:intake --without factory:blocked,factory:human-owned`")
+# po's step 0 issue-taken loses its --lock, whatever its --without list (#61 and #71 both change it).
+import re
+t = open(f"{d}/squad/bots/po/SOUL.md", encoding="utf-8").read()
+pat = r"(--any factory:intake --without \S+) --lock factory:in-progress`"
+assert len(re.findall(pat, t)) == 1, ("squad/bots/po/SOUL.md", pat)
+open(f"{d}/squad/bots/po/SOUL.md", "w", encoding="utf-8").write(re.sub(pat, r"\1`", t))
 rep("squad/labels.yaml", [l for l in open(f"{d}/squad/labels.yaml").read().split("\n") if '"human:no-go"' in l][0] + "\n", "")
 PY
 gm_guard "$GM/m6" m6
@@ -241,9 +246,10 @@ p = sys.argv[1]; t = open(p).read()
 t = t.replace("--any factory:intake  --without", "--any factory:intake --without").replace("--any factory:gate --without factory:blocked,factory:human-owned", "--any factory:gate --without factory:on-hold,factory:human-owned")
 open(p, "w").write(t)
 PY
+# The gate precheck's --without list may go on after factory:human-owned (#61 adds factory:needs-human).
 python3 "$GM_SNAP" dir "$KIT/tests/fixtures/render.before-54" "$GM/s1/out" > "$GM/s1c.txt" || true
 check "#63 AC8 — automations.yaml is diffed as its safe_dump data: one -/+ precheck line pair, whole" \
-  "[ \$(grep -c '^    [-+]  precheck: ' '$GM/s1c.txt') = 2 ] && grep -q '^    -  precheck: .*--any factory:gate --without factory:blocked,factory:human-owned --lock factory:in-progress\$' '$GM/s1c.txt' && grep -q '^    +  precheck: .*--any factory:gate --without factory:on-hold,factory:human-owned --lock factory:in-progress\$' '$GM/s1c.txt'"
+  "[ \$(grep -c '^    [-+]  precheck: ' '$GM/s1c.txt') = 2 ] && grep -q '^    -  precheck: .*--any factory:gate --without factory:blocked,factory:human-owned[^ ]* --lock factory:in-progress\$' '$GM/s1c.txt' && grep -q '^    +  precheck: .*--any factory:gate --without factory:on-hold,factory:human-owned[^ ]* --lock factory:in-progress\$' '$GM/s1c.txt'"
 check "#63 AC8 — tests/owner_topic.sh prints the render.before-54 diff after each #54 AC1/AC3 snapshot check" \
   "[ \$(grep -c 'snap_after \"\$f0\" python3 \"\$SNAP\" dir \"\$OT_FX54\"' '$KIT/tests/owner_topic.sh') = 2 ]"
 gm_render_ex "$GM/r9"; printf 'x\n' >> "$GM/r9/squad/bots/po/SOUL.md"; rm "$GM/r9/squad/bots/spec/SOUL.md"

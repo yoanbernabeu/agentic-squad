@@ -453,9 +453,10 @@ for i in $(seq 0 9); do
   else
     # #41 AC21: the eight locking prechecks take the topic with issue-take (no search, no pipe);
     # their gh calls and verdicts are checked against #41's stateful fake gh (lock_before_start.sh).
-    # #71 AC2: the --without list also names factory:human-owned.
-    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71), no pipe" \
-      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned --lock factory:in-progress\" ]"
+    # #61 AC1 and #71 AC2, combined (decision on #61): the --without list is exactly
+    # factory:blocked,factory:human-owned,factory:needs-human.
+    check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71), no pipe" \
+      "[ \"\$(cat '$FG/run/p${i}yes.pre')\" = \"\${FG_PFX}issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress\" ]"
   fi
 done
 

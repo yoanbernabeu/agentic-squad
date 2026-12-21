@@ -10,6 +10,9 @@
 # #62 changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
 # checks), so those four files of the fixture were refreshed once from the render of #62, as
 # produced, with the same profile and arguments; every other file of the fixture is unchanged.
+# #61 changes the role SOULs, automations.yaml and FLOW.md on purpose (every input-label
+# precheck also skips factory:needs-human), so the copy was refreshed once from the
+# squad/render.py of #61, as produced.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
@@ -818,7 +821,18 @@ elif what == "usage":
     assert re.search(r"^ +issue-owner-topic +-R <repo> <n>", doc, re.M), "usage header lacks issue-owner-topic"
     assert re.search(r"owner:topic", doc) and re.search(r"reserved", doc, re.I), "usage header does not say owner:topic is reserved"
 elif what == "changelog":
-    # Unreleased or any released version: a release moves the entry out of Unreleased.
+    # The #54 entry is in whichever section holds it (later topics add newer sections above it):
+    # exactly one bullet of a "## " section links issue #54, and that bullet names the key or label.
+    secs = t.split("\n## ")[1:]
+    assert secs, "no section"
+    hits = []
+    for sec in secs:
+        for e in re.split(r"\n(?=- )", sec):
+            if e.startswith("- ") and re.search(r"\[#54\]\([^)]*/issues/54\)", e):
+                hits.append(e)
+    assert len(hits) == 1, f"{len(hits)} entries link #54, not one"
+    assert "skip_for_owner_topics" in hits[0] or "owner:topic" in hits[0], "the #54 entry names neither skip_for_owner_topics nor owner:topic"
+    # main's check (Unreleased or any released version: a release moves the entry out of Unreleased).
     body = t.split("\n## ", 1)[1]
     assert "skip_for_owner_topics" in body or "owner:topic" in body, "no entry under any ## section"
 PY
