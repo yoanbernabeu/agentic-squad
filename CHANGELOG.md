@@ -27,6 +27,23 @@ from its first release.
   documents that a sub-topic created from a split plan you approved needs no Go of its own; it
   changes no rule.
 
+## [0.23.0] - 2026-12-21
+
+### Added
+- A topic no longer stays locked forever when a bot's run dies halfway. The gatekeeper has a new
+  "Stale locks" automation: a topic or feedback issue that keeps `factory:in-progress` longer than
+  `lock_timeout_hours` (in `.factory/project.yaml`, 6 hours by default) is brought to you once, as
+  a "Needs a human" naming the role that holds the lock, since when, and the last comment. Go
+  releases the lock and the issue goes back to its input label; No-go keeps it, and that lock is
+  not raised again. No lock is ever released without you. A topic you have taken over
+  (`factory:human-owned`) is skipped. ([#35](https://github.com/yoanbernabeu/agentic-squad/issues/35))
+- `lock_timeout_hours` takes whole hours from 1 to 168; `0` turns the check off. See
+  docs/configuration.md and docs/troubleshooting.md.
+
+### Notes
+- Upgrading: run "update" as usual. The check runs on GitHub only: on a GitLab forge the
+  "Stale locks" precheck fails and nothing is scanned; remove a stale lock by hand as before.
+
 ## [0.22.0] - 2026-12-20
 
 ### Added

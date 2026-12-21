@@ -29,6 +29,8 @@ Verbs (the arguments come in this order, options in any order after them):
     run-watch      -R <repo> <run-id>
     label-create   -R <repo> <name> --color <rrggbb> --description <text>
     comments       -R <repo> issue|pr <n>   (trusted authors only, through comments.py)
+    issue-stale    -R <repo> --lock <label> --hours <n> --inputs <labels> --asked <label> --go <label> --no-go <label>
+    issue-locked-at -R <repo> <n> --lock <label>
     comment-create -R <repo> issue|pr <n> --body-file <file>
     issue-create   -R <repo> --title <title> --body-file <file> [--label <labels>]
     cr-close       -R <repo> <n>
@@ -98,6 +100,30 @@ or `#<m> <k>/<N> existing` per sub-topic; a re-run completes a split and creates
 is the only verb that writes a `Depends on`, a `Part of` or a `factory:part` line. issue-part
 only reads: a body by a trusted author (the test of issue-deps) holding one `factory:part` marker.
 
+issue-stale is run by the gatekeeper's "Stale locks" automation: it only reads. It lists the open
+issues carrying the --lock label, skips those carrying factory:human-owned (case ignored),
+reads the events of each other one (ascending number order) and takes
+the time the lock was set: the created_at of the latest `labeled` event of the --lock label, or
+`unknown` when there is none. A lock is stale when it is at least --hours hours old (`unknown` is
+stale). Only for a stale lock it reads the trusted comments (through comments.py) and looks for
+the markers `<!-- factory:stale-lock=<set> -->` (M), `<!-- factory:stale-relay=<set> -->` (R)
+and `<!-- factory:stale-decided=<set> -->` (D), each on a line of its own, for this lock's <set>.
+It prints at most one line per stale lock, `#<n> <action> <set> <age> <label>`, <age> in whole
+minutes (`-` when unknown), <action> from the first case that applies: R → nothing; M, --asked
+and --no-go → `no-go`; M, --asked and --go → `go` (<label>: the `factory:next` of the latest M,
+or `-`); M, no --asked, no --go or --no-go and no D → `ask`; M otherwise → nothing; no M and
+--asked → `escalate-relay`; otherwise `escalate` (<label>: the first --inputs label the issue
+carries, or `-`). --hours is a whole number from 0 to 168; 0 turns the check off. Exit codes: 0
+when at least one line is printed; 4 when there is nothing to do, or the check is off (--hours
+0); 1 on a forge failure with nothing printed (a failed read of one issue is said on stderr and
+that issue skipped); 3 on a config error, a GitLab forge.json included (the check runs on GitHub
+only).
+
+issue-locked-at prints the time the --lock label of #<n> was set, read as issue-stale reads it
+(or `unknown`), and only reads: exit 0 when #<n> carries the lock; 4 when it does not (or is
+closed), with nothing printed; 1 when the list or the events cannot be read; 3 on a config
+error, a GitLab forge.json included.
+
 Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 when the forge's
 command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
 and stderr are the helper's own). For issue-claim, exit 4 means the issue is not free (taken,
@@ -107,6 +133,7 @@ a `glab` call fails or answers an unexpected shape (cr-checks keeps 8 for pendin
 split-check and issue-split exit 5 when they refuse (nothing written, one
 `forge: <verb>: refused: <reason>` line), and 1 when a forge call fails, on both forges.
 """
+import datetime
 import fcntl
 import importlib.util
 import json
@@ -196,6 +223,15 @@ def choice(*allowed):
     return check
 
 
+HOURS = re.compile(r"0|[1-9][0-9]*")
+
+
+def hours(value):
+    if not HOURS.fullmatch(value) or int(value) > 168:
+        raise Usage(f"--hours must be a whole number from 0 to 168 without leading zeros, got {value!r}")
+    return int(value)
+
+
 def run_id(value):
     return number(value, "run id")
 
@@ -229,6 +265,9 @@ VERBS = {
     "run-watch": ([("run_id", run_id)], {}),
     "label-create": ([("name", label_name)], {"--color": (color, True), "--description": (any_text, True)}),
     "comments": ([("kind", choice("issue", "pr")), ("n", number)], {}),
+    "issue-stale": ([], {"--lock": (label_name, True), "--hours": (hours, True), "--inputs": (labels, True),
+                         "--asked": (label_name, True), "--go": (label_name, True), "--no-go": (label_name, True)}),
+    "issue-locked-at": ([("n", number)], {"--lock": (label_name, True)}),
     "comment-create": ([("kind", choice("issue", "pr")), ("n", number)], {"--body-file": (text, True)}),
     "issue-create": ([], {"--title": (text, True), "--body-file": (text, True), "--label": (labels, False)}),
     "cr-close": ([("n", number)], {}),
@@ -297,6 +336,13 @@ def parse(argv):
         for opt in ("--any", "--without"):
             if args["--lock"] in args.get(opt, []):
                 raise Usage(f"{verb}: the --lock label {args['--lock']} must not be in {opt}")
+    if verb == "issue-stale":
+        lock = args["--lock"]
+        if lock in args["--inputs"]:
+            raise Usage(f"{verb}: the --lock label {lock} must not be in --inputs")
+        for opt in ("--asked", "--go", "--no-go"):
+            if args[opt] == lock:
+                raise Usage(f"{verb}: the --lock label {lock} must not be the {opt} label")
     return verb, repo, args
 
 
@@ -472,6 +518,11 @@ class GitHub:
                 raise ValueError("unexpected list shape")
             out.append((n, [x["name"] for x in item["labels"] if isinstance(x, dict) and isinstance(x.get("name"), str)]))
         return out
+
+    @classmethod
+    def stale_events(cls, repo, n):
+        """argv that prints the issue's events, every page (one JSON array per page)."""
+        return ["gh", "api", "--paginate", f"repos/{repo}/issues/{n}/events"]
 
     @staticmethod
     def claim_state(raw):
@@ -964,6 +1015,205 @@ def taken(backend, repo, a):
         os.close(fd)
 
 
+# --- Stale locks: issue-stale and issue-locked-at ---------------------------------------------
+
+GITHUB_ONLY = "GitLab is not supported, the check runs on GitHub only"
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+COMMENT_HEAD = re.compile(r"--- comment \S+ by @\S+ \((?:OWNER|MEMBER|COLLABORATOR)\) at \S+(?:, edited \S+)?")
+
+
+def json_pages(raw):
+    """One or more JSON arrays of objects written one after the other (gh api --paginate) → one
+    list, as comments.py's parse_pages reads them. Raises ValueError."""
+    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+    decoder = json.JSONDecoder()
+    items, pos, end, pages = [], 0, len(text), 0
+    while True:
+        while pos < end and text[pos] in " \t\r\n":
+            pos += 1
+        if pos >= end:
+            break
+        value, pos = decoder.raw_decode(text, pos)
+        if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+            raise ValueError("unexpected page shape")
+        items.extend(value)
+        pages += 1
+    if not pages:
+        raise ValueError("empty output")
+    return items
+
+
+def lock_set_at(events, lock):
+    """The created_at of the latest `labeled` event of the lock (a datetime), or None."""
+    latest = None
+    for e in events:
+        label = e.get("label")
+        if e.get("event") != "labeled" or not isinstance(label, dict) or label.get("name") != lock:
+            continue
+        when = datetime.datetime.strptime(str(e.get("created_at")), STAMP).replace(tzinfo=datetime.timezone.utc)
+        if latest is None or when >= latest:
+            latest = when
+    return latest
+
+
+def read_lock_time(backend, repo, n, lock, quiet=False):
+    """(True, set datetime or None) read from the issue's events, or (False, None) on a failure."""
+    stderr = subprocess.DEVNULL if quiet else None
+    try:
+        proc = subprocess.run(backend.stale_events(repo, n), check=False, stdout=subprocess.PIPE, stderr=stderr)
+    except OSError:
+        return False, None
+    if proc.returncode != 0:
+        return False, None
+    try:
+        return True, lock_set_at(json_pages(proc.stdout), lock)
+    except (ValueError, TypeError, KeyError, AttributeError, UnicodeDecodeError):
+        return False, None
+
+
+def list_locked(backend, repo, lock, quiet=False):
+    """The ascending numbers of the open issues carrying the lock, with their labels; None on a failure."""
+    stderr = subprocess.DEVNULL if quiet else None
+    try:
+        proc = subprocess.run(backend.take_list(repo, lock), check=False, stdout=subprocess.PIPE, stderr=stderr)
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        issues = backend.take_issues(proc.stdout)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    seen = {}
+    for n, names in issues:
+        if lock in names and n not in seen:
+            seen[n] = names
+    return [(n, seen[n]) for n in sorted(seen)]
+
+
+def trusted_comments(repo, n):
+    """The bodies of the issue's trusted comments, oldest first, through comments.py; None on a failure."""
+    argv = [sys.executable, os.path.join(HERE, "comments.py"), "-R", repo, "issue", str(n)]
+    try:
+        proc = subprocess.run(argv, check=False, stdout=subprocess.PIPE)
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        lines = proc.stdout.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return None
+    bodies, current = [], None
+    i = 0
+    while i < len(lines):
+        if COMMENT_HEAD.fullmatch(lines[i]) and i + 1 < len(lines) and lines[i + 1].startswith("http"):
+            current = []
+            bodies.append(current)
+            i += 2
+            continue
+        if current is not None:
+            current.append(lines[i])
+        i += 1
+    return bodies
+
+
+def marker_line(body, name, value):
+    """Whether a line of the body is exactly `<!-- factory:<name>=<value> -->`, whitespace around aside."""
+    want = f"<!-- factory:{name}={value} -->"
+    return any(line.strip() == want for line in body)
+
+
+def next_label(body):
+    for line in body:
+        m = re.fullmatch(r"<!-- factory:next=(\S+) -->", line.strip())
+        if m:
+            return m.group(1)
+    return "-"
+
+
+def stale_action(a, names, bodies, set_text):
+    """(action, label) for a stale lock, or None when there is nothing to do (criterion 10)."""
+    asked, go, no_go = a["--asked"] in names, a["--go"] in names, a["--no-go"] in names
+    if any(marker_line(b, "stale-relay", set_text) for b in bodies):
+        return None
+    marked = [b for b in bodies if marker_line(b, "stale-lock", set_text)]
+    if marked:
+        label = next_label(marked[-1])
+        if asked and no_go:
+            return "no-go", label
+        if asked and go:
+            return "go", label
+        decided = any(marker_line(b, "stale-decided", set_text) for b in bodies)
+        if not asked and not go and not no_go and not decided:
+            return "ask", label
+        return None
+    first = next((x for x in a["--inputs"] if x in names), "-")
+    return ("escalate-relay" if asked else "escalate"), first
+
+
+def stale(backend, repo, a):
+    """issue-stale: 0 at least one line printed, 4 nothing to do or off, 1 a forge failure."""
+    verb, lock, limit = "issue-stale", a["--lock"], a["--hours"]
+    if limit == 0:
+        sys.stderr.write(f"forge: {verb}: the check is off (--hours 0)\n")
+        return 4
+    issues = list_locked(backend, repo, lock)
+    if issues is None:
+        sys.stderr.write(f"forge: {verb}: could not list the issues with {lock}\n")
+        return 1
+    now = datetime.datetime.now(datetime.timezone.utc)
+    printed = failed = 0
+    for n, names in issues:
+        if any(name.casefold() == HUMAN_OWNED for name in names):
+            continue
+        ok, when = read_lock_time(backend, repo, n, lock)
+        if not ok:
+            sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
+            failed += 1
+            continue
+        if when is None:
+            set_text, age = "unknown", "-"
+        else:
+            seconds = (now - when).total_seconds()
+            if seconds < limit * 3600:
+                continue
+            set_text, age = when.strftime(STAMP), str(int(seconds // 60))
+        bodies = trusted_comments(repo, n)
+        if bodies is None:
+            sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
+            failed += 1
+            continue
+        found = stale_action(a, names, bodies, set_text)
+        if found:
+            print(f"#{n} {found[0]} {set_text} {age} {found[1]}", flush=True)
+            printed += 1
+    if printed:
+        return 0
+    if failed:
+        return 1
+    sys.stderr.write(f"forge: {verb}: no stale lock to act on\n")
+    return 4
+
+
+def locked_at(backend, repo, a):
+    """issue-locked-at: 0 the set time printed, 4 the issue does not carry the lock, 1 a forge failure."""
+    verb, lock, n = "issue-locked-at", a["--lock"], int(a["n"])
+    issues = list_locked(backend, repo, lock, quiet=True)
+    if issues is None:
+        sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
+        return 1
+    if n not in dict(issues):
+        sys.stderr.write(f"forge: {verb}: #{n} does not carry {lock}\n")
+        return 4
+    ok, when = read_lock_time(backend, repo, n, lock, quiet=True)
+    if not ok:
+        sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
+        return 1
+    print("unknown" if when is None else when.strftime(STAMP), flush=True)
+    return 0
+
+
 def main(argv):
     try:
         verb, repo, args = parse(argv)
@@ -987,6 +1237,11 @@ def main(argv):
     except ConfigError as e:
         sys.stderr.write(f"forge: {e}\n")
         return 3
+    if verb in ("issue-stale", "issue-locked-at"):
+        if backend is not GitHub:
+            sys.stderr.write(f"forge: {verb}: {GITHUB_ONLY}\n")
+            return 3
+        return stale(backend, repo, args) if verb == "issue-stale" else locked_at(backend, repo, args)
     if verb == "issue-claim":
         return claim(backend, repo, args)
     if verb == "issue-take":
