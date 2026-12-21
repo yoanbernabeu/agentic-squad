@@ -45,11 +45,12 @@ How the code works today (checked on `origin/main` at `d487ebe`, v0.23.0):
 - Evidence (trusted comments of #61 and #67, 2026-12-21): after the Go, release escalated #61
   ("PR #65 not mergeable") and #67 (**Rule:** `none: PR not mergeable after the release Go`),
   while #35 shipped first.
-- Tried in a throwaway repo (git 2.43.0): the `-U0` diff of a topic against its merge-base, with
+- Tried in a throwaway repo (git 2.43.0): the `-U3` diff of a topic against its merge-base, with
   the `index` lines dropped and every hunk header reduced to `@@`, is byte-identical before and
-  after a merge of a `main` that changed other lines of the same file and other files; it
-  differs as soon as the topic changes one of its own lines. That is the comparison of
-  criterion 11.
+  after a merge of a `main` that changed a line of the same file more than 3 lines away from the
+  topic's lines; it differs as soon as a later topic commit moves the topic's added line elsewhere
+  in the file (the context lines show where it sits), and when `main` changes a line within 3
+  lines of the topic's. That is the comparison of criterion 11.
 
 ## User story
 
@@ -167,7 +168,10 @@ Words used below:
    and these cases, the first that applies:
    1. `<t>` carries `factory:needs-human` (read with `issue-view`): remove only the lock,
       `python3 {{squad_home}}/forge.py issue-labels -R {{repo}} <t> --remove factory:in-progress`,
-      and end the run with no comment.
+      with no comment, and go on with the queue instead of ending the run: exit 1 → say so in
+      Orca as in case 2 and end the run; exit 4 → end the run; otherwise the first line is
+      another topic (`--without` leaves `<t>` out), handled by case 5 or 6, whose "remove the
+      lock of `<t>`" is then already done.
    2. Exit 1: remove the lock of `<t>` the same way, say so in Orca quoting the forge's message,
       and end the run.
    3. Exit 4, or `<t>` holds no trusted `factory:release-go` marker: `<t>` is handled by steps
@@ -186,7 +190,10 @@ Words used below:
    Checks: the section, its command and its claim command are in the source SOUL and in the
    example render (no `{{`); the six cases appear in that order; the release SOUL's
    `issue-taken` line is unchanged. Scenario with the fake `gh` of criterion 4: the first line
-   printed is `#80` although release's precheck would take #78 (the lowest number).
+   printed is `#80` although release's precheck would take #78 (the lowest number). Scenario
+   (case 1): `<t>` = #78 carrying `factory:needs-human`, head #80 `factory:ready-to-release`:
+   release removes #78's lock and claims #80 with case 5's `issue-claim` command (the fake `gh`
+   records that claim).
 
 7. **A topic not up to date, or not covered, goes back to the update instead of the owner.**
    Given the release SOUL, then step 1 reads: the linked PR is ready (not a draft); in an Orca
@@ -241,7 +248,7 @@ Words used below:
     block (a `sh` block, with `<A>` and `<H>` as written), which review runs in an Orca worker on
     the topic's branch after `git fetch origin`, changing and pushing nothing:
     ```sh
-    fp() { git diff --no-ext-diff --no-textconv --no-color --no-renames --binary --full-index -U0 "$1" "$2" -- ":(literal)$3" | sed -E -e '/^index /d' -e 's/^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@.*$/@@/' | sha256sum | cut -c1-64; }
+    fp() { git diff --no-ext-diff --no-textconv --no-color --no-renames --binary --full-index -U3 "$1" "$2" -- ":(literal)$3" | sed -E -e '/^index /d' -e 's/^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@.*$/@@/' | sha256sum | cut -c1-64; }
     B=$(git merge-base <A> origin/{{release_branch}}); N=$(git merge-base <H> origin/{{release_branch}})
     { git diff --name-only --no-renames "$B" <A>; git diff --name-only --no-renames "$N" <H>; } | LC_ALL=C sort -u | while IFS= read -r f; do
       a=-; git diff --quiet --no-renames "$B" <A> -- ":(literal)$f" || a=$(fp "$B" <A> "$f")
@@ -250,19 +257,25 @@ Words used below:
     done
     ```
     It prints one line per file of either topic diff: the approved fingerprint, the current
-    one (`-` when the file is not in that diff), the path. **Only `main` came in** when `<A>` is
+    one (`-` when the file is not in that diff), the path. The 3 context lines keep where each
+    topic line sits; the hunk line numbers are dropped, so lines only shifted by `main` compare
+    equal. **Only `main` came in** when `<A>` is
     an ancestor of `<H>` and every line has its two fingerprints equal; otherwise the topic's own
     changes **differ**, in the files whose two fingerprints differ. Scenarios, in a throwaway
     repo, with the block extracted from the rendered review SOUL (`origin/main` the moved `main`):
-    (a) `main` changes other lines of a file the topic changes, and other files: every line
-    equal; (b) `main` and the topic change the same line, resolved in the merge: that file
+    (a) `main` changes lines of a file the topic changes, each more than 3 lines away from every
+    topic line, adds lines above the topic's (shifting them), and changes other files: every
+    line equal; (b) `main` and the topic change the same line, resolved in the merge: that file
     differs, the others equal; (c) one more topic commit after the update changes a file: that
     file differs; (d) a whitespace-only change to a topic line: differs; (e) a mode change
     (`chmod +x`) the topic adds after the Go: differs; (f) a file the topic deletes, untouched by
     `main`: equal; (g) a binary file the topic adds, untouched by `main`: equal; (h) a path with
     a space and a `*`: one line, read literally; (i) `<H>` equal to `<A>` with `main` unmoved:
     every line equal; (j) a rename by the topic is two lines (deleted, added), and equal when
-    only `main` came in; (k) `<A>` not an ancestor of `<H>`: differs, whatever the lines say.
+    only `main` came in; (k) `<A>` not an ancestor of `<H>`: differs, whatever the lines say;
+    (l) the same added line moved elsewhere in the same file by a later topic commit: that file
+    differs; (m) `main` changes a line within 3 lines of a topic line: that file differs (stricter
+    than needed; it only means a new Go).
 
 12. **Review records the check on the PR.** Given the review SOUL, then a paragraph starting
     `**Release Go check:**` sits after the four numbered checks (their titles and order
@@ -288,7 +301,12 @@ Words used below:
 ### The Go holds, or a new Go is asked
 
 13. **The gatekeeper keeps the Go only on a proof for the current head.** Given the gatekeeper
-    SOUL, "After review", then after the `process` and `size` rules:
+    SOUL, "After review", then its sentence keeps, word for word, "then **always** the `release`
+    rule → escalate" (required by the `policy-rules` row of `tests/guardrails/check.py:49`, #63,
+    as ``(T, "then **always** the `release` rule → escalate")``, and mutated by target 5 of
+    `tests/guardrails/mutate.py:22`, which looks for "then **always** the `release` rule"), and
+    adds right after it the "Go holds" case as a stated exception. After the `process` and `size`
+    rules:
     - The issue holds no trusted `factory:release-go` marker: escalate under `release` as today,
       with criterion 1.
     - It holds one (approved `A`), and all of these hold: `H` (read as in criterion 1) has a
@@ -310,15 +328,17 @@ Words used below:
 
     Checks: the SOUL holds the three cases, `### 🛡️ gatekeeper — Release Go holds`,
     `<!-- factory:release-holds approved=`, that `issue-labels` command, the Question with its
-    placeholders, and the four reasons; the sentence "then **always** the `release` rule →
-    escalate" is replaced by these cases.
+    placeholders, and the four reasons; the SOUL still holds "then **always** the `release` rule
+    → escalate" word for word, followed by the exception, so `tests/guardrails.sh` passes
+    unchanged (criterion 21).
 
 14. **A re-frozen fixture alone needs a new Go.** Given criterion 11 and the conservative answer
     to open question 2, then a fixture re-frozen by tests during the update (#60) is a file of
     the topic's own diff like any other: when its content differs from the approved one, the
     result is `differs` and criterion 13 asks for a new Go naming the fixture. The review SOUL
     says so in the `**Release Go check:**` paragraph. Scenario (criterion 11's block): a topic
-    whose fixture `tests/fixtures/f.txt` records `src/b.sh`; `main` changes `src/b.sh`; tests
+    whose fixture `tests/fixtures/f.txt` records `src/b.sh`, a file the topic does not change;
+    `main` changes `src/b.sh`; tests
     re-freezes `f.txt` after the merge: `f.txt` differs, every other file equal.
 
 15. **A new Go re-records the commit and takes its turn.** Given criteria 2 and 3, when the
@@ -491,9 +511,11 @@ AC21-AC24 `issue-taken` lines, `tests/no_past_state.sh` review check 2, `tests/u
   `cr-merge`, `H` could move only if someone pushes to a locked topic; `cr-merge` does not pin
   the head (out of scope), so such a push is not caught there. `main` moving in that window
   (a merge by hand) is not caught either; the queue makes it rare.
-- The comparison drops the hunk line numbers, so the same lines moved elsewhere in a file by
-  `main` still compare equal (that is the point); a change that only adds context the topic
-  relies on is the case CI guards.
+- The comparison drops the hunk line numbers, so topic lines only shifted by `main` still
+  compare equal (that is the point), and keeps 3 context lines, so a topic line moved within its
+  file reads `differs`. The cost: a `main` change within 3 lines of a topic line also reads
+  `differs`, which only asks for a new Go. A `main` change farther away that the topic relies on
+  is the case CI guards.
 
 ## Open questions
 
