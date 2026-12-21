@@ -518,9 +518,10 @@ LB_TAKERS=("Qualify new topics|factory:intake" "Write or fix specs|$SC,$RS" "Rev
 k=0
 for t in "${LB_TAKERS[@]}"; do
   k=$((k + 1)); name="${t%%|*}"; labs="${t#*|}"; first="${labs%%,*}"; last="${labs##*,}"
-  # #71 AC2: the --without list also names factory:human-owned.
-  want="$LB_F issue-take -R $LB_R --any $labs --without $BL,$HOW --lock $IP"
-  check "AC21 — $name: the rendered precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71, no pipe)" \
+  # #61 AC1 and #71 AC2, combined (decision on #61): the --without list is exactly
+  # factory:blocked,factory:human-owned,factory:needs-human.
+  want="$LB_F issue-take -R $LB_R --any $labs --without $BL,$HOW,factory:needs-human --lock $IP"
+  check "AC21 — $name: the rendered precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71, no pipe)" \
     "[ \"\$(lb_precheck '$name')\" = '$want' ]"
   c="a21-$k"
   lb_case "$c-free"; lb_issue "$c-free" 6 OPEN "$first"; lb_issue "$c-free" 4 OPEN "$last"; lb_pre "$c-free" r "$name"
@@ -647,7 +648,11 @@ def shared(bot):
     t = soul(bot); assert SHARED in t, f"{bot}: no shared rules"; return t.split(SHARED, 1)[1]
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
 assert len(ROLES) == 9, ROLES
-TAKEN_ANY = re.compile(re.escape(F + f"issue-taken -R {repo} --any ") + r"<[^>]+>" + re.escape(" --without factory:blocked,factory:human-owned --lock factory:in-progress"))  # #71 AC11
+# LB_WO: the --without list a check expects (#61 AC15 and #71 AC11, combined by the decision on
+# #61: factory:blocked,factory:human-owned,factory:needs-human).
+import os
+WO = os.environ.get("LB_WO", "")
+TAKEN_ANY = re.compile(re.escape(F + f"issue-taken -R {repo} --any ") + r"<[^>]+>" + re.escape(f" --without {WO} --lock factory:in-progress"))
 
 def protocol(bot):
     """The numbered steps of "The issue protocol": [(number, text)], whitespace collapsed."""
@@ -664,7 +669,7 @@ def rule(bot):
     j = sh.find("\n\n", i)
     return norm(sh[i:j if j >= 0 else len(sh)])
 
-STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`"
+STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked` **or** `factory:human-owned` **or** `factory:needs-human`"
 EXIT = lambda c: rf"(?i)\bexits? (with )?(code )?{c}\b|\bexit {c}\b"
 
 if what == "first":
@@ -687,7 +692,7 @@ elif what == "branches":
         assert re.search(EXIT(1), first) and re.search(r"(?i)forge error", first) and re.search(r"(?i)\bstop", first) \
             and re.search(r"(?i)no label change", first) and re.search(r"(?i)quot", first), f"{bot}: exit 1 branch"
 elif what == "kept":
-    claim = re.compile(re.escape("Claim it, which takes the lock: `" + F + f"issue-claim -R {repo} <n> --with <the input label the issue carries> --lock factory:in-progress`. `--with` names that one label, never a list: `issue-claim` requires every label listed. If it exits 4, the issue is taken: go back to step ") + r"\d+" + re.escape(" for the next oldest one, and when there is none, end the run with no comment and no label change. Exit 1 is a forge error, not a taken issue: say so and stop."))
+    claim = re.compile(re.escape("Claim it, which takes the lock: `" + F + f"issue-claim -R {repo} <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress`. `--with` names that one label, never a list: `issue-claim` requires every label listed. If it exits 4, the issue is taken: go back to step ") + r"\d+" + re.escape(" for the next oldest one, and when there is none, end the run with no comment and no label change. Exit 1 is a forge error, not a taken issue: say so and stop."))
     hand = "Hand over **in one command**, which also removes the lock: `" + F + f"issue-labels -R {repo} <n> --remove <your-label>,factory:in-progress --add <next-label>`."
     esc = ("If you are stuck, or a rule of the policy applies: post a \"Needs a human\" comment (format in `policy.yaml`), then add "
            "`factory:needs-human` and remove the lock, in one command: `" + F + f"issue-labels -R {repo} <n> --remove factory:in-progress --add factory:needs-human`.")
@@ -710,7 +715,7 @@ elif what == "noadd":
             assert "factory:in-progress" not in opts.get("add", "").split(","), f"{f}: issue-labels --add factory:in-progress"
 elif what.startswith("bot:"):
     _, bot, labs = what.split(":", 2)
-    cmd = F + f"issue-taken -R {repo} --any {labs} --without factory:blocked,factory:human-owned --lock factory:in-progress"  # #71 AC11
+    cmd = F + f"issue-taken -R {repo} --any {labs} --without {WO} --lock factory:in-progress"  # #61 AC14 / #71 AC11
     t = soul(bot)
     assert cmd in t, f"{bot}: no exact {cmd!r}"
     if bot == "gatekeeper":
@@ -747,8 +752,8 @@ lb_t() { python3 "$LB/text.py" "$@"; }
 check "AC22 — squad/automations.yaml: the head comment says a locking bot's precheck takes the oldest free topic and locks it before the run starts, and that 'Run now' skips the precheck" \
   "lb_t header '$KIT/squad/automations.yaml'"
 check "AC22 — the rendered automations.yaml: the same in its head comment" "lb_t header '$LB_OUT/automations.yaml'"
-check "AC23 — every rendered role SOUL: the issue protocol's first step finds the topic taken for you with 'forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71), before today's step 1" \
-  "lb_t first '$LB_OUT' '$LB_R'"
+check "AC23 — every rendered role SOUL: the issue protocol's first step finds the topic taken for you with 'forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71), before today's step 1" \
+  "LB_WO=factory:blocked,factory:human-owned,factory:needs-human lb_t first '$LB_OUT' '$LB_R'"
 check "AC23 — the first step: exit 0 → yours, already locked, do not claim, go to 'Do your work'; exit 4 → 'Run now', take one with issue-claim, only in this case; exit 1 → forge error, quote it, stop, no label change" \
   "lb_t branches '$LB_OUT' '$LB_R'"
 check "AC23 — today's steps keep their text (claim, hand-over, escalation, 'Do your work')" "lb_t kept '$LB_OUT' '$LB_R'"
@@ -757,8 +762,8 @@ check "AC23 — no rendered SOUL, FLOW.md or automations.yaml holds an issue-lab
 for t in "po|factory:intake" "spec|$SC,$RS" "spec-review|factory:spec-review" "gatekeeper|factory:gate" \
   "tests|factory:ready-for-tests" "dev|$RFD" "review|factory:in-review" "release|factory:ready-to-release"; do
   bot="${t%%|*}"; labs="${t#*|}"
-  check "AC24 — $bot: the rendered SOUL holds 'python3 <home>/forge.py issue-taken -R <repo> --any $labs --without factory:blocked,factory:human-owned --lock factory:in-progress' (#71)$([ "$bot" = gatekeeper ] && echo ' (in Input 1 only)')" \
-    "lb_t 'bot:$bot:$labs' '$LB_OUT' '$LB_R'"
+  check "AC24 — $bot: the rendered SOUL holds 'python3 <home>/forge.py issue-taken -R <repo> --any $labs --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71)$([ "$bot" = gatekeeper ] && echo ' (in Input 1 only)')" \
+    "LB_WO=factory:blocked,factory:human-owned,factory:needs-human lb_t 'bot:$bot:$labs' '$LB_OUT' '$LB_R'"
 done
 check "AC24 — spec: printed label factory:ready-for-spec → 'New spec', factory:spec-changes → 'Spec to fix'" "lb_t spec-mode '$LB_OUT' '$LB_R'"
 check "AC24 — gatekeeper Input 2 keeps its issue-claim and names no issue-taken" "lb_t gk-input2 '$LB_OUT' '$LB_R'"

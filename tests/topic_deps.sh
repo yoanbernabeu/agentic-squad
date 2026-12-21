@@ -440,6 +440,7 @@ def shared(bot):
     t = soul(bot); assert SHARED in t, f"{bot}: no shared rules"; return t.split(SHARED, 1)[1]
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
 assert len(ROLES) == 9 and "discovery" in ROLES, ROLES
+# #36 AC12: step 1 reads "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`".
 STEP1 = "the oldest one with your input label and **without** `factory:in-progress` **or** `factory:blocked`"
 RULE = ("A topic labelled `factory:blocked` is never taken from an input label (protocol step 1). "
         "Only these actions touch it: the gatekeeper relays a human decision on it; po finishes the intake "

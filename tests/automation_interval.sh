@@ -44,7 +44,7 @@ ai_fails() {
 }
 
 cat > "$AI/cmp.py" <<'PY'
-import sys, yaml
+import os, sys, yaml
 what = sys.argv[1]
 SUFFIX = " | grep -qv '^0$'"
 LOCK = " --without factory:in-progress,factory:human-owned"   # #40, then #71 AC3
@@ -90,7 +90,9 @@ if what == "v090":
         head = fx[k].split(" issue-next -R ", 1)
         assert len(head) == 2, f"fixture precheck shape of {name}"
         repo = head[1].split(" ", 1)[0]
-        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without factory:blocked,factory:human-owned --lock factory:in-progress"
+        # AI_WO: the --without list the check expects (#61 AC1/AC3 and #71 AC2, combined by the
+        # decision on #61: factory:blocked,factory:human-owned,factory:needs-human).
+        takes[k] = f"{head[0]} issue-take -R {repo} --any {labs} --without {os.environ['AI_WO']} --lock factory:in-progress"
     # #71 AC2: the Triage precheck's --without list also names factory:human-owned.
     k = pre("Triage feedback")
     assert fx[k].endswith(",factory:blocked | grep -q ."), "fixture Triage precheck shape"
@@ -164,9 +166,9 @@ for base in example template prefixed; do
     ai_render "ac1-$base-$k" "$base" "$extra"
     if [ $base = prefixed ]; then gk=ld-gatekeeper; else gk=gatekeeper; fi
     f0=$fail
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41), up to the eleventh automation (#35)" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
-    snap_after "$f0" eval "python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
+    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2), up to the eleventh automation (#35)" \
+      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
+    snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
     check "AC1 — $base, key $label: the eleventh automation is $gk's Stale locks (#35)" \
       "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' eleventh '$AI/r/ac1-$base-$k/squad/automations.yaml' $gk"
     check "AC1 — $base, key $label: the first ten triggers are v0.9.0's, the eleventh */10 (#35)" \
@@ -549,7 +551,7 @@ def label_cmds(t):
     return cmds
 
 ROLES = sorted(p.parent.name for p in out.glob("bots/*/SOUL.md") if p.parent.name != "foreman")
-CLAIM = re.compile(re.escape(F + f"issue-claim -R {repo} <n> --with ") + r"<[^>,]+>" + re.escape(" --lock factory:in-progress"))
+CLAIM = re.compile(re.escape(F + f"issue-claim -R {repo} <n> --with ") + r"<[^>,]+>" + re.escape(" --without factory:blocked,factory:needs-human --lock factory:in-progress"))
 
 if what == "step2":
     # #41 AC23 adds a first step (issue-taken) before the protocol's step 1: the claim step is
@@ -643,7 +645,7 @@ else:
 PY
 ai_soul() { python3 "$AI/soul.py" "$1" "$AI_R" "$2"; }
 AI_OUT="$TMP/out"; AI_FB="$AI/r/fb/squad"
-check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
+check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --without factory:blocked,factory:needs-human --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
 check "AC13 — no issue-labels command in a rendered SOUL, FLOW.md or automations.yaml adds factory:in-progress" "ai_soul '$AI_OUT' noadd"
 check "AC13 — control: the scan catches 'issue-labels … --add factory:in-progress'" "ai_soul '$AI_OUT' noadd-control"
 check "AC14 — gatekeeper Input 2 claims with 'issue-claim … --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress' before reading the marker; exit 4 → skip" "ai_soul '$AI_OUT' gk-claim"
