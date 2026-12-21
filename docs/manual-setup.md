@@ -113,3 +113,88 @@ fine-grained token also keeps read-only access to all public repositories.
 
 Open an issue with the **New topic** template. Within a few minutes the PO bot picks it up and
 asks you for a Go / No-go in Orca.
+
+## On GitLab
+
+The steps above, for a project on GitLab (gitlab.com or a self-hosted instance). What changes:
+
+- **Step 2**: in `.factory/project.yaml`, set `repo:` to the project path (`group/project`,
+  subgroups allowed), add `forge:` with `type: gitlab` and `url:` the instance URL, and set
+  `paths.protected` as in [The guard on GitLab](#the-guard-on-gitlab). Copy
+  `templates/.gitlab/issue_templates/` to `.gitlab/issue_templates/` instead of the `.github/`
+  issue templates (if `support_label` is not `support`, change the `/label ~support` line of
+  `feedback.md`). Open a merge request with them, and merge it.
+- **Step 3**: copy `install/glab-install.sh` and `install/glab-login.sh` next to `bootstrap.sh`.
+  After the bootstrap, run `bash glab-install.sh` as root: it installs a pinned `glab`, checked
+  against its sha256, and puts `glab-login.sh` into the `orca` user's home. The bootstrap's
+  "GitHub token" line does not apply.
+- **Step 5**: instead of the GitHub token, create the token below, then run
+  `sudo -iu orca bash ~/glab-login.sh <project> <url>` (for example
+  `sudo -iu orca bash ~/glab-login.sh my-group/my-project https://gitlab.com`) and paste it: it is
+  never displayed. Check that it printed no `⚠️` line, then `sudo -iu orca glab auth status --hostname <hostname>`.
+- **Step 6**: clone with `git clone <url>/<project>.git ~/projects/<repo-name>`.
+
+### The token on GitLab
+
+The bots act with one token, of one of two kinds:
+
+- a **project access token**, where the instance offers one: self-managed GitLab (any tier), or
+  gitlab.com Premium or Ultimate. Create it in the project, Settings → Access tokens. It reaches
+  this one project only.
+- otherwise (gitlab.com Free), the **personal access token** of a bot account: a dedicated GitLab
+  account, added as a member of this project only, then its token, created while signed in as that
+  account (User settings → Access tokens). A personal access token with `api` reaches every
+  project the account belongs to: keep the bot account in this project only.
+
+Either way: role **Developer** (it pushes branches and opens merge requests; it never merges to a
+protected branch), scopes `api` and `write_repository` only, and an expiry date. When the token
+expires the squad stops: create a new one and run `glab-login.sh` again.
+
+`glab-login.sh` reads the token without showing it and hands it to `glab` on its standard input:
+it never appears in a command line, the environment, the output or a file of a repo. `glab` keeps
+it in the `orca` user's `~/.config/glab-cli/config.yml` (mode 0600, folder 0700), and git pushes
+over https through `glab auth git-credential`. The script then checks, as advice only, that the
+token has `api` and `write_repository` and nothing more, and that it can push to the project
+(Developer or higher); each problem is a `⚠️` line.
+
+### Self-hosted GitLab
+
+The instance URL has the form `https://<host>[:<port>][/<path>]`: https only (an `http://`
+instance is refused), no trailing `/` (the skill and `glab-login.sh` remove it), no user, query or
+fragment. For example `https://gitlab.example.com`, `https://gitlab.example.com:8443` or
+`https://example.com/gitlab`. The same URL goes in `forge.url` and to `glab-login.sh`.
+
+The server must trust the instance's TLS certificate: a certificate signed by a public authority
+works as is; for a private CA, add it to the server's trusted certificates
+(`/usr/local/share/ca-certificates/`, then `update-ca-certificates`) before step 5.
+
+### The guard on GitLab
+
+Copy `templates/.gitlab/factory-guard.gitlab-ci.yml` into your project as
+`.gitlab/factory-guard.gitlab-ci.yml`, and include it from `.gitlab-ci.yml` (create the file when
+it is absent; otherwise add the entry to its existing `include:`):
+
+```yaml
+include:
+  - local: .gitlab/factory-guard.gitlab-ci.yml
+```
+
+The job runs in merge request pipelines, in the `test` stage: if your `.gitlab-ci.yml` sets
+`stages:`, keep `test` in it. In `.factory/project.yaml`, set `paths.protected` to the four
+paths `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`.
+
+The guard does not stop a merge request from switching itself off: an MR pipeline runs the MR's
+own CI configuration, so removing the include or rewriting the job disables the check. Read every
+change to `.gitlab-ci.yml` and `.gitlab/` in a squad merge request before merging it. You may also
+turn on "Pipelines must succeed" in the project's merge request settings.
+
+### What differs from GitHub
+
+- The squad board (the Orca panel and the web board) is GitHub only for now (#47).
+- The "Stale locks" automation fails on GitLab: its check runs on GitHub only. Release a stuck
+  lock by hand (see [troubleshooting](troubleshooting.md#a-topic-keeps-factoryin-progress-and-no-bot-works-on-it)).
+- Merge requests from forks are not supported: the bots work on branches of the project.
+- An issue template's `/label` quick action is applied only when the author may set labels. A
+  feedback issue from an outsider arrives without the `support` label: add `support` by hand so
+  that the discovery bot triages it.
+- The bootstrap still installs `gh`, GitHub's CLI, which stays unused on a GitLab squad.

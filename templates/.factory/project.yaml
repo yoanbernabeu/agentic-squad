@@ -3,7 +3,7 @@
 # write each bot's instructions, its automations and the CI guard.
 
 # --- The project --------------------------------------------------------------
-repo: your-org/your-repo          # GitHub "owner/name"
+repo: your-org/your-repo          # GitHub "owner/name", or GitLab "group/project" (subgroups allowed)
 product: Your Product             # how the bots call the product
 context: |
   One paragraph the bots read before every task: what the product does,
@@ -51,6 +51,9 @@ paths:
   protected:                      # nobody in the squad edits these
     - .github/
     - .factory/
+    # On GitLab, the list is .github/, .factory/, .gitlab/ and .gitlab-ci.yml:
+    # - .gitlab/
+    # - .gitlab-ci.yml
 
 commands:                         # run from the repo root, in this order
   install: npm ci
@@ -75,7 +78,10 @@ support_label: support            # issues with this label are user feedback, tr
 
 # --- The forge ----------------------------------------------------------------
 # Optional: where the repo is hosted. Every forge call of the squad goes through one helper
-# (forge.py, rendered into the squad's home). Only GitHub is supported for now.
+# (forge.py, rendered into the squad's home). GitHub when absent. One of the two forms:
 # forge:
-#   type: github                  # the only supported type for now
-#   url: https://github.com       # the instance URL; for github, only https://github.com
+#   type: github
+#   url: https://github.com       # for github, only https://github.com
+# forge:
+#   type: gitlab
+#   url: https://gitlab.com       # or a self-hosted https://<host>[:<port>][/<path>], no trailing /
