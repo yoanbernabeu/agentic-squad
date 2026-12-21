@@ -3,6 +3,26 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.22.0] - 2026-12-20
+
+### Added
+- A spec now declares the existing checks it changes on purpose. Every spec has an "Existing
+  checks changed" section: each existing check under the tests folder (a suite or one of its
+  fixtures) that the new acceptance criteria contradict, with the file, the check's name, the
+  issue that added it and why it changes. It says `None` when nothing changes.
+  ([#62](https://github.com/yoanbernabeu/agentic-squad/issues/62))
+- spec-review reads the tests folder and asks for changes when a contradicted check is not listed,
+  or when the section is missing.
+- When the gatekeeper asks you about a spec, the question shows that section when it is not `None`,
+  so you decide on changing an existing check once, with the spec. The section alone never makes
+  it ask you.
+- The tests role changes exactly the listed checks (and their fixtures) without asking you again,
+  and names each one next to the line that allows it. Changing a check that is not listed still
+  goes to you (rule `disagreement`).
+
+### Notes
+- Upgrading: run "update" as usual.
+
 ## [0.21.1] - 2026-12-20
 
 ### Changed
