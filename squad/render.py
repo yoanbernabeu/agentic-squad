@@ -178,13 +178,37 @@ def every_minutes_of(path, data):
     return n
 
 
+LOCK_TIMEOUT_DEFAULT = 6
+LOCK_TIMEOUT_MAX = 168
+# "Stale locks" runs every 10 minutes, or every schedule.every_minutes when that is larger.
+TRIGGER_STALE_MIN = 10
+
+
+def lock_timeout_hours_of(path, data):
+    """lock_timeout_hours, checked: 6 when absent or null; 0 turns the check off."""
+    value = data.get("lock_timeout_hours")
+    if value is None:
+        return LOCK_TIMEOUT_DEFAULT
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= LOCK_TIMEOUT_MAX:
+        fail(f"{path}: lock_timeout_hours must be a whole number of hours from 1 to {LOCK_TIMEOUT_MAX}, "
+             f"or 0 to turn the check off, got {value!r}")
+    return value
+
+
+def cron_of(n):
+    return "* * * * *" if n == 1 else "0 * * * *" if n == 60 else f"*/{n} * * * *"
+
+
 def triggers(data):
-    """The three trigger placeholders: the defaults, or one cron for all when the key is set."""
+    """The trigger placeholders: the defaults, or one cron for all the work automations when the
+    key is set; "Stale locks" runs every 10 minutes, or every every_minutes when that is larger."""
     n = every_minutes_of("project.yaml", data)
     if n is None:
-        return dict(TRIGGERS_DEFAULT)
-    cron = "* * * * *" if n == 1 else "0 * * * *" if n == 60 else f"*/{n} * * * *"
-    return {k: cron for k in TRIGGERS_DEFAULT}
+        out = dict(TRIGGERS_DEFAULT)
+    else:
+        out = {k: cron_of(n) for k in TRIGGERS_DEFAULT}
+    out["trigger_stale"] = cron_of(max(n or 0, TRIGGER_STALE_MIN))
+    return out
 
 
 def all_bots():
@@ -274,6 +298,7 @@ def load_project(path):
     if isinstance(lines, bool) or not isinstance(lines, int) or lines < 1:
         fail(f"{path}: large_diff_lines must be a positive whole number, got {lines!r}")
     every_minutes_of(path, data)
+    lock_timeout_hours_of(path, data)
     check_owner_language(path, data)
     check_roles(path, data)
     return data
@@ -385,6 +410,8 @@ def variables(p, clone, squad_home, kit):
         "foreman": bot_name(p, "foreman"),
         "bot_agents": bot_agents(p),
         "large_diff_lines": p.get("large_diff_lines", 1000),
+        "lock_timeout_hours": lock_timeout_hours_of("project.yaml", p),
+        "bot_name_prefix": f"{p['bot_prefix']}-" if p.get("bot_prefix") else "",
         **triggers(p),
         **forge,
     }

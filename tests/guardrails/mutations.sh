@@ -209,7 +209,7 @@ GM_KEPT=("#33 AC3 — squad/comments.py is byte-identical to main at 2d6397d" "#
   "#38 AC22 — the template still renders as in criterion 1"
   "#38 AC2 — example, key absent: bots/foreman/SOUL.md is the fixture after exactly the five replacements"
   "#53 AC2 — template policy: every other item unchanged (same sections, ids, when, why, order)"
-  "AC21 — the ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example)")
+  "AC21 — the first ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example), the eleventh is gatekeeper's Stale locks (#35)")
 gm_kept() { local n; for n in "${GM_KEPT[@]}"; do grep -qxF "  ✓ $n" "$TMP/checks.txt" || return 1; done; }
 check "#63 AC7 — the snapshot checks keep their names and pass (#33 AC3/AC12, #38 AC2/AC17/AC22/AC23, #53 AC2, #41 AC21)" "gm_kept"
 
@@ -267,9 +267,9 @@ check "#63 AC10 — the foreman, v0.9.0 and template-policy snapshot checks prin
 # --- AC11: the three file hashes --------------------------------------------------------------
 GM_FS="$KIT/tests/fixtures/files.sha256"
 check "#63 AC11 — tests/fixtures/files.sha256: 3 sha256sum lines, bootstrap.sh, comments.py, squads_apart.sh in that order, today's hashes" \
-  "[ \$(wc -l < '$GM_FS') = 3 ] && [ \"\$(cut -c65- '$GM_FS')\" = \"\$(printf '  %s\\n' install/bootstrap.sh squad/comments.py tests/squads_apart.sh)\" ] && grep -qxE 'df35f38a[0-9a-f]{56}  install/bootstrap.sh' '$GM_FS' && grep -qxE 'a6018959[0-9a-f]{56}  squad/comments.py' '$GM_FS' && grep -qxE '3b2e4829[0-9a-f]{56}  tests/squads_apart.sh' '$GM_FS' && (cd '$KIT' && sha256sum -c --strict --quiet tests/fixtures/files.sha256)"
+  "[ \$(wc -l < '$GM_FS') = 3 ] && [ \"\$(cut -c65- '$GM_FS')\" = \"\$(printf '  %s\\n' install/bootstrap.sh squad/comments.py tests/squads_apart.sh)\" ] && grep -qxE 'df35f38a[0-9a-f]{56}  install/bootstrap.sh' '$GM_FS' && grep -qxE 'a6018959[0-9a-f]{56}  squad/comments.py' '$GM_FS' && grep -qxE 'daec9f71[0-9a-f]{56}  tests/squads_apart.sh' '$GM_FS' && (cd '$KIT' && sha256sum -c --strict --quiet tests/fixtures/files.sha256)"
 check "#63 AC11 — no tests/*.sh holds one of the three hashes as a literal" \
-  "! grep -qE 'df35f38a[0-9a-f]{56}|a6018959[0-9a-f]{56}|3b2e4829[0-9a-f]{56}' '$KIT'/tests/*.sh"
+  "! grep -qE 'df35f38a[0-9a-f]{56}|a6018959[0-9a-f]{56}|daec9f71[0-9a-f]{56}' '$KIT'/tests/*.sh"
 check "#63 AC11 — #33 AC3, #33 AC12, #38 AC17 and #38 AC23 read tests/fixtures/files.sha256" \
   "[ \$(grep -c \"python3 '\\\$SNAP' file '\\\$KIT' \" '$KIT/tests/forge_helper.sh') = 2 ] && [ \$(grep -c \"python3 '\\\$SNAP' file '\\\$KIT' install/bootstrap.sh\" '$KIT/tests/agent_per_role.sh') = 2 ]"
 mkdir -p "$GM/k11/squad" "$GM/k11/tests/fixtures"; cp "$KIT/squad/comments.py" "$GM/k11/squad/"; cp "$GM_FS" "$GM/k11/tests/fixtures/"
