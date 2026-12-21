@@ -86,7 +86,8 @@ one that cannot be read is moved to the front of its list and skipped. For issue
 means nothing was taken for the bot, and exit 1 that a number could not be read.
 
 issue-stale is run by the gatekeeper's "Stale locks" automation: it only reads. It lists the open
-issues carrying the --lock label, reads the events of each one (ascending number order) and takes
+issues carrying the --lock label, skips those carrying factory:human-owned (case ignored),
+reads the events of each other one (ascending number order) and takes
 the time the lock was set: the created_at of the latest `labeled` event of the --lock label, or
 `unknown` when there is none. A lock is stale when it is at least --hours hours old (`unknown` is
 stale). Only for a stale lock it reads the trusted comments (through comments.py) and looks for
@@ -1001,6 +1002,8 @@ def stale(backend, repo, a):
     now = datetime.datetime.now(datetime.timezone.utc)
     printed = failed = 0
     for n, names in issues:
+        if any(name.casefold() == HUMAN_OWNED for name in names):
+            continue
         ok, when = read_lock_time(backend, repo, n, lock)
         if not ok:
             sys.stderr.write(f"forge: {verb}: could not read #{n}\n")
