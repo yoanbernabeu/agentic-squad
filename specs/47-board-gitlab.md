@@ -229,30 +229,57 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
     `repo` storage key holds the normalised address (criterion 12), a string; a stored
     `owner/name` keeps meaning GitHub. `poll()` and the refresh command accept both forms and
     ignore any other stored value, as today.
-21. **Given** a GitLab answer, **when** `render` draws it, **then** links whose URL starts with the
-    answer's `forge.url` + `/` open (with `data-external`), any other URL becomes `#`, and
-    `https://github.com/` links are kept as on GitHub; an error answer with `forge.type: 'gitlab'`
+21. **Given** a GitLab answer, **when** `render` draws it, **then** every link (card, PR,
+    dependency chip, shipped, inbox, outside) goes through criterion 22's rule: an allowed URL is
+    kept (with `data-external`), any other becomes `#`; an error answer with `forge.type: 'gitlab'`
     says `Cannot read GitLab.` (a GitHub one still says `Cannot read GitHub.`); the welcome form's
     label holds `GitHub repository` and also names a GitLab project address, and its hint shows
     both `owner/name` and `https://gitlab.com/group/project`. The rest of the page (stations,
     waiting, shipped, outside, bring-in buttons) is the same function on both forges.
+22. **Given** `view.ts` exports one pure function `openableUrl(url, forge?)` (the rule that
+    replaces `safeUrl`), used by `render` for every `href` and by `panel.ts`'s click handler on
+    `a[data-external]` (which passes the current answer's `forge`, and calls
+    `orca.shell.openExternal` only when it answers true; the hard-coded `https://github.com/` test
+    in `panel.ts` goes), **when** it is asked, **then**: with no `forge` (a GitHub answer) it
+    allows exactly the URLs starting with `https://github.com/`, as today; with `forge: {type:
+    'gitlab', url}` it allows only the URLs starting with `url` + `/` (one trailing `/` of `url`
+    removed first, so `https://gitlab.example.com:8443/gitlab/` and
+    `https://gitlab.example.com:8443/gitlab` give the same rule, never `//`), compared as strings,
+    case kept, and refuses every other URL, `https://github.com/` included. For the fixture
+    instance, a `view.test.ts` case checks: allowed
+    `https://gitlab.example.com:8443/gitlab/acme/sub/shop/-/issues/3`; refused
+    `https://gitlab.example.com:8443/gitlab` (no `/` after it),
+    `https://gitlab.example.com:8443/gitlabx/acme/sub/shop`, `https://gitlab.example.com:8443.evil/gitlab/x`,
+    `https://gitlab.example.com:8443@evil.example/gitlab/x`, `http://gitlab.example.com:8443/gitlab/x`,
+    `https://gitlab.com/acme/shop` (another host) and `https://github.com/acme/shop/issues/3`; and,
+    for `forge.url` = `https://gitlab.example.com`, `https://gitlab.example.com.evil/x` is refused.
+    The same case renders the GitLab fixture board and finds every GitLab link with its URL and
+    `data-external`, and a GitHub link on that answer drawn as `href="#"`. On a GitHub answer
+    (no `forge`), `https://github.com/acme/shop/issues/3` is allowed and
+    `https://gitlab.example.com:8443/gitlab/x` refused, as on `main`.
 
 ### The web board on GitLab
 
-22. **Given** a squad home with `project.yaml` (`repo: acme/sub/shop`) and `forge.json` =
+23. **Given** a squad home with `project.yaml` (`repo: acme/sub/shop`) and `forge.json` =
     `{"type": "gitlab", "url": "https://gitlab.example.com:8443/gitlab"}`, and a stub `glab` first
     in `PATH`, **when** `board-web.sh install` runs, **then** it exits 0 and the unit holds the
     lines of the GitHub unit plus, right after `Environment=BOARD_REPO=acme/sub/shop`, exactly
     `Environment=BOARD_FORGE=gitlab` and
     `Environment=BOARD_FORGE_URL=https://gitlab.example.com:8443/gitlab`; `refresh` rewrites the
     unit from `forge.json` again (a changed url reaches the unit on the next sync).
-23. **Given** a squad home whose `forge.json` is not valid JSON, has an unknown `type`, or is
+24. **Given** a squad home whose `forge.json` is not valid JSON, has an unknown `type`, or is
     GitLab with a url `gitlab_url_ok` (the kit's `squad/forge.py`) refuses, **when**
     `board-web.sh install` or `refresh` runs, **then** it exits 1 with one stderr line starting
     `board-web.sh: ` naming `forge.json`, and a board already installed stays as it was (files and
     unit unchanged). **Given** GitLab and no `glab` in `PATH`, **then** it exits 3 with
-    `board-web.sh: glab is needed on the server (install/glab-install.sh)`.
-24. **Given** `web/server.ts`, **when** it starts with `BOARD_FORGE=gitlab`, **then** it accepts
+    `board-web.sh: the GitLab CLI (glab) is needed on the server (install/glab-install.sh)`.
+    That line, and every other new mention of `glab` in `squad/board-web.sh` (messages, comments,
+    the lookup, written `command -v glab`, unquoted), passes `tests/gitlab_backend.sh`'s check
+    "#45 AC21 — no direct glab in squad/ (but forge_gitlab.py) nor in the GitHub and GitLab
+    renders" unchanged: no `glab` followed by a space and a lower-case letter, no `"glab"` or
+    `'glab'` (pattern ``(?<![\w.-])glab [a-z]|"glab"|'glab'``). `board-web.sh` never runs `glab`
+    itself: it only looks for it.
+25. **Given** `web/server.ts`, **when** it starts with `BOARD_FORGE=gitlab`, **then** it accepts
     `BOARD_REPO` as a GitLab path (criterion 12's part rule, two parts or more) and
     `BOARD_FORGE_URL` passing the same URL rule, reads with the shared GitLab reader through
     `glab` (criterion 17's lookup) and serves `{state: 'ok', …, forge: {type: 'gitlab', url}}` in
@@ -264,7 +291,7 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 
 ### Docs, skill and foreman
 
-25. **Given** `docs/squad-board.md`, **when** it is read, **then** it has a section `## On GitLab`
+26. **Given** `docs/squad-board.md`, **when** it is read, **then** it has a section `## On GitLab`
     saying: the panel reads GitLab with `glab` signed in on the owner's computer for the instance
     (`glab auth login --hostname <host>`, with the owner's own account, which must see the project
     and, for the bring-in buttons, may set labels); type the project's address (gitlab.com,
@@ -272,20 +299,20 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
     `.factory/project.yaml` and says when it differs; the web board reads GitLab with the server's
     `glab` (the squad's token, signed in by `glab-login.sh`) from `forge.json`; still experimental.
     Its GitHub text stays.
-26. **Given** `docs/manual-setup.md` "What differs from GitHub", `docs/quick-start.md` "On GitLab"
+27. **Given** `docs/manual-setup.md` "What differs from GitHub", `docs/quick-start.md` "On GitLab"
     and `README.md` "On GitLab", **when** they are read, **then** none says the board is GitHub
     only or not available on GitLab; the manual-setup bullet says the squad board works on GitLab
     and links `squad-board.md#on-gitlab`; `orca-board/README.md` names `glab` next to `gh`.
-27. **Given** the install skill's step 8, **when** it is read, **then** its `**GitLab.**` part
+28. **Given** the install skill's step 8, **when** it is read, **then** its `**GitLab.**` part
     offers the web board with the same `board-web.sh install` command as the GitHub text, and says
     the server's `glab` (step 5) is what it reads with; the GitHub text of step 8 is unchanged and
     #76's AC4 (frozen skill lines, in order) still passes.
-28. **Given** a GitLab profile rendered with `render.py`, **when** the foreman's `SOUL.md` is read,
+29. **Given** a GitLab profile rendered with `render.py`, **when** the foreman's `SOUL.md` is read,
     **then** its web board paragraph says ``It reads GitLab with this server's `glab`, the squad's
     own account.`` and no line of any GitLab-rendered SOUL contains `GitHub` (#45 AC22, without its
     exception for the board line); the source line uses `{{forge_name}}` and `{{forge_cli}}`, so the
     GitHub render is unchanged (criterion 4).
-29. **Given** every file this change adds or edits, **when** it is grepped, **then** none holds a
+30. **Given** every file this change adds or edits, **when** it is grepped, **then** none holds a
     line starting with `depends on` (any case, #35 AC29), no GitLab token (`glpat-`), and the
     plugin manifest keeps `"execution": "trusted-worker"`, the same `capabilities`, and a name
     that still holds `(experimental)`; its `description` names both the GitHub CLI and the GitLab
@@ -309,21 +336,26 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 
 - `tests/gitlab_install.sh`, check "AC32a — step 8: a GitLab part says the web board is not
   available yet on GitLab (#47)" (added by #76): contradicted on purpose. Step 8's GitLab part now
-  offers the web board (criterion 27). It becomes a check that the GitLab part names `glab` and
+  offers the web board (criterion 28). It becomes a check that the GitLab part names `glab` and
   offers `board-web.sh install`.
 - `tests/gitlab_install.sh`, check "AC32a — step 8: that GitLab part does not offer board-web.sh
   install" (added by #76): contradicted on purpose, for the same reason; removed (the GitLab part
   now offers it).
 - `tests/gitlab_install.sh`, check "AC34 — manual setup differences: the squad board is GitHub only
-  (#47)" (added by #76): its claim is contradicted on purpose (criterion 26). Its condition (a
+  (#47)" (added by #76): its claim is contradicted on purpose (criterion 27). Its condition (a
   paragraph naming `board` and `#47`) may still pass, but its name and intent become false: it
   becomes "the squad board works on GitLab" (a paragraph naming `board`, `GitLab` and
   `squad-board.md#on-gitlab`).
 - `tests/gitlab_backend.sh`, check "#45 AC22 — GitLab render: no SOUL line contains GitHub but the
   foreman's web board line, which stays" (added by #45), and its helper `neutral.py`'s
   `assert board in txt["foreman"]` with `GL_BOARD`: contradicted on purpose. The GitLab render's
-  foreman line now says GitLab and `glab` (criterion 28), so the exception and the assert go; the
-  check becomes "no SOUL line contains GitHub" and the foreman's line is checked by criterion 28.
+  foreman line now says GitLab and `glab` (criterion 29), so the exception and the assert go; the
+  check becomes "no SOUL line contains GitHub" and the foreman's line is checked by criterion 29.
+
+`tests/gitlab_backend.sh`, check "#45 AC21 — no direct glab in squad/ (but forge_gitlab.py) nor in
+the GitHub and GitLab renders" (added by #45), is **not** changed: it scans `squad/board-web.sh`
+too, and every `glab` mention this topic adds there passes it (criterion 24); the foreman's GitLab
+line of criterion 29 (`` `glab`, ``) passes it as well.
 
 `tests/fixtures/files.sha256` (`install/bootstrap.sh`, `install/gh-login.sh`, `templates/.github/`),
 `github-install.before-76.sha256`, `skill.before-76.md` and the render snapshots are not touched:
@@ -347,12 +379,16 @@ check.
 - **`src/protocol.ts`**: `BoardAnswer`'s `ok` and `error` states gain an optional
   `forge?: { type: 'gitlab'; url: string }`, absent on GitHub. The panel ↔ worker requests keep
   their names and inputs.
-- **`src/view.ts`**: `safeUrl` takes the answer's forge (criterion 21); `Cannot read GitLab.`; the
+- **`src/view.ts`**: `safeUrl` becomes the exported pure `openableUrl(url, forge?)` (criteria 21,
+  22); `Cannot read GitLab.`; the
   form's label and hint. **`web/client.ts`**: unchanged but for its comment.
+- **`src/panel.ts`**: the click handler on `a[data-external]` opens a link only when
+  `openableUrl(href, answer.forge)` allows it, in place of its own `https://github.com/` test
+  (criterion 22), so GitLab links open in the panel and GitHub ones behave as today.
 - **`web/server.ts`**: `BOARD_FORGE` / `BOARD_FORGE_URL`, the GitLab reader through `glab`
-  (criterion 24).
+  (criterion 25).
 - **`squad/board-web.sh`**: reads `$OUT/forge.json` (absent → GitHub, as today; invalid →
-  criterion 23), checks a GitLab url with `gitlab_url_ok` from `$KIT/squad/forge.py`, requires
+  criterion 24), checks a GitLab url with `gitlab_url_ok` from `$KIT/squad/forge.py`, requires
   `glab` on GitLab, and adds the two `Environment=` lines on GitLab only.
 - **How the panel authenticates (PO question 2)**: with **`glab` signed in on the owner's
   computer**, as the panel uses `gh` today and as `forge_gitlab.py` uses glab on the server
@@ -395,7 +431,7 @@ check.
 - **`security`**: the panel runs the owner's `glab` with the owner's account and may add a label
   (bring-in); the web board runs the squad's glab token on the server, read-only. Mitigations: no
   token in the plugin, argv, storage or logs (criterion 10); the web board stays tailnet-only and
-  without buttons; links open only on the squad's instance (criterion 21); the label is added only
+  without buttons; links open only on the squad's instance (criteria 21, 22); the label is added only
   to issues the board lists outside the squad (criterion 19).
 - **`untrusted-instructions`**: issue titles, notes and descriptions on GitLab are data written by
   anyone who can comment; the view escapes them as on GitHub. As on GitHub, the board does not
