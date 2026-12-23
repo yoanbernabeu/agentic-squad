@@ -32,6 +32,7 @@ plain words, what is new and what it changes. Nothing changes until you say Go i
 installs the new kit, keeps the old one as a backup, syncs the squad, and lists what is left to
 you: files to copy into your repo (like the `factory-guard` check, which it may not commit),
 new options for your profile, or a server script to run again.
+`squad/update.sh check` also gives the link to the new version's release notes.
 
 **Factory status.** It summarises the open topics per label, those waiting for you, and the
 last automation runs, failures included.
