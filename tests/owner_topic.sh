@@ -13,6 +13,9 @@
 # #61 changes the role SOULs, automations.yaml and FLOW.md on purpose (every input-label
 # precheck also skips factory:needs-human), so the copy was refreshed once from the
 # squad/render.py of #61, as produced.
+# #67 changes the po, gatekeeper and release SOULs and labels.yaml on purpose (the split of
+# large topics, held by #67 AC27): bots/{po,gatekeeper,release}/SOUL.md and labels.yaml of
+# render.before-54/ are refreshed once from the squad/render.py of #67, as produced.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"

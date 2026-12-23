@@ -32,6 +32,13 @@ the problem that it is fixed.
    "Unblocked" comment, and the topic moves on. When one was closed as not planned, it asks you
    whether the topic should go on without it.
 
+**A piece of a split topic.** When the topic is a piece of a [split](po.md#large-topics), and
+not the last one, release only checks and merges it: the piece is **inactive**, meaning no user
+entry point reaches it and no user documentation mentions it, so there is no version, tag,
+notes, changelog entry, deploy check or user message. It notes the merge on the original topic
+and closes the piece. The last piece is released as any topic: its notes announce the whole
+feature and list the pieces, and the original topic is closed with it.
+
 ## What it never does
 
 - Merge without your `human:go`.
