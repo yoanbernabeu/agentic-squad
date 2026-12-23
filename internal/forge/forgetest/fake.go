@@ -4,8 +4,10 @@ package forgetest
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -14,20 +16,38 @@ import (
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 )
 
-// Answer is what one call prints and exits with.
+// Answer is what one call prints and exits with. An Out starting with base64: is given in base64
+// (bytes that are not UTF-8).
 type Answer struct {
-	Out string
-	Err string
-	RC  int
+	Out string `json:"out,omitempty"`
+	Err string `json:"err,omitempty"`
+	RC  int    `json:"rc,omitempty"`
 }
 
-// Call is one logged call: its argv, and the content of its --input file (a glab write).
+// Call is one logged call: its argv, and the content of its request file (see Line).
 type Call struct {
 	Argv  []string
 	Input string
 }
 
-// Fake answers calls by the start of their argv joined with spaces: the longest matching key
+// Line is a call's argv joined with spaces, the path of a temporary request file written
+// <input>: a glab --input file, or a --body-file the split verbs write (forge-split-*.md). They
+// are named anew on every run.
+func Line(argv []string) string {
+	norm := append([]string(nil), argv...)
+	for i := range norm {
+		if i+1 < len(norm) && isRequestFile(norm[i], norm[i+1]) {
+			norm[i+1] = "<input>"
+		}
+	}
+	return strings.Join(norm, " ")
+}
+
+func isRequestFile(option, path string) bool {
+	return option == "--input" || option == "--body-file" && strings.HasPrefix(filepath.Base(path), "forge-split-")
+}
+
+// Fake answers calls by the start of their Line: the longest matching key
 // wins. A key may hold several answers, served in turn (the last one repeats). A call with no
 // answer exits 1 with "fake: no answer" on stderr.
 type Fake struct {
@@ -59,20 +79,14 @@ func (f *Fake) Run(argv []string, stdin io.Reader, stdout, stderr io.Writer) (in
 	}
 	c := Call{Argv: append([]string(nil), argv...)}
 	for i, a := range argv {
-		if a == "--input" && i+1 < len(argv) {
+		if i+1 < len(argv) && isRequestFile(a, argv[i+1]) {
 			raw, _ := os.ReadFile(argv[i+1])
 			c.Input = string(raw)
 		}
 	}
 	f.Calls = append(f.Calls, c)
-	line := strings.Join(argv, " ")
-	best := ""
-	found := false
-	for k := range f.Answers {
-		if (line == k || strings.HasPrefix(line, k+" ")) && (!found || len(k) > len(best)) {
-			best, found = k, true
-		}
-	}
+	line := Line(argv)
+	best, found := Match(f.Answers, line)
 	if !found {
 		if stderr != nil {
 			io.WriteString(stderr, "fake: no answer for "+line+"\n")
@@ -87,7 +101,12 @@ func (f *Fake) Run(argv []string, stdin io.Reader, stdout, stderr io.Writer) (in
 	f.served[best]++
 	a := list[i]
 	if stdout != nil {
-		io.WriteString(stdout, a.Out)
+		if strings.HasPrefix(a.Out, "base64:") {
+			raw, _ := base64.StdEncoding.DecodeString(a.Out[len("base64:"):])
+			stdout.Write(raw)
+		} else {
+			io.WriteString(stdout, a.Out)
+		}
 	}
 	if stderr != nil {
 		io.WriteString(stderr, a.Err)
@@ -136,4 +155,27 @@ func NewEnv(t *testing.T, config string) *Env {
 			Sleep: func(time.Duration) {}},
 		Fake: fake, Out: out, ErrBuf: errb,
 	}
+}
+
+// Match returns the longest key that starts line (the whole line, or up to a space). A key
+// ending with * matches any line that starts with the rest (every page of one read, say).
+func Match(answers map[string][]Answer, line string) (string, bool) {
+	best, found := "", false
+	for k := range answers {
+		hit := line == k || strings.HasPrefix(line, k+" ")
+		if strings.HasSuffix(k, "*") {
+			hit = strings.HasPrefix(line, k[:len(k)-1])
+		}
+		if hit && (!found || len(k) > len(best)) {
+			best, found = k, true
+		}
+	}
+	return best, found
+}
+
+// Count is the number of calls so far (safe while a run is going on).
+func (f *Fake) Count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.Calls)
 }

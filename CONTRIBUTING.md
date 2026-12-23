@@ -49,6 +49,18 @@ scripts/forge-parity.sh               # the bash suite with every forge.py call 
 or the folder of the binary. The adapters run `gh` and `glab`, so their sign-in stays the
 credential.
 
+The forge contract is one table per verb in `internal/forge/forgetest/testdata/contract/`: for
+each case, the arguments and the recorded `gh` or `glab` answers, and what `squad/forge.py` did
+with them (exit code, stdout, stderr, every call with its request body, `taken.json`). Both
+adapters replay it (`internal/forge/github` and `internal/forge/gitlab`). The cases are written in
+`internal/forge/forgetest/specs_*_test.go`; after a change to a spec or to `forge.py`, record
+the tables again from `forge.py` (needs `python3`, about 5 minutes; `-verbs '<regexp>'` records
+only some verbs):
+
+```sh
+go test ./internal/forge/forgetest -run TestRecordContract -record -timeout 30m
+```
+
 Commits follow `type: subject` (feat, fix, docs, refactor, test, chore), in English, in the
 imperative, and reference the issue they close.
 

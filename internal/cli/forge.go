@@ -101,11 +101,9 @@ func splitVerb(e *forge.Env, f adapter, verb, repo string, a forge.Args) int {
 		e.Errf("forge: %s: refused: %s\n", verb, x.Msg)
 		return 5
 	default:
-		msg := err.Error()
-		if msg == "" {
-			msg = "not found"
-		}
-		e.Errf("forge: %s: %s\n", verb, msg)
+		// forge.py writes `{e or 'not found'}`: an exception is always true, so a 404 (NotFound,
+		// an empty message) gives an empty reason. Kept byte for byte (the contract records it).
+		e.Errf("forge: %s: %s\n", verb, err.Error())
 		return 1
 	}
 	e.Outf("%s", out)
