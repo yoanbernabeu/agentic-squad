@@ -284,45 +284,6 @@ check "#67 AC30 — the gatekeeper SOUL, human:no-go for a topic issue-part prin
 # =============================================================================================
 # AC27: existing checks changed on purpose (the frozen renders)
 # =============================================================================================
-# The #38 and #54 fixtures (tests/fixtures/render.before-38.sha256, render.before-54/) and the
-# #45 ones (45-github-render.*, 67-soul-delta.*, gone with #59 step 2) are refreshed from the
-# #67 render; the checks that read them are in tests/agent_per_role.sh and tests/owner_topic.sh.
-# These checks say that the refresh was made from a render holding #67 (not from today's).
-SP_FX54="$KIT/tests/fixtures/render.before-54"
-check "#67 AC27 — render.before-54: bots/po, bots/gatekeeper and bots/release SOUL.md and labels.yaml are refreshed from the #67 render" \
-  "grep -q 'factory-split' '$SP_FX54/bots/po/SOUL.md' && grep -q 'issue-split' '$SP_FX54/bots/gatekeeper/SOUL.md' && grep -q 'issue-part' '$SP_FX54/bots/release/SOUL.md' && grep -q 'factory:split' '$SP_FX54/labels.yaml'"
-sp_r38() { # profile: the render of tests/agent_per_role.sh's ap_render, with no extra line
-  local d="$SP/r/$1"; rm -rf "$d"; mkdir -p "$d/ld"
-  case "$1" in template) cp -R "$KIT/templates/.factory" "$d/ld/" ;; *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;; esac
-  # As ap_render does, the template without its roles block (see tests/agent_per_role.sh).
-  [ "$1" = template ] && sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"
-  [ "$1" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"
-  (cd "$d" && HOME="$d/home" python3 "$KIT/squad/render.py" --project ld --out squad \
-      --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad) > /dev/null 2>&1
-}
-for sp_p in example template prefixed; do sp_r38 "$sp_p"; done
-cat > "$SP/sum38.py" <<'PY'
-import hashlib, os, sys
-fx, root = sys.argv[1], sys.argv[2]
-want = {}
-for l in open(fx):
-    h, p = l.split()
-    want[p] = h
-n = 0
-for prof in ("example", "template", "prefixed"):
-    pre = "ld-" if prof == "prefixed" else ""
-    for bot in ("po", "gatekeeper", "release"):
-        key = f"{prof}/bots/{pre}{bot}/SOUL.md"
-        f = os.path.join(root, prof, "squad", "bots", pre + bot, "SOUL.md")
-        assert key in want, key
-        assert hashlib.sha256(open(f, "rb").read()).hexdigest() == want[key], key
-        n += 1
-    assert "factory-split" in open(os.path.join(root, prof, "squad", "bots", pre + "po", "SOUL.md"), encoding="utf-8").read()
-assert n == 9
-PY
-check "#67 AC27 — render.before-38.sha256: the 9 lines of bots/po, bots/gatekeeper and bots/release (example, template, prefixed) are the #67 render's" \
-  "python3 '$SP/sum38.py' '$KIT/tests/fixtures/render.before-38.sha256' '$SP/r'"
-check "#67 AC27 — tests/owner_topic.sh and tests/agent_per_role.sh say, in a header comment, that #67 refreshed their fixtures" \
-  "grep -q '^#.*#67' '$KIT/tests/owner_topic.sh' && grep -q '^#.*#67' '$KIT/tests/agent_per_role.sh'"
-# The #45 frozen renders (45-github-render.*, 67-soul-delta.*) and their checks went with #59
-# step 2: the GitHub render is checked in Go (internal/render).
+# The frozen renders the #67 render refreshed (render.before-38.sha256, render.before-54/,
+# 45-github-render.*, 67-soul-delta.*) and their checks went with #59 step 2: the render is
+# checked in Go (internal/render).

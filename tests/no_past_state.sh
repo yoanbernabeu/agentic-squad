@@ -3,26 +3,9 @@
 # last, just before the summary, which provides KIT, TMP, check/ok/ko, $TMP/checks.txt and the
 # rendered example project in $TMP/out.
 #
-# These checks never read the kit's git history themselves. The nested run of AC7 runs the
-# suite in a copy with one commit and no remote; NPS_INNER=1 stops it from recursing.
-#
-# A parallel run of tests/test.sh starts that nested run first (NPS_EARLY=1, then this file is
-# sourced and returns at once), so that it goes along with the outer one; AC7 waits for it, and
-# still compares with every check of the outer run. With TEST_JOBS=1, AC7 runs it itself.
-
-# nps_copy: the kit's files in $TMP/nps/kit, with one commit and no remote; N is its path.
-nps_copy() {
-  N="$TMP/nps/kit"; mkdir -p "$N"
-  (cd "$KIT" && git ls-files -z -co --exclude-standard | xargs -0 tar -cf -) | tar -xf - -C "$N"
-  (cd "$N" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm snapshot)
-  N="$(cd "$N" && pwd)"
-}
-if [ -n "${NPS_EARLY:-}" ]; then
-  nps_copy
-  (cd "$N" && NPS_INNER=1 bash tests/test.sh > "$TMP/nps/inner.raw" 2>&1; echo $? > "$TMP/nps/inner.rc") &
-  NPS_PID=$!
-  return 0
-fi
+# These checks never read the kit's git history themselves. AC7's nested run of the whole suite
+# in a copy with no history and no remote went with #59 step 2: CI's checkout already has no
+# history (one commit), and the scans below (AC1, AC4-AC6) keep any test from reading it.
 
 echo "Tests never compare with the code before their change (#37)"
 NPS="$TMP/nps"; mkdir -p "$NPS"
@@ -176,21 +159,6 @@ if mode == "changelog":
             sys.exit(0)
     sys.exit(1)
 
-if mode == "norm":
-    # norm KIT FILE: check lines only (two spaces then ✓ or ✗), ANSI colour removed, KIT -> <KIT>,
-    # any mktemp -d path -> <TMP>, sorted.
-    kit = sys.argv[2]
-    out = []
-    for l in text(sys.argv[3]).split("\n"):
-        l = re.sub(r"\x1b\[[0-9;]*m", "", l)
-        if not re.match(r"^  [✓✗] ", l):
-            continue
-        l = l.replace(kit, "<KIT>")
-        l = re.sub(r"(/[^/\s'\"]+)*/tmp\.[A-Za-z0-9]{6,}", "<TMP>", l)
-        out.append(l)
-    print("\n".join(sorted(out)))
-    sys.exit(0)
-
 sys.exit(2)
 PY
 nps() { python3 "$NPS/nps.py" "$@"; }
@@ -302,30 +270,8 @@ check "#37 AC11 — docs/bots/review.md Test integrity asks about the code befor
   "nps item '$KIT/docs/bots/review.md' '2. **Test integrity:**' \"\${NPS_W[@]}\" 'tests/fixtures/'"
 check "#37 AC12 — CHANGELOG.md has an entry that links #37" "nps changelog '$KIT/CHANGELOG.md' '$NPS_URL37'"
 
-# --- AC7: last, so the outer list holds every other check -------------------------------------
+# --- AC7: last -------------------------------------------------------------------------------
 check "#37 AC7 — tests/test.sh sources tests/no_past_state.sh last, just before the summary" \
   "[ \"\$(grep -E '^source ' '$KIT/tests/test.sh' | tail -1)\" = 'source \"\$KIT/tests/no_past_state.sh\"' ] && awk '/^source \"\\\$KIT\\/tests\\/no_past_state.sh\"\$/{s=NR} /^echo\$/{if (s) e=NR} END{exit !(s && e && e == s + 2)}' '$KIT/tests/test.sh'"
-if [ -z "${NPS_INNER:-}" ]; then
-  nps_outer_fail=$fail
-  cp "$TMP/checks.txt" "$NPS/outer.raw"
-  if [ -n "${NPS_PID:-}" ]; then
-    wait "$NPS_PID" || true; nps_rc="$(cat "$NPS/inner.rc" 2> /dev/null || echo 1)"
-  else
-    nps_copy
-    if (cd "$N" && NPS_INNER=1 bash tests/test.sh) > "$NPS/inner.raw" 2>&1; then nps_rc=0; else nps_rc=$?; fi
-  fi
-  nps norm "$KIT" "$NPS/outer.raw" > "$NPS/outer.txt"
-  nps norm "$N" "$NPS/inner.raw" > "$NPS/inner.txt"
-  nps_same_rc() { if [ "$nps_outer_fail" = 0 ]; then [ "$nps_rc" = 0 ]; else [ "$nps_rc" != 0 ]; fi; }
-  nps_no_skip() { ! grep 'skipped' "$NPS/inner.raw" | grep -q 'origin/main'; }
-  nps_same_list() { cmp -s "$NPS/outer.txt" "$NPS/inner.txt"; }
-  if ! nps_same_rc || ! nps_no_skip || ! nps_same_list; then
-    echo "    nested run: exit $nps_rc, outer fail=$nps_outer_fail; check lines that differ (< outer, > inner):"
-    diff "$NPS/outer.txt" "$NPS/inner.txt" | grep '^[<>]' | head -20 | sed 's/^/    /' || true
-    grep 'skipped' "$NPS/inner.raw" | grep 'origin/main' | head -5 | sed 's/^/    /' || true
-  fi
-  check "#37 AC7 — bash tests/test.sh gives the same checks and result with no history and no origin/main" \
-    "nps_same_rc && nps_no_skip && nps_same_list"
-fi
 
 cd "$KIT"

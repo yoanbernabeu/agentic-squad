@@ -110,26 +110,9 @@ check "AC12 — docstring lists 'issue-taken -R <repo> --any <labels> [--without
 # prechecks naming factory:blocked (internal/render TestEveryLockingPrecheckTakesItsTopic), and
 # what issue-take does when run (TestTakeLocksTheOldestFreeIssueAndQueuesIt,
 # TestTakeSaysWhenNothingIsFree, TestRuleTakeSkipsNeedsHumanBlockedAndHumanOwned, the issue-take
-# contract table). What stays: the frozen v0.9.0 automations (#63 keeps that snapshot check).
-LB_V09="$KIT/tests/fixtures/automations.v0.9.0.example.yaml"
-cat > "$LB/same.py" <<'PY'
-import sys, yaml
-a = yaml.safe_load(open(sys.argv[1]))["automations"]
-b = yaml.safe_load(open(sys.argv[2]))["automations"]
-# #35 AC4: an eleventh automation, "Stale locks", comes last; the first ten are checked as before.
-assert len(a) == 10 and len(b) == 11, (len(a), len(b))
-for x, y in zip(a, b[:10]):
-    for k in ("bot", "name", "prompt", "trigger"):
-        assert x[k] == y[k], (k, x[k], y[k])
-assert (b[10]["bot"], b[10]["name"]) == ("gatekeeper", "Stale locks"), b[10]
-PY
-# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
-SNAP="$KIT/tests/snapshot_diff.py"
-snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
-f0=$fail
-check "AC21 — the first ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example), the eleventh is gatekeeper's Stale locks (#35)" \
-  "python3 '$LB/same.py' '$LB_V09' '$LB_OUT/automations.yaml'"
-snap_after "$f0" python3 "$SNAP" fields automations.v0.9.0.example.yaml "$LB_V09" "$LB_OUT/automations.yaml" bot name prompt trigger
+# contract table). The first ten automations against the frozen v0.9.0 render
+# (tests/fixtures/automations.v0.9.0.*) went with #59 step 2 too: the golden automations.yaml
+# holds them (internal/render).
 
 # --- AC22-AC28: the text ----------------------------------------------------------------------
 cat > "$LB/text.py" <<'PY'

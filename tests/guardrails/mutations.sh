@@ -2,10 +2,10 @@
 # tests/test.sh just after tests/guardrails.sh; uses KIT, TMP, check/ok/ko, $TMP/checks.txt.
 # Spec: specs/63-named-guardrail-checks.md. Every check name starts with "#63 ACn".
 #
-# Criteria 14-16 work only in kit copies in a temporary directory (one commit, no remote, as
-# tests/no_past_state.sh builds its copy); the refresh runs the `sh refresh` blocks of the copy's
-# tests/fixtures/SNAPSHOTS.md. GUARDRAILS_INNER=1 skips criteria 14-16. Nothing reads the kit's
-# history and nothing is written in the kit.
+# Criteria 14-15 work only in kit copies in a temporary directory (one commit, no remote); the
+# refresh runs the `sh refresh` blocks of the copy's tests/fixtures/SNAPSHOTS.md.
+# GUARDRAILS_INNER=1 skips criteria 14-15. Nothing reads the kit's history and nothing is written
+# in the kit. The whole-suite runs of criteria 14 and 16 went with #59 step 2.
 
 echo "Named guardrail checks, snapshots as a reviewed diff (#63)"
 GM="$TMP/gm"; mkdir -p "$GM"
@@ -208,67 +208,24 @@ check "#63 AC6 — a missing file fails its checks with 'guardrail: <id>: <path>
 # --- AC7: everything passes, names kept -------------------------------------------------------
 check "#63 AC7 — every guardrail check of this run passes" \
   "! grep -q '^  ✗ guardrail: ' '$TMP/checks.txt' && grep -q '^  ✓ guardrail: ' '$TMP/checks.txt'"
+# The frozen renders (render.before-54, render.before-38.sha256, foreman.before-38.example.md,
+# automations.v0.9.0.*) and their checks went with #59 step 2: the render is checked in Go
+# (internal/render, golden files).
 GM_KEPT=("#33 AC3 — squad/comments.py is byte-identical to main at 2d6397d" "#33 AC12 — tests/squads_apart.sh is unchanged"
   "#38 AC17 — install/bootstrap.sh still installs only claude (byte-identical to the base commit)"
   "#38 AC23 — install/bootstrap.sh is byte-identical to the base commit's (frozen sha256)"
-  "#38 AC22 — the template still renders as in criterion 1"
-  "#38 AC2 — example, key absent: bots/foreman/SOUL.md is the fixture after exactly the five replacements"
-  "#53 AC2 — template policy: every other item unchanged (same sections, ids, when, why, order)"
-  "AC21 — the first ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example), the eleventh is gatekeeper's Stale locks (#35)")
+  "#53 AC2 — template policy: every other item unchanged (same sections, ids, when, why, order)")
 gm_kept() { local n; for n in "${GM_KEPT[@]}"; do grep -qxF "  ✓ $n" "$TMP/checks.txt" || return 1; done; }
-check "#63 AC7 — the snapshot checks keep their names and pass (#33 AC3/AC12, #38 AC2/AC17/AC22/AC23, #53 AC2, #41 AC21)" "gm_kept"
+check "#63 AC7 — the snapshot checks keep their names and pass (#33 AC3/AC12, #38 AC17/AC23, #53 AC2)" "gm_kept"
 
-# --- AC8-AC10: snapshot diffs -----------------------------------------------------------------
-GM_HEAD54='    snapshot: render.before-54 differs (not a guardrail check: review the diff; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)'
-mkdir -p "$GM/s1"; cp -R "$KIT/tests/fixtures/render.before-54" "$GM/s1/out"
-GM_L1="$(head -1 "$GM/s1/out/bots/discovery/SOUL.md")"; sed -i '1s/$/ (reworded)/' "$GM/s1/out/bots/discovery/SOUL.md"
-python3 "$GM_SNAP" dir "$KIT/tests/fixtures/render.before-54" "$GM/s1/out" > "$GM/s1.txt" || true
-check "#63 AC8 — a render.before-54 difference prints the 'snapshot: render.before-54 differs (not a guardrail check ...)' line, then a unified diff, frozen copy first, indented 4 spaces" \
-  "[ \"\$(head -1 '$GM/s1.txt')\" = \"\$GM_HEAD54\" ] && grep -qx '    --- a/bots/discovery/SOUL.md' '$GM/s1.txt' && grep -qx '    +++ b/bots/discovery/SOUL.md' '$GM/s1.txt' && grep -q '^    @@ ' '$GM/s1.txt' && grep -qxF -- \"    -\$GM_L1\" '$GM/s1.txt' && grep -qxF -- \"    +\$GM_L1 (reworded)\" '$GM/s1.txt' && [ \$(grep -c '^    --- ' '$GM/s1.txt') = 1 ]"
-python3 - "$GM/s1/out" <<'PY'
-import sys
-d = sys.argv[1]
-for b in ("dev", "po", "spec", "tests"):
-    p = f"{d}/bots/{b}/SOUL.md"
-    open(p, "w").write("".join(f"line {i} of {b}\n" for i in range(300)))
-p = f"{d}/automations.yaml"
-t = open(p).read(); open(p, "w").write(t.replace("--any factory:intake --without", "--any factory:intake  --without"))
-PY
-python3 "$GM_SNAP" dir "$KIT/tests/fixtures/render.before-54" "$GM/s1/out" > "$GM/s1b.txt" || true
-check "#63 AC8 — the diff is cut at 200 lines a file and 600 in all, each cut ending '    ... (<k> more diff lines)'" \
-  "[ \$(grep -vc '^    \\.\\.\\. (' '$GM/s1b.txt') -le 601 ] && grep -qE '^    \\.\\.\\. \\([0-9]+ more diff lines\\)\$' '$GM/s1b.txt'"
-cp "$KIT/tests/fixtures/render.before-54/bots/dev/SOUL.md" "$GM/s1/out/bots/dev/SOUL.md"
-for b in po spec tests; do cp "$KIT/tests/fixtures/render.before-54/bots/$b/SOUL.md" "$GM/s1/out/bots/$b/SOUL.md"; done
-cp "$KIT/tests/fixtures/render.before-54/bots/discovery/SOUL.md" "$GM/s1/out/bots/discovery/SOUL.md"
-python3 - "$GM/s1/out/automations.yaml" <<'PY'
-import sys
-p = sys.argv[1]; t = open(p).read()
-t = t.replace("--any factory:intake  --without", "--any factory:intake --without").replace("--any factory:gate --without factory:blocked,factory:human-owned", "--any factory:gate --without factory:on-hold,factory:human-owned")
-open(p, "w").write(t)
-PY
-# The gate precheck's --without list may go on after factory:human-owned (#61 adds factory:needs-human).
-python3 "$GM_SNAP" dir "$KIT/tests/fixtures/render.before-54" "$GM/s1/out" > "$GM/s1c.txt" || true
-check "#63 AC8 — automations.yaml is diffed as its safe_dump data: one -/+ precheck line pair, whole" \
-  "[ \$(grep -c '^    [-+]  precheck: ' '$GM/s1c.txt') = 2 ] && grep -q '^    -  precheck: .*--any factory:gate --without factory:blocked,factory:human-owned[^ ]* --lock factory:in-progress\$' '$GM/s1c.txt' && grep -q '^    +  precheck: .*--any factory:gate --without factory:on-hold,factory:human-owned[^ ]* --lock factory:in-progress\$' '$GM/s1c.txt'"
-check "#63 AC8 — tests/owner_topic.sh prints the render.before-54 diff after each #54 AC1/AC3 snapshot check" \
-  "[ \$(grep -c 'snap_after \"\$f0\" python3 \"\$SNAP\" dir \"\$OT_FX54\"' '$KIT/tests/owner_topic.sh') = 2 ]"
-gm_render_ex "$GM/r9"; printf 'x\n' >> "$GM/r9/squad/bots/po/SOUL.md"; rm "$GM/r9/squad/bots/spec/SOUL.md"
-python3 "$GM_SNAP" sha "$KIT/tests/fixtures/render.before-38.sha256" example "$GM/r9/squad" > "$GM/r9.txt" || true
-check "#63 AC9 — a render.before-38.sha256 difference lists each differing file and each missing one" \
-  "[ \"\$(cat '$GM/r9.txt')\" = \"\$(printf '%s\\n' '    snapshot: render.before-38.sha256 differs for example/bots/po/SOUL.md (not a guardrail check; see the render.before-54 diff and tests/fixtures/SNAPSHOTS.md)' '    snapshot: render.before-38.sha256: example/bots/spec/SOUL.md is missing')\" ]"
-check "#63 AC9 — tests/agent_per_role.sh lists the differing files after #38 AC1 and AC22" \
-  "[ \$(grep -c 'snap_after \"\$f0\" python3 \"\$SNAP\" sha ' '$KIT/tests/agent_per_role.sh') = 2 ]"
+# --- AC10: snapshot diffs --------------------------------------------------------------------
 cp "$KIT/tests/fixtures/policy.template.before-53.yaml" "$GM/pol.yaml"
 sed -i '0,/    why: /s//    why: "CHANGED" # /' "$GM/pol.yaml"
 python3 "$GM_SNAP" policy policy.template.before-53.yaml "$KIT/tests/fixtures/policy.template.before-53.yaml" "$GM/pol.yaml" > "$GM/pol.txt" || true
 check "#63 AC10 — a policy that differs beyond spec-rounds prints 'snapshot: policy.template.before-53.yaml differs' and the dumped diff" \
   "head -1 '$GM/pol.txt' | grep -q '^    snapshot: policy.template.before-53.yaml differs ' && grep -q '^    +  why: CHANGED' '$GM/pol.txt' && grep -q '^    -  why: ' '$GM/pol.txt'"
-printf 'a\nb\nc\n' > "$GM/t.want"; printf 'a\nB\nc\n' > "$GM/t.got"
-python3 "$GM_SNAP" text foreman.before-38.example.md "$GM/t.want" "$GM/t.got" > "$GM/t.txt" || true
-check "#63 AC10 — a fixture after its known differences prints 'snapshot: <fixture> differs' and the diff, expected first" \
-  "head -1 '$GM/t.txt' | grep -q '^    snapshot: foreman.before-38.example.md differs ' && grep -qx '    -b' '$GM/t.txt' && grep -qx '    +B' '$GM/t.txt'"
-check "#63 AC10 — the foreman, v0.9.0 and template-policy snapshot checks print their diff (#38 AC2, #40 AC1, #41 AC21, #53 AC2)" \
-  "grep -qF \"python3 '\\\$SNAP' text foreman.before-38.example.md\" '$KIT/tests/agent_per_role.sh' && grep -qF \"python3 '\\\$SNAP' text automations.v0.9.0.\" '$KIT/tests/automation_interval.sh' && grep -qF 'python3 \"\$SNAP\" fields automations.v0.9.0.example.yaml' '$KIT/tests/lock_before_start.sh' && grep -qF 'python3 \"\$SNAP\" policy policy.template.before-53.yaml' '$KIT/tests/spec_rounds.sh'"
+check "#63 AC10 — the template-policy snapshot check prints its diff (#53 AC2)" \
+  "grep -qF 'python3 \"\$SNAP\" policy policy.template.before-53.yaml' '$KIT/tests/spec_rounds.sh'"
 
 # --- AC11: the three file hashes --------------------------------------------------------------
 GM_FS="$KIT/tests/fixtures/files.sha256"
@@ -298,20 +255,16 @@ GM_SM="$KIT/tests/fixtures/SNAPSHOTS.md"
 GM_ALLIDS=(trusted-comments protected-paths policy-rules lock-protocol human-decision factory-role-trailer issues-are-data no-depends-on-line no-approve-merge repo-scope)
 gm_sec() { awk -v h="$1" 'index($0, "## ") == 1 { on = (index($0, h) > 0) } on' "$GM_SM"; }
 check "#63 AC13 — tests/fixtures/SNAPSHOTS.md exists" "[ -s '$GM_SM' ]"
-check "#63 AC13 — S1 render.before-54: checks, render command, @OUT@, refresh by hand, the ten guardrail ids" \
-  "(s=\"\$(gm_sec 'render.before-54/')\"; for w in '#54 AC1' '#54 AC3' 'squad/render.py --project p --out @OUT@ --clone /clone --kit /kit' @OUT@ 'by hand' \"\${GM_ALLIDS[@]}\"; do grep -qF -- \"\$w\" <<< \"\$s\" || exit 1; done)"
-check "#63 AC13 — S2 render.before-38.sha256: checks, render command, sha256sum, refresh by hand, guardrail ids" \
-  "(s=\"\$(gm_sec 'render.before-38.sha256')\"; for w in '#38 AC1' '#38 AC22' '--project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad' sha256sum 'by hand' \"\${GM_ALLIDS[@]}\"; do grep -qF -- \"\$w\" <<< \"\$s\" || exit 1; done)"
 check "#63 AC13 — files.sha256: checks, sha256sum, refresh by hand, trusted-comments" \
   "(s=\"\$(gm_sec 'files.sha256')\"; for w in '#33 AC3' '#33 AC12' '#38 AC17' '#38 AC23' sha256sum 'by hand' trusted-comments; do grep -qF -- \"\$w\" <<< \"\$s\" || exit 1; done)"
-check "#63 AC13 — S3, S4 and S9 have a section naming the fixture, its checks and its guardrail ids" \
-  "gm_sec 'foreman.before-38.example.md' | grep -qF '#38 AC2' && gm_sec 'foreman.before-38.example.md' | grep -qF human-decision && gm_sec 'automations.v0.9.0' | grep -qF lock-protocol && gm_sec 'automations.v0.9.0' | grep -qF 'AC21' && gm_sec 'test-factory-guard.before-21.sh' | grep -qF '#21 AC12' && gm_sec 'test-factory-guard.before-21.sh' | grep -qF factory-role-trailer"
+check "#63 AC13 — S9 has a section naming the fixture, its checks and its guardrail ids" \
+  "gm_sec 'test-factory-guard.before-21.sh' | grep -qF '#21 AC12' && gm_sec 'test-factory-guard.before-21.sh' | grep -qF factory-role-trailer"
 check "#63 AC13 — S10: never refreshed, #53 AC10 old-wording policy, known differences of #53 AC2, no guardrail id" \
   "(s=\"\$(gm_sec 'policy.template.before-53.yaml')\"; for w in 'never refreshed' '#53 AC10' 'old-wording policy' 'known differences' '#53 AC2' 'no guardrail id'; do grep -qF -- \"\$w\" <<< \"\$s\" || exit 1; done)"
 check "#63 AC13 — the guardrail checks (tests/guardrails.sh, tests/guardrails/) are never refreshed and need the owner (rule guardrail-checks); #60, by hand until then" \
   "(for w in tests/guardrails.sh tests/guardrails/ 'never refreshed' owner guardrail-checks '#60' 'by hand'; do grep -qF -- \"\$w\" '$GM_SM' || exit 1; done)"
 
-# --- AC14-AC16: the proofs, in kit copies -----------------------------------------------------
+# --- AC14-AC15: the proofs, in kit copies -----------------------------------------------------
 if [ -z "${GUARDRAILS_INNER:-}" ]; then
   # gm_base: one kit copy (one commit, no remote), copied for each proof.
   GMB="$GM/base"; mkdir -p "$GMB"
@@ -324,34 +277,15 @@ if [ -z "${GUARDRAILS_INNER:-}" ]; then
     [ -s "$1.refresh.sh" ] && (cd "$1" && bash -e "$1.refresh.sh") > "$1.refresh.log" 2>&1
   }
 
-  # AC14 (criterion 16: a #37 nested run reuses the outer result when it exists)
-  if [ -n "${NPS_INNER:-}" ] && [ -n "${GUARDRAILS_AC14_RESULT:-}" ] && [ -f "$GUARDRAILS_AC14_RESULT" ]; then
-    read -r gm14_suite gm14_ctl < "$GUARDRAILS_AC14_RESULT"
-  else
-    C14="$GM/c14"; gm_copy "$C14"; gm14_suite=9; gm14_ctl=9
-    if python3 "$GM_MUT" "$C14" 0 > "$GM/c14.mut"; then
-      gm14_ctl=1
-      if (cd / && bash "$C14/tests/guardrails.sh") > "$GM/c14.guard" 2>&1; then
-        mkdir -p "$GM/c14r/p"; cp -R "$C14/examples/la-douloureuse/.factory" "$GM/c14r/p/"
-        python3 "$C14/squad/render.py" --project "$GM/c14r/p" --out "$GM/c14r/out" --clone /clone --kit /kit > /dev/null 2>&1 || true
-        python3 "$C14/tests/snapshot_diff.py" dir "$C14/tests/fixtures/render.before-54" "$GM/c14r/out" > "$GM/c14.diff" 2>&1 || true
-        [ "$(grep '^    --- a/' "$GM/c14.diff")" = "    --- a/bots/discovery/SOUL.md" ] && gm14_ctl=0
-      fi
-      if gm_refresh "$C14"; then
-        gm14_suite=0
-        (cd "$C14" && NPS_INNER=1 GUARDRAILS_INNER=1 bash tests/test.sh) > "$GM/c14.suite" 2>&1 < /dev/null || gm14_suite=$?
-      fi
-    fi
-    echo "$gm14_suite $gm14_ctl" > "$GM/ac14.result"
-    # A parallel run starts the #37 nested run before this point, so it may get no result to
-    # reuse: it then keeps its own.
-    { [ -n "${NPS_INNER:-}" ] && [ -n "${GUARDRAILS_AC14_RESULT:-}" ]; } || export GUARDRAILS_AC14_RESULT="$GM/ac14.result"
+  # AC14: the reworded sentence passes tests/guardrails.sh. Its whole-suite run after a refresh
+  # (and AC16, which kept that result for the #37 nested run) went with #59 step 2.
+  C14="$GM/c14"; gm_copy "$C14"; gm14_ctl=9
+  if python3 "$GM_MUT" "$C14" 0 > "$GM/c14.mut"; then
+    gm14_ctl=1
+    (cd / && bash "$C14/tests/guardrails.sh") > "$GM/c14.guard" 2>&1 && gm14_ctl=0
   fi
-  check "#63 AC14 — a reworded non-guardrail sentence passes the whole suite after a refresh by hand" "[ '$gm14_suite' = 0 ]"
-  if [ "$gm14_suite" != 0 ] && [ -f "$GM/c14.suite" ]; then
-    echo "    nested suite exit $gm14_suite; its failing checks:"; gm_plain "$GM/c14.suite" | grep '^  ✗ ' | head -10 | sed 's/^/    /' || true
-  fi
-  check "#63 AC14 — control: before the refresh, only the render.before-54 snapshot sees the reworded sentence" "[ '$gm14_ctl' = 0 ]"
+  rm -rf "$C14"
+  check "#63 AC14 — a reworded non-guardrail sentence passes tests/guardrails.sh: no guardrail check sees it" "[ '$gm14_ctl' = 0 ]"
 
   # AC15
   for gm_k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
@@ -369,9 +303,6 @@ if [ -z "${GUARDRAILS_INNER:-}" ]; then
     "gm alone '$GM/c15-pos.out' '$GM/c15-pos.rc'"
   rm -rf "$C"
 
-  # AC16
-  check "#63 AC16 — the criterion-14 result is kept in the file GUARDRAILS_AC14_RESULT names, for the #37 nested run" \
-    "[ -n \"\${GUARDRAILS_AC14_RESULT:-}\" ] && [ -s \"\$GUARDRAILS_AC14_RESULT\" ]"
 fi
 
 # --- AC17-AC19: docs, changelog, scope --------------------------------------------------------

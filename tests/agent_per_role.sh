@@ -3,21 +3,11 @@
 # tests/no_past_state.sh. Uses KIT, TMP and check/ok/ko from tests/test.sh.
 # Spec: specs/38-agent-model-per-role.md. Every check name starts with "#38 ACn".
 #
-# "Before this change" is only the frozen copies in tests/fixtures/ (render.before-38.sha256,
-# foreman.before-38.example.md), produced once by the squad/render.py of the base commit, and
-# the base stdout lines written below and the install/bootstrap.sh sha256 in
-# tests/fixtures/files.sha256, as produced. #41
-# changes every role SOUL and automations.yaml on purpose (the precheck takes the topic), so
-# render.before-38.sha256 was refreshed once from the squad/render.py of #41, as produced. #45
-# changes every role SOUL on purpose (the forge helper's new verbs, held by #45 AC23), so its
-# role SOUL lines were refreshed once from the squad/render.py of #45, as produced. #62
-# changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
-# checks), so their 12 lines were refreshed once from the squad/render.py of #62, as produced. #61
-# changes them again (every input-label precheck also skips factory:needs-human), so it was
-# refreshed once more from the squad/render.py of #61, as produced. #67
-# changes the po, gatekeeper and release SOULs on purpose (the split of large topics, held by
-# #67 AC27), so their 9 lines (three profiles) are refreshed once from the squad/render.py of
-# #67, as produced.
+# "Before this change" is the base stdout lines written below and the install/bootstrap.sh
+# sha256 in tests/fixtures/files.sha256, as produced. The frozen renders of the base commit
+# (render.before-38.sha256, foreman.before-38.example.md) went with #59 step 2: the render is
+# checked in Go (internal/render, golden files), and AC1 compares each roles form that sets
+# nothing with the render without the key.
 
 echo "Agent and model per role (#38)"
 AP="$TMP/ap"; mkdir -p "$AP/r" "$AP/run" "$AP/sum"
@@ -142,14 +132,13 @@ PY
 ap_py() { python3 "$AP/cmp.py" "$@"; }
 
 # --- AC1: no override, byte-for-byte as the base commit --------------------------------------
-check "#38 AC1 — the base manifest is committed: 30 lines, sha256sum format, the three profiles" \
-  "[ \$(wc -l < '$AP_FX/render.before-38.sha256') -eq 30 ] && [ \$(grep -cE '^[0-9a-f]{64}  (example|template|prefixed)/(automations\.yaml|bots/[a-z-]+/SOUL\.md)\$' '$AP_FX/render.before-38.sha256') -eq 30 ] && ! grep -q foreman '$AP_FX/render.before-38.sha256'"
-# ap_manifest <case> <profile>: the case's squad/ matches the manifest's lines for that profile.
-ap_manifest() {
-  local c="$AP/sum/$1"; rm -rf "$c"; mkdir -p "$c"
-  ln -s "$AP/r/$1/squad" "$c/$2"
-  grep -E "  $2/" "$AP_FX/render.before-38.sha256" > "$c/want.sha256"
-  [ "$(wc -l < "$c/want.sha256")" -eq 10 ] && (cd "$c" && sha256sum -c --strict --quiet want.sha256)
+# ap_same <case> <reference case> <profile>: automations.yaml and the nine role SOULs (no
+# foreman) of both renders are byte-identical.
+ap_same() {
+  local x="" r; [ "$3" = prefixed ] && x="ld-"
+  for r in automations.yaml $(for r in dev discovery gatekeeper po release review spec spec-review tests; do echo "bots/$x$r/SOUL.md"; done); do
+    cmp -s "$AP/r/$2/squad/$r" "$AP/r/$1/squad/$r" || return 1
+  done
 }
 ap_bots() {
   local want="" b p=""; [ "$2" = prefixed ] && p="ld-"
@@ -167,10 +156,8 @@ for base in example template prefixed; do
     [ "$base" = template ] && { label="${label//claude-opus-5-5/claude-opus-5-6}"; extra="${extra//claude-opus-5-5/claude-opus-5-6}"; }
     ap_render "ac1-$base-$k" "$base" "$extra"
     v="AP_BASE_OUT_$base"
-    f0=$fail
-    check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the base manifest" \
-      "ap_ok ac1-$base-$k && ap_manifest ac1-$base-$k $base"
-    snap_after "$f0" python3 "$SNAP" sha "$AP_FX/render.before-38.sha256" "$base" "$AP/r/ac1-$base-$k/squad"
+    if [ $k -gt 1 ]; then check "#38 AC1 — $base, $label: automations.yaml and the nine role SOULs match the render with no roles key" \
+      "ap_ok ac1-$base-$k && ap_ok ac1-$base-1 && ap_same ac1-$base-$k ac1-$base-1 $base"; fi
     check "#38 AC1 — $base, $label: bots/ holds exactly the ten bot folders of the base commit" \
       "ap_ok ac1-$base-$k && ap_bots ac1-$base-$k $base"
     check "#38 AC1 — $base, $label: exit 0 and stdout is exactly the base stdout line" \
@@ -179,11 +166,8 @@ for base in example template prefixed; do
 done
 
 # --- AC2: the foreman's SOUL, five known changes ----------------------------------------------
-check "#38 AC2 — the foreman fixture is committed" "[ -s '$AP_FX/foreman.before-38.example.md' ]"
-f0=$fail
-check "#38 AC2 — example, key absent: bots/foreman/SOUL.md is the fixture after exactly the five replacements" \
-  "ap_ok ac1-example-1 && ap_py foreman '$AP_FX/foreman.before-38.example.md' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' '$AP_KITP' Yoan squad"
-snap_after "$f0" eval "ap_py foreman '$AP_FX/foreman.before-38.example.md' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' '$AP_KITP' Yoan squad '$AP/foreman.want' >/dev/null 2>&1; python3 '$SNAP' text foreman.before-38.example.md '$AP/foreman.want' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)'"
+check "#38 AC2 — example, key absent: the foreman holds the five after-texts" \
+  "ap_ok ac1-example-1 && ap_py after '$(ap_f ac1-example-1 bots/foreman/SOUL.md)' '$AP_KITP' Yoan squad"
 check "#38 AC2 — template, key absent: the foreman holds the five after-texts with its own values" \
   "ap_ok ac1-template-1 && ap_py after '$(ap_f ac1-template-1 bots/foreman/SOUL.md)' '$AP_KITP' Alex squad"
 check "#38 AC2 — prefixed example, key absent: the foreman (ld-foreman) holds the five after-texts" \
@@ -215,10 +199,8 @@ check "#38 AC17 — install/bootstrap.sh installs Claude Code and no other agent
 
 
 # --- AC22: the template -----------------------------------------------------------------------
-f0=$fail
-check "#38 AC22 — the template still renders as in criterion 1" \
-  "ap_ok ac1-template-1 && ap_manifest ac1-template-1 template && [ \"\$(cat '$AP/run/ac1-template-1/stdout')\" = \"\$AP_BASE_OUT_template\" ]"
-snap_after "$f0" python3 "$SNAP" sha "$AP_FX/render.before-38.sha256" template "$AP/r/ac1-template-1/squad"
+# "The template still renders as in criterion 1" compared with the frozen manifest: it went with
+# #59 step 2 (the template's render is the Go golden files' default profile).
 
 # --- AC23: the server default model stays the top-level model ---------------------------------
 f0=$fail

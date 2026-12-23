@@ -4,29 +4,16 @@
 # tests/forge_helper.sh. Uses KIT, TMP and check/ok/ko.
 # Spec: specs/54-owner-topic-auto-go.md. No network. Every check name starts with "#54 ACn".
 #
-# "As today" (criterion 1) is read from a frozen copy of today's render, committed under
-# tests/fixtures/render.before-54/ (as #30 does): the example profile rendered with
-# --clone /clone --kit /kit, the --out path written @OUT@. No test reads the kit's history.
-# #62 changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
-# checks), so those four files of the fixture were refreshed once from the render of #62, as
-# produced, with the same profile and arguments; every other file of the fixture is unchanged.
-# #61 changes the role SOULs, automations.yaml and FLOW.md on purpose (every input-label
-# precheck also skips factory:needs-human), so the copy was refreshed once from the
-# squad/render.py of #61, as produced.
-# #67 changes the po, gatekeeper and release SOULs and labels.yaml on purpose (the split of
-# large topics, held by #67 AC27): bots/{po,gatekeeper,release}/SOUL.md and labels.yaml of
-# render.before-54/ are refreshed once from the squad/render.py of #67, as produced.
+# "As today" (criterion 1), every "off" form against the render with no key, is in Go since #59
+# step 2 (internal/render TestOwnerTopicsOffRendersAsWithoutTheKey). Its frozen copy
+# (tests/fixtures/render.before-54/) went with #59 step 2 too. No test reads the kit's history.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r"
-OT_FX54="$KIT/tests/fixtures/render.before-54"
 OT_EX="$KIT/examples/la-douloureuse/.factory"
 OT_REPO=yoanbernabeu/la-douloureuse
 OT_OWNER=Yoan
 OT_DESC='Added by the owner, by hand: my own topic (po may skip the Go)'
-# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
-SNAP="$KIT/tests/snapshot_diff.py"
-snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
 
 # --- Policies and renders ---------------------------------------------------------------------
 # ot_pol.py <src policy> <dst policy> <mode> [values...]: the example policy edited per case.
@@ -117,27 +104,9 @@ else:
 PY
 
 # --- AC1: off renders exactly as before ------------------------------------------------------
-OT_OFF="noKey:asis false:key=false null:key=null template:delete empty:empty noalways:noalways norule:norule alwaysstr:alwaysstr extrastr:extrastr"
-OT_OFF_LABEL_noKey="policy as shipped (no key)"
-for c in $OT_OFF; do
-  n="${c%%:*}"; m="${c#*:}"
-  if [ "${m%%=*}" = key ]; then ot_render "off-$n" key "${m#*=}"; else ot_render "off-$n" "$m"; fi
-done
-ot_lbl() { case "$1" in
-  noKey) echo "policy as shipped (no key)" ;; false) echo "skip_for_owner_topics: false" ;;
-  null) echo "skip_for_owner_topics: null" ;; template) echo "no .factory/policy.yaml (template used)" ;;
-  empty) echo "empty policy.yaml" ;; noalways) echo "no always section" ;;
-  norule) echo "no product-go-no-go rule" ;; alwaysstr) echo 'always: "none"' ;;
-  extrastr) echo "always with an extra string item" ;; esac; }
-check "#54 AC1 — the frozen copy of today's render is committed under tests/fixtures/render.before-54" \
-  "[ -s '$OT_FX54/bots/po/SOUL.md' ] && [ -s '$OT_FX54/labels.yaml' ] && [ -s '$OT_FX54/automations.yaml' ] && [ -s '$OT_FX54/FLOW.md' ] && [ \$(ls -d '$OT_FX54'/bots/*/ | wc -l) -eq 10 ]"
-for c in $OT_OFF; do
-  n="${c%%:*}"
-  f0=$fail
-  check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render" \
-    "python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/off-$n'"
-  snap_after "$f0" python3 "$SNAP" dir "$OT_FX54" "$OT/r/off-$n"
-done
+# Every off form renders as the policy as shipped (no key): in Go (see the header). The render
+# with no key stays, for the po checks below.
+ot_render off-noKey asis
 
 # --- The render with the key on -----------------------------------------------------------
 # What on and off change in the render (AC1's other checks, AC2, AC3's refusals, AC4's label,
@@ -148,13 +117,9 @@ ot_render on key true
 OFF="$OT/r/off-noKey"; ON="$OT/r/on"
 
 # --- AC3: "off" unquoted is false ------------------------------------------------------------
-# The invalid values, true written as yes and two product-go-no-go items: internal/render
-# TestOwnerTopicsBadValuesWriteNothing and TestOwnerTopicsOnChangesOnlyThePoAndTheLabels (#59).
-ot_render offw key off
-f0=$fail
-check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render" \
-  "ot_rok offw && python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/offw'"
-snap_after "$f0" python3 "$SNAP" dir "$OT_FX54" "$OT/r/offw"
+# The invalid values, true written as yes, off written unquoted and two product-go-no-go items:
+# internal/render TestOwnerTopicsBadValuesWriteNothing, TestOwnerTopicsOnChangesOnlyThePoAndTheLabels
+# and TestOwnerTopicsOffRendersAsWithoutTheKey (#59).
 
 # --- The fake gh ------------------------------------------------------------------------------
 # Logs its argv in $OT_LOG (one argument per line, then `---END---`). The fixture is chosen by the

@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Readable output for a failing snapshot check (#63, criteria 8-11). Not a guardrail check.
+"""Readable output for a failing snapshot check (#63, criteria 10-11; the render
+snapshots of criteria 8-9 went with #59 step 2, the render is checked in Go). Not a guardrail check.
 
-  dir FIXDIR OUT                  render.before-54: diff of every differing file (criterion 8)
-  sha MANIFEST PROFILE SQUADDIR   render.before-38.sha256: the files whose hash differs (criterion 9)
-  text NAME WANT GOT              a fixture after its known differences, against the render (criterion 10)
-  fields NAME FIX GOT KEY...      automations.yaml: only KEY of each automation, in order (criterion 10)
   policy NAME FIX GOT             a template policy, without its spec-rounds item (criterion 10, S10)
   file KIT PATH                   PATH's sha256 against its line in tests/fixtures/files.sha256 (criterion 11)
 
@@ -32,16 +29,6 @@ def dump(data):
     return yaml.safe_dump(data, sort_keys=False, width=1000, allow_unicode=True)
 
 
-def sub(x, out):
-    if isinstance(x, str):
-        return x.replace(out, "@OUT@")
-    if isinstance(x, list):
-        return [sub(y, out) for y in x]
-    if isinstance(x, dict):
-        return {k: sub(y, out) for k, y in x.items()}
-    return x
-
-
 def diffs(pairs):
     """pairs: (name, want text or None, got text or None). Prints the unified diffs, 200 lines a
     file and 600 in all at most. Returns whether any pair differs."""
@@ -67,50 +54,10 @@ def diffs(pairs):
 
 
 mode, args = sys.argv[1], sys.argv[2:]
-if mode == "dir":
-    fix, out = args
-    names = set()
-    for root in (fix, out):
-        if os.path.isdir(os.path.join(root, "bots")):
-            names |= {os.path.join("bots", b, "SOUL.md") for b in os.listdir(os.path.join(root, "bots"))}
-    pairs = []
-    for rel in sorted(names) + ["labels.yaml", "automations.yaml", "FLOW.md"]:
-        w, g = read(os.path.join(fix, rel)), read(os.path.join(out, rel))
-        if g is not None:
-            g = g.replace(out, "@OUT@")
-        if rel == "automations.yaml":
-            try:
-                w = None if w is None else w.split("\n", 1)[0] + "\n" + dump(yaml.safe_load(w))
-                g = None if g is None else g.split("\n", 1)[0] + "\n" + dump(sub(yaml.safe_load(g), out))
-            except yaml.YAMLError:
-                pass
-        pairs.append((rel, w, g))
-    if any(w != g for _, w, g in pairs):
-        print(f"    snapshot: render.before-54 differs ({REFRESH})")
-        diffs(pairs)
-        sys.exit(1)
-elif mode == "sha":
-    manifest, profile, squad = args
-    bad = False
-    for line in open(manifest, encoding="utf-8").read().splitlines():
-        h, _, path = line.partition("  ")
-        if not path.startswith(profile + "/"):
-            continue
-        p = os.path.join(squad, path[len(profile) + 1:])
-        if not os.path.isfile(p):
-            print(f"    snapshot: render.before-38.sha256: {path} is missing")
-            bad = True
-        elif hashlib.sha256(open(p, "rb").read()).hexdigest() != h:
-            print(f"    snapshot: render.before-38.sha256 differs for {path} (not a guardrail check; see the render.before-54 diff and tests/fixtures/SNAPSHOTS.md)")
-            bad = True
-    sys.exit(1 if bad else 0)
-elif mode in ("text", "fields", "policy"):
+if mode == "policy":
     name, want, got = args[:3]
     w, g = read(want), read(got)
-    if mode == "fields" and w is not None and g is not None:
-        keys = args[3:]
-        w, g = (dump([{k: a.get(k) for k in keys} for a in yaml.safe_load(x)["automations"]]) for x in (w, g))
-    if mode == "policy" and w is not None and g is not None:
+    if w is not None and g is not None:
         def strip(x):
             d = yaml.safe_load(x)
             return dump({s: [i for i in v if not (isinstance(i, dict) and i.get("id") == "spec-rounds")]
