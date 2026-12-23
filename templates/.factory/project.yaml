@@ -31,16 +31,29 @@ lock_timeout_hours: 6             # whole hours; 0 turns the check off
 # --- The agents ---------------------------------------------------------------
 agent: claude                     # the default agent CLI for every role and its workers (`orca agent installed` lists them)
 model: claude-opus-5-5            # the default model for every role and its workers
-# Optional: another agent or model per role (dev, discovery, gatekeeper, po, release, review, spec,
+# Another agent or model per role (dev, discovery, gatekeeper, po, release, review, spec,
 # spec-review, tests; never the foreman). What is left out falls back to the values above; workers
 # fall back to their role's bot. A role whose agent changes needs a model that agent runs.
-# roles:
-#   review:                       # its bot, its automation and its workers
-#     model: claude-fable-5-2
-#   gatekeeper:
-#     model: claude-haiku-5-5     # both gatekeeper automations
+# The default below keeps the strongest model where the work is hardest to get right (spec, tests,
+# dev, which fall back to `model`), a mid-size model for the two reviews and a small one for the
+# roles that mostly read labels and follow a script. To put every role back on `model`, delete
+# the whole `roles:` block.
+roles:
+  spec-review:
+    model: claude-sonnet-5-5
+  review:
+    model: claude-sonnet-5-5
+  gatekeeper:
+    model: claude-haiku-5-5       # both gatekeeper automations
+  po:
+    model: claude-haiku-5-5
+  discovery:
+    model: claude-haiku-5-5
+  release:
+    model: claude-haiku-5-5
+# Other forms: `workers:` changes only the workers a role starts, its bot keeps its own model.
 #   dev:
-#     workers:                    # only the workers dev starts; the dev bot keeps the defaults
+#     workers:
 #       agent: codex
 #       model: gpt-5.5
 
