@@ -73,7 +73,19 @@ smoke check per forge that `SQUAD_FORGE_PYTHON=1` still runs `forge.py`'s own co
 `forge.py` hands every call over to `bin/squad` next to it (an argv list, its exit code passed
 through, its home set to that folder) when that file is there and starts; otherwise, and with `SQUAD_FORGE_PYTHON=1`, it runs
 its own code. render.py copies `<kit>/bin/squad` into each squad's home (and removes the home's
-when the kit has none). `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1`, so a binary you built in
+when the kit has none).
+
+`squad render` is the port of `render.sh` and `render.py` (`internal/render`, `internal/pyyaml`
+for PyYAML's YAML 1.1 types and its `safe_dump` output). `render.sh` hands its whole work over to
+`<kit>/bin/squad render`, and `render.py` every call, when that binary has `render`; otherwise,
+and with `SQUAD_RENDER_PYTHON=1`, they run their own code. Its tests: table-driven checks of every
+invalid profile, named tests for each rule, and golden files of a few reference profiles in
+`internal/render/testdata/golden`. After a change to a SOUL, `automations.yaml` or `labels.yaml`,
+write them again and review the diff:
+
+```sh
+go test ./internal/render -update
+``` `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1`, so a binary you built in
 `bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the
 update with fake release files.
 

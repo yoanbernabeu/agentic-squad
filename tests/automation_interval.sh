@@ -9,7 +9,6 @@ AI_FX="$KIT/tests/fixtures"
 AI_CLONE=/home/orca/projects/la-douloureuse
 AI_KITP=/home/orca/agentic-squad
 AI_R=yoanbernabeu/la-douloureuse
-AI_ALLOWED="1 2 3 4 5 6 10 12 15 20 30 60"
 
 # --- Rendering --------------------------------------------------------------------------------
 # ai_render <case> <base: example|template|prefixed> [extra project.yaml text]: a fresh, empty
@@ -36,16 +35,6 @@ ai_render() {
   echo "$rc" > "$AI/run/$n/rc"
 }
 ai_ok() { [ "$(cat "$AI/run/$1/rc")" = 0 ] && [ -f "$AI/r/$1/squad/automations.yaml" ]; }
-
-# ai_fails <case> <message after "render: <path>: ">: render failed with exactly that message on
-# stderr (one line, the path being the profile's path) and wrote nothing into --out.
-ai_fails() {
-  local n="$1" msg="$2"
-  [ "$(cat "$AI/run/$n/rc")" != 0 ] || return 1
-  [ ! -e "$AI/r/$n/squad" ] || return 1
-  grep -qxF "render: ld/.factory/project.yaml: $msg" "$AI/run/$n/stderr" ||
-    grep -qxF "render: $AI/r/$n/ld/.factory/project.yaml: $msg" "$AI/run/$n/stderr"
-}
 
 cat > "$AI/cmp.py" <<'PY'
 import os, sys, yaml
@@ -117,35 +106,11 @@ if what == "v090":
     assert fx[j].endswith(SUFFIX), "fixture precheck shape"
     assert got[j] == fx[j][: -len(SUFFIX)] + LOCK + SUFFIX, f"Relay precheck is {got[j]!r}"
     assert got[j] == want, f"Relay precheck is {got[j]!r}"
-elif what == "eleventh":
-    # #35 AC4: rendered, bot name: the eleventh automation is the bot's "Stale locks"
-    d = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))["automations"]
-    assert len(d) == 11, f"{len(d)} automations"
-    name = "Stale locks" if sys.argv[3] == "gatekeeper" else sys.argv[3].split("-")[0] + ": Stale locks"
-    assert d[10]["bot"] == sys.argv[3] and d[10]["name"] == name, d[10]
 elif what == "triggers":
     # rendered, expected triggers in order (comma-separated)
     d = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
     got = [a["trigger"] for a in d["automations"]]
     assert got == sys.argv[3].split(","), f"triggers are {got}"
-elif what == "every":
-    # reference, rendered, cron, eleventh cron: same lines but the trigger lines, the first ten
-    # each the expected cron, the eleventh ("Stale locks", #35 AC6) its own cron
-    ref, got, cron, cron11 = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4], sys.argv[5]
-    want = "  " + yaml.safe_dump({"trigger": cron}, width=200).strip()
-    want11 = "  " + yaml.safe_dump({"trigger": cron11}, width=200).strip()
-    assert len(ref) == len(got), f"{len(got)} lines, the reference has {len(ref)}"
-    trig = [i for i, l in enumerate(ref) if l.startswith("  trigger: ")]
-    assert len(trig) == 11, "reference has not eleven trigger lines"
-    for i in range(len(ref)):
-        if i in trig[:10]:
-            assert got[i] == want, f"line {i + 1} is {got[i]!r}, want {want!r}"
-        elif i == trig[10]:
-            assert got[i] == want11, f"line {i + 1} is {got[i]!r}, want {want11!r}"
-        else:
-            assert got[i] == ref[i], f"line {i + 1} differs: {got[i]!r}"
-    d = yaml.safe_load("\n".join(got))
-    assert [a["trigger"] for a in d["automations"]] == [cron] * 10 + [cron11]
 else:
     raise SystemExit(f"unknown {what}")
 PY
@@ -161,84 +126,26 @@ check "AC1 — the fixtures hold v0.9.0's ten triggers (*/10 Triage, */2 Relay, 
 # #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
 SNAP="$KIT/tests/snapshot_diff.py"
 snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
-AI_FORMS=("absent|" "schedule: (null)|schedule:" "schedule: {}|schedule: {}" "schedule: {every_minutes: null}|schedule: {every_minutes: null}")
+# The other empty forms of the key (null, {}, every_minutes: null), the eleventh automation and
+# the triggers of the render are checked in Go since #59 step 2 (internal/render).
+AI_FORMS=("absent|")
 for base in example template prefixed; do
   if [ $base = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
   k=0
   for form in "${AI_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
     ai_render "ac1-$base-$k" "$base" "$extra"
-    if [ $base = prefixed ]; then gk=ld-gatekeeper; else gk=gatekeeper; fi
     f0=$fail
     check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2), up to the eleventh automation (#35)" \
       "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
     snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
-    check "AC1 — $base, key $label: the eleventh automation is $gk's Stale locks (#35)" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' eleventh '$AI/r/ac1-$base-$k/squad/automations.yaml' $gk"
-    check "AC1 — $base, key $label: the first ten triggers are v0.9.0's, the eleventh */10 (#35)" \
-      "ai_ok ac1-$base-$k && python3 '$AI/cmp.py' triggers '$AI/r/ac1-$base-$k/squad/automations.yaml' '$AI_V09_TRIG,*/10 * * * *'"
   done
 done
 
-# --- AC2: set key, one trigger for all ten ----------------------------------------------------
-ai_render ac2-ref example
-for n in $AI_ALLOWED; do
-  case $n in 1) cron='* * * * *' ;; 60) cron='0 * * * *' ;; *) cron="*/$n * * * *" ;; esac
-  # #35 AC6: the eleventh ("Stale locks") runs every 10 minutes, or every every_minutes when larger.
-  if [ "$n" -le 10 ]; then cron11='*/10 * * * *'; else cron11="$cron"; fi
-  ai_render "ac2-$n" example "schedule: {every_minutes: $n}"
-  check "AC2 — every_minutes: $n → the ten work triggers are '$cron', the eleventh '$cron11' (#35), every other line as with the key absent" \
-    "ai_ok ac2-ref && ai_ok ac2-$n && python3 '$AI/cmp.py' every '$AI/r/ac2-ref/squad/automations.yaml' '$AI/r/ac2-$n/squad/automations.yaml' '$cron' '$cron11'"
-done
-
-# --- AC3: allowed values ----------------------------------------------------------------------
-AI_ONEOF="schedule.every_minutes must be one of 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60, got"
-AI_BAD=("0|0" "-3|-3" "7|7" "45|45" "90|90" "2.5|2.5" "3.0|3.0" "\"3\"|'3'" "\"every 3\"|'every 3'" "true|True" "[3]|[3]")
-k=0
-for pair in "${AI_BAD[@]}"; do
-  k=$((k + 1)); v="${pair%%|*}"; r="${pair#*|}"
-  ai_render "ac3-$k" example "schedule:
-  every_minutes: $v"
-  check "AC3 — every_minutes: $v → render fails with 'must be one of …, got $r' and writes nothing" \
-    "ai_fails ac3-$k \"\$AI_ONEOF $r\""
-done
-
-# --- AC4: shape of the key --------------------------------------------------------------------
-AI_SHAPE="schedule must be a mapping with every_minutes, got"
-ai_render ac4-int example "schedule: 3"
-ai_render ac4-str example "schedule: \"every 3\""
-ai_render ac4-list example "schedule: [3]"
-ai_render ac4-extra example "schedule: {every_minutes: 3, relay: 1}"
-check "AC4 — schedule: 3 → render fails, 'schedule must be a mapping with every_minutes, got 3'" "ai_fails ac4-int \"\$AI_SHAPE 3\""
-check "AC4 — schedule: \"every 3\" (a string) → render fails, 'got 'every 3''" "ai_fails ac4-str \"\$AI_SHAPE 'every 3'\""
-check "AC4 — schedule: [3] (a list) → render fails, 'got [3]'" "ai_fails ac4-list \"\$AI_SHAPE [3]\""
-check "AC4 — schedule: {every_minutes: 3, relay: 1} → render fails, unknown key 'relay' (only every_minutes)" \
-  "ai_fails ac4-extra \"schedule has an unknown key 'relay' (only every_minutes)\""
-
-# --- AC5: same check for --print-home and --claim ---------------------------------------------
-mkdir -p "$AI/r/ac5/ld" "$AI/r/ac5/home" "$AI/r/ac5/claimed"
-cp -R "$KIT/examples/la-douloureuse/.factory" "$AI/r/ac5/ld/"
-printf 'schedule:\n  every_minutes: 7\n' >> "$AI/r/ac5/ld/.factory/project.yaml"
-ai_mode() { # print-home|claim → $AI/run/ac5-<mode>.{rc,err}
-  local rc=0
-  if [ "$1" = print-home ]; then
-    (cd "$AI/r/ac5" && HOME="$AI/r/ac5/home" python3 "$KIT/squad/render.py" --project ld --print-home) > /dev/null 2> "$AI/run/ac5-$1.err" || rc=$?
-  else
-    (cd "$AI/r/ac5" && HOME="$AI/r/ac5/home" python3 "$KIT/squad/render.py" --project ld --claim "$AI/r/ac5/claimed") > /dev/null 2> "$AI/run/ac5-$1.err" || rc=$?
-  fi
-  [ "$rc" != 0 ] && { grep -qxF "render: ld/.factory/project.yaml: $AI_ONEOF 7" "$AI/run/ac5-$1.err" ||
-    grep -qxF "render: $AI/r/ac5/ld/.factory/project.yaml: $AI_ONEOF 7" "$AI/run/ac5-$1.err"; }
-}
-check "AC5 — render.py --print-home fails on every_minutes: 7 with the same message" "ai_mode print-home"
-check "AC5 — render.py --claim <dir> fails on every_minutes: 7 with the same message" "ai_mode claim"
-
-# --- AC6: a sync keeps the value --------------------------------------------------------------
-AI_EVERY1="* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,* * * * *,*/10 * * * *"
-step5() { grep -m1 '^5\. Create the automations of `automations.yaml`' "$1"; }
-check "AC6 — every_minutes: 1: the ten work triggers of automations.yaml are '* * * * *', the eleventh '*/10 * * * *' (#35)" \
-  "ai_ok ac2-1 && python3 '$AI/cmp.py' triggers '$AI/r/ac2-1/squad/automations.yaml' '$AI_EVERY1'"
-check "AC6 — every_minutes: 1: the foreman's step 5 still passes --trigger \"<trigger>\" from automations.yaml, unchanged" \
-  "ai_ok ac2-1 && ai_ok ac2-ref && step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md' | grep -qF -- '--trigger \"<trigger>\"' && [ \"\$(step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md')\" = \"\$(step5 '$AI/r/ac2-ref/squad/bots/foreman/SOUL.md')\" ]"
+# --- AC2-AC6: the render ----------------------------------------------------------------------
+# every_minutes's triggers (AC2, AC6), its values and shape and their errors in every render.py
+# mode (AC3-AC5) are checked in Go since #59 step 2: TestEveryMinutesSetsTheTriggers and the
+# invalid-profile table (internal/render). What stays: apply.sh passes no --trigger.
 check "AC6 — squad/apply.sh passes no --trigger" "! grep -q -- '--trigger' '$KIT/squad/apply.sh'"
 
 # --- AC7-AC12: issue-claim and issue-count ---------------------------------------------------

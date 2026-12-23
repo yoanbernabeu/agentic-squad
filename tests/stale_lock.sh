@@ -6,7 +6,8 @@
 # and a fake `glab` come first in PATH and log every call. Every check name starts with "#35 ACn",
 # or "#35 review-2" for the owner-taken topics of the second review (no criterion in the spec).
 #
-# "The reference" of criteria 3, 4 and 24 is a frozen copy of the render before this change,
+# The render checks (criteria 1-4, 6, 23) are in Go since #59 step 2 (internal/render).
+# "The reference" of criterion 24 is a frozen copy of the render before this change,
 # committed under tests/fixtures/render.before-35/ (as #30 does), not the merge base the spec
 # names: no test reads the kit's history (#37 AC7 runs the suite with no history and no
 # origin/main). It was rendered once by squad/render.py before #35, from a working directory
@@ -142,40 +143,7 @@ def autos(p):
 def blocked_norm(line):
     return re.sub(r"[\s.;]", "", line)
 
-def blocked_same(ref, new, sent):
-    """new is ref but the "Blocked topics" line, which holds sent once more, the rest of that
-    line being ref's (whitespace, `.` and `;` aside)."""
-    r, n = read(ref).split("\n"), read(new).split("\n")
-    assert len(r) == len(n), f"{len(n)} lines, the reference has {len(r)}"
-    diff = [i for i in range(len(r)) if r[i] != n[i]]
-    assert len(diff) == 1, f"lines that differ: {[i + 1 for i in diff]}"
-    i = diff[0]
-    assert r[i].startswith("A topic labelled `factory:blocked`"), f"line {i + 1} is not the Blocked topics paragraph"
-    assert n[i].count(sent) == 1 and r[i].count(sent) == 0, "the sentence is not added once"
-    assert blocked_norm(n[i].replace(sent, "")) == blocked_norm(r[i]), "the rest of the paragraph changed"
-    k = n[i].index(sent)
-    assert k > n[i].index("Only these actions touch it:"), "not in the list"
-    assert n[i].index("These actions are not work on the topic: do them.") > k, "not before 'These actions are not work'"
-
-def files(top):
-    out = []
-    for d, _, fs in os.walk(top):
-        for f in fs:
-            if "__pycache__" not in d:
-                out.append(os.path.relpath(os.path.join(d, f), top))
-    return sorted(out)
-
-if mode == "ref-files":
-    # ref-files REF NEW: same file list; every file but the ones #35 changes is byte for byte
-    ref, new = sys.argv[2:4]
-    assert files(ref) == files(new), f"files differ: {sorted(set(files(ref)) ^ set(files(new)))}"
-    skip = {"automations.yaml", "FLOW.md", "forge.py"} | {f"bots/{r}/SOUL.md" for r in sys.argv[4].split()}
-    for f in files(ref):
-        if f not in skip:
-            assert open(os.path.join(ref, f), "rb").read() == open(os.path.join(new, f), "rb").read(), f"{f} differs"
-elif mode == "blocked":
-    blocked_same(*sys.argv[2:5])
-elif mode == "blocked-line":
+if mode == "blocked-line":
     # blocked-line REF NEW SENT: the Blocked topics line alone is the reference's plus SENT
     ref, new, sent = sys.argv[2:5]
     pick = lambda p: [l for l in read(p).split("\n") if l.startswith("A topic labelled `factory:blocked`")]
@@ -183,35 +151,9 @@ elif mode == "blocked-line":
     assert len(r) == len(n) == 1, (len(r), len(n))
     assert n[0].count(sent) == 1, "the sentence is not there once"
     assert blocked_norm(n[0].replace(sent, "")) == blocked_norm(r[0]), "the rest of the paragraph changed"
-elif mode == "first-ten":
-    # first-ten REF NEW: the first ten automations are the reference's ten, each key unchanged
-    a, b = autos(sys.argv[2]), autos(sys.argv[3])
-    assert len(a) == 10 and len(b) == 11, (len(a), len(b))
-    for x, y in zip(a, b[:10]):
-        assert x == y, f"{x.get('name')} differs: {y}"
-elif mode == "eleventh":
-    # eleventh FILE bot name precheck prompt [model|-]
-    d = autos(sys.argv[2])
-    assert len(d) == 11, f"{len(d)} automations"
-    e = d[10]
-    bot, name, pre, prompt = sys.argv[3:7]
-    model = sys.argv[7] if len(sys.argv) > 7 else "-"
-    assert e.get("bot") == bot, e.get("bot")
-    assert e.get("name") == name, e.get("name")
-    assert e.get("precheck") == pre, e.get("precheck")
-    assert e.get("prompt") == prompt, e.get("prompt")
-    if model == "-":
-        assert "model" not in e, e.get("model")
-    else:
-        assert e.get("model") == model, e.get("model")
-    assert set(e) <= {"bot", "name", "trigger", "precheck", "prompt", "model"}, sorted(e)
 elif mode == "field":
     # field FILE index key: prints the key of an automation
     print(autos(sys.argv[2])[int(sys.argv[3])][sys.argv[4]])
-elif mode == "triggers":
-    d = autos(sys.argv[2])
-    got = [a["trigger"] for a in d]
-    assert got == sys.argv[3].split(","), got
 elif mode == "docstring":
     # docstring FORGE VERB: the docstring lists the verb in its usage lines, and a paragraph
     # names it with what it prints and its exit codes
@@ -294,85 +236,17 @@ else:
 PY
 sls_t() { python3 "$SL/soul.py" "$@"; }
 
-# --- AC1-AC3: the field lock_timeout_hours ----------------------------------------------------
+# --- AC1-AC4, AC6, AC23: the render ---------------------------------------------------------
+# The field lock_timeout_hours (its values and errors, in every render.py mode), the eleventh
+# automation (precheck, prompt, prefix, model), its trigger and support_label are checked in Go
+# since #59 step 2: TestLockTimeoutGoesToStaleLocks, TestEveryMinutesSetsTheTriggers, the
+# invalid-profile table and the golden files (internal/render). What stays: the precheck run
+# (AC5) and the SOUL rules (AC13-AC24), on the render of the example.
 sl_render ref example
 SL_EX="$SL/r/ref/squad"
 sl_hours() { [ "$(slp field "$SL/r/$1/squad/automations.yaml" 10 precheck)" = "${SL_PRE/--hours 6/--hours $2}" ]; }
-sl_render ac1-24 example "lock_timeout_hours: 24"
-check "#35 AC1 — lock_timeout_hours: 24 (a top-level key of project.yaml) renders, and the eleventh precheck holds --hours 24" "sl_rok ac1-24 && sl_hours ac1-24 24"
-sl_render ac1-2 example "lock_timeout_hours: 2"
-check "#35 AC1 — lock_timeout_hours: 2 renders, --hours 2" "sl_rok ac1-2 && sl_hours ac1-2 2"
-SL_MSG='lock_timeout_hours must be a whole number of hours from 1 to 168, or 0 to turn the check off, got'
-# sl_fails <case> <repr>: non-zero, nothing in --out, stderr exactly one line with the message.
-sl_fails() {
-  local n="$1" r="$2" e="$SL/run/$1.err"
-  [ "$(cat "$SL/run/$n.rc")" != 0 ] && [ ! -e "$SL/r/$n/squad" ] && [ "$(wc -l < "$e")" = 1 ] &&
-    { grep -qxF "render: ld/.factory/project.yaml: $SL_MSG $r" "$e" || grep -qxF "render: $SL/r/$n/ld/.factory/project.yaml: $SL_MSG $r" "$e"; }
-}
-SL_BAD=("-1|-1" "169|169" "1.5|1.5" "\"6\"|'6'" "6h|'6h'" "true|True" "false|False" "[6]|[6]" "{h: 6}|{'h': 6}")
-k=0
-for pair in "${SL_BAD[@]}"; do
-  k=$((k + 1)); v="${pair%%|*}"; r="${pair#*|}"
-  sl_render "ac2-$k" example "lock_timeout_hours: $v"
-  check "#35 AC2 — lock_timeout_hours: $v → render exits non-zero, writes nothing into --out, stderr exactly 'render: <path>: $SL_MSG $r'" "sl_fails ac2-$k \"\$r\""
-done
-mkdir -p "$SL/r/ac2m/ld" "$SL/r/ac2m/home" "$SL/r/ac2m/claimed"
-cp -R "$KIT/examples/la-douloureuse/.factory" "$SL/r/ac2m/ld/"
-printf 'lock_timeout_hours: 169\n' >> "$SL/r/ac2m/ld/.factory/project.yaml"
-sl_mode() { # print-home|claim|print-agents: fails with the same one line
-  local rc=0 e="$SL/run/ac2m-$1.err"
-  case "$1" in
-    print-home) (cd "$SL/r/ac2m" && HOME="$SL/r/ac2m/home" python3 "$KIT/squad/render.py" --project ld --print-home) > /dev/null 2> "$e" < /dev/null || rc=$? ;;
-    claim) (cd "$SL/r/ac2m" && HOME="$SL/r/ac2m/home" python3 "$KIT/squad/render.py" --project ld --claim "$SL/r/ac2m/claimed") > /dev/null 2> "$e" < /dev/null || rc=$? ;;
-    print-agents) (cd "$SL/r/ac2m" && HOME="$SL/r/ac2m/home" python3 "$KIT/squad/render.py" --project ld --print-agents) > /dev/null 2> "$e" < /dev/null || rc=$? ;;
-  esac
-  [ "$rc" != 0 ] && [ "$(wc -l < "$e")" = 1 ] &&
-    { grep -qxF "render: ld/.factory/project.yaml: $SL_MSG 169" "$e" || grep -qxF "render: $SL/r/ac2m/ld/.factory/project.yaml: $SL_MSG 169" "$e"; }
-}
-for m in print-home claim print-agents; do
-  check "#35 AC2 — render.py --$m fails on lock_timeout_hours: 169 with the same one line" "sl_mode $m"
-done
-
-SL_OK=("absent||6" "null|lock_timeout_hours: null|6" "0|lock_timeout_hours: 0|0" "1|lock_timeout_hours: 1|1" "6|lock_timeout_hours: 6|6" "168|lock_timeout_hours: 168|168")
-for t in "${SL_OK[@]}"; do
-  IFS='|' read -r label extra want <<< "$t"
-  sl_render "ac3-$label" example "$extra"
-  check "#35 AC3 — lock_timeout_hours $label: the render succeeds and the eleventh precheck holds --hours $want" "sl_rok ac3-$label && sl_hours ac3-$label $want"
-done
-check "#35 AC3 — the reference render is committed under tests/fixtures/render.before-35 (example, template, prefixed)" \
-  "[ -s '$SL_REF/example/automations.yaml' ] && [ -s '$SL_REF/example/forge.py' ] && [ -s '$SL_REF/template/automations.yaml' ] && [ -s '$SL_REF/prefixed/automations.yaml' ] && [ \$(ls -d '$SL_REF'/example/bots/*/ | wc -l) -eq 10 ]"
-check "#35 AC3 — key absent: every file of --out but automations.yaml, FLOW.md, the nine role SOULs and forge.py is byte for byte the reference's (same file list)" \
-  "sl_rok ref && slp ref-files '$SL_REF/example' '$SL_EX' '$SL_ROLES'"
-check "#35 AC3 — forge.py is copied as is (squad/forge.py) and gains issue-stale and issue-locked-at" \
-  "sl_rok ref && cmp -s '$KIT/squad/forge.py' '$SL_EX/forge.py' && grep -q 'issue-stale' '$SL_EX/forge.py' && grep -q 'issue-locked-at' '$SL_EX/forge.py'"
-for r in $SL_ROLES; do
-  [ "$r" = gatekeeper ] && continue
-  check "#35 AC3 — key absent: bots/$r/SOUL.md differs from the reference's only in the Blocked topics paragraph (the criterion 24 sentence)" \
-    "sl_rok ref && slp blocked '$SL_REF/example/bots/$r/SOUL.md' '$SL_EX/bots/$r/SOUL.md' \"\$SL_SENT\""
-done
-check "#35 AC3 — key absent: the foreman's SOUL is the reference's, byte for byte" \
-  "sl_rok ref && cmp -s '$SL_REF/example/bots/foreman/SOUL.md' '$SL_EX/bots/foreman/SOUL.md'"
-
-# --- AC4: the eleventh automation -------------------------------------------------------------
-check "#35 AC4 — eleven automations; the first ten are the reference's ten, every key unchanged" \
-  "sl_rok ref && slp first-ten '$SL_REF/example/automations.yaml' '$SL_EX/automations.yaml'"
-check "#35 AC4 — the eleventh is gatekeeper's 'Stale locks': exactly the precheck and prompt of criterion 4, no model" \
-  "sl_rok ref && slp eleventh '$SL_EX/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\""
-sl_render ac4-pre prefixed
-check "#35 AC4 — bot_prefix: ld: the first ten are the prefixed reference's, the eleventh is ld-gatekeeper's 'ld: Stale locks'" \
-  "sl_rok ac4-pre && slp first-ten '$SL_REF/prefixed/automations.yaml' '$SL/r/ac4-pre/squad/automations.yaml' && slp eleventh '$SL/r/ac4-pre/squad/automations.yaml' ld-gatekeeper 'ld: Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\""
-sl_render ac4-tpl template
-SL_PRE_TPL="python3 $H/forge.py issue-stale -R your-org/your-repo --lock $IP --hours 6 --inputs $SL_INPUTS,$(yq -r '.support_label' "$KIT/templates/.factory/project.yaml") --asked $NH --go $HG --no-go $HN"
-# The template sets roles.gatekeeper.model (a model per role by default): the eleventh carries it, as Checkpoints.
-SL_TPL_GK="$(yq -r '.roles.gatekeeper.model // "-"' "$KIT/templates/.factory/project.yaml")"
-check "#35 AC4 — template: the first ten are the template reference's, the eleventh precheck has the template's repo and support label, and its gatekeeper model" \
-  "sl_rok ac4-tpl && slp first-ten '$SL_REF/template/automations.yaml' '$SL/r/ac4-tpl/squad/automations.yaml' && slp eleventh '$SL/r/ac4-tpl/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE_TPL\" \"\$SL_PROMPT\" '$SL_TPL_GK'"
-sl_render ac4-model example "roles: {gatekeeper: {model: claude-sonnet-5-5}}"
-check "#35 AC4 — roles.gatekeeper.model: claude-sonnet-5-5 (not the profile's model): the eleventh has model claude-sonnet-5-5, as Checkpoints" \
-  "sl_rok ac4-model && slp eleventh '$SL/r/ac4-model/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\" claude-sonnet-5-5 && [ \"\$(slp field '$SL/r/ac4-model/squad/automations.yaml' 4 model)\" = claude-sonnet-5-5 ]"
-sl_render ac4-same example "roles: {gatekeeper: {model: claude-opus-5-5}}"
-check "#35 AC4 — roles.gatekeeper.model equal to the profile's model: the eleventh has no model" \
-  "sl_rok ac4-same && slp eleventh '$SL/r/ac4-same/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\""
+sl_render ac3-0 example "lock_timeout_hours: 0"
+sl_render ac4-pre prefixed   # the prefixed gatekeeper SOUL (AC14, AC20, review 2)
 
 # --- AC5: off means no scan -------------------------------------------------------------------
 sl_case ac5
@@ -389,19 +263,6 @@ check "#35 AC5 — its precheck (bash -c) exits 4, nothing on stdout, stderr 'fo
   "sl_rc ac5 pre 4 && sl_noout ac5 pre && sl_err ac5 pre 'forge: issue-stale: the check is off (--hours 0)'"
 check "#35 AC5 — the fake gh logged no call (a stale lock was there)" "sl_nocall ac5 pre"
 
-# --- AC6: how often ---------------------------------------------------------------------------
-AI_V09_10="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
-check "#35 AC6 — every_minutes absent: the ten triggers are #40's defaults, the eleventh '*/10 * * * *'" \
-  "sl_rok ref && slp triggers '$SL_EX/automations.yaml' '$AI_V09_10,*/10 * * * *'"
-for n in 1 2 3 4 5 6 10 12 15 20 30 60; do
-  case $n in 1) cron='* * * * *' ;; 60) cron='0 * * * *' ;; *) cron="*/$n * * * *" ;; esac
-  if [ "$n" -le 10 ]; then c11='*/10 * * * *'; else c11="$cron"; fi
-  sl_render "ac6-$n" example "schedule: {every_minutes: $n}"
-  ten="$cron,$cron,$cron,$cron,$cron,$cron,$cron,$cron,$cron,$cron"
-  check "#35 AC6 — every_minutes: $n → the ten triggers '$cron' (#40), the eleventh '$c11'" \
-    "sl_rok ac6-$n && slp triggers '$SL/r/ac6-$n/squad/automations.yaml' \"\$ten,\$c11\""
-done
-
 # --- AC7-AC12, AC18, AC21-AC23, AC30-AC32: the verbs issue-stale and issue-locked-at ----------
 # Their grammar, calls, times, cases, failures, the worked example, the multi-run scenarios (state
 # by state), GitLab's exit 3 and the human-owned skip (review 2) are in the Go tests since #59
@@ -411,10 +272,6 @@ check "#35 AC7 — forge.py's docstring lists issue-stale, says what it prints a
   "slp docstring '$KIT/squad/forge.py' issue-stale 0 4 1 3"
 check "#35 AC7 — forge.py's docstring says issue-stale exits 3 on a GitLab forge.json" \
   "python3 -c 'import ast,sys,re; d=ast.get_docstring(ast.parse(open(sys.argv[1]).read())); p=[x for x in re.split(r\"\n\s*\n\", d) if \"issue-stale\" in x]; assert any(\"GitLab\" in x for x in p)' '$KIT/squad/forge.py'"
-sl_render ac23 example "support_label: feedback"
-SL_PRE_FB="${SL_PRE/,support /,feedback }"
-check "#35 AC23 — support_label: feedback: the eleventh precheck's --inputs ends with ',feedback'" \
-  "sl_rok ac23 && [ \"\$(slp field '$SL/r/ac23/squad/automations.yaml' 10 precheck)\" = \"\$SL_PRE_FB\" ]"
 
 # --- AC13-AC17, AC19, AC20, AC22, AC24, AC32: the gatekeeper's SOUL -------------------------
 GK="$SL_EX/bots/gatekeeper/SOUL.md"
@@ -570,7 +427,6 @@ check "#35 AC26 — the schedule.every_minutes row: ten work automations, Stale 
 check "#35 AC27 — docs/troubleshooting.md's entry: no '#35' cleanup line, the escalation, the Stale lock notice, the manual fix when off, on GitLab or before the limit; the taken.json part unchanged" \
   "sld trouble '$KIT/docs/troubleshooting.md' '$KIT/tests/fixtures/troubleshooting.before-35.taken.md'"
 check "#35 AC28 — templates/.factory/project.yaml: a commented 'lock_timeout_hours: 6' line (hours, 0 turns it off); no 'all ten automations' without Stale locks" "sld template '$KIT/templates/.factory/project.yaml'"
-check "#35 AC28 — the template still renders, with --hours 6" "sl_rok ac4-tpl && [ \"\$(slp field '$SL/r/ac4-tpl/squad/automations.yaml' 10 precheck)\" = \"\$SL_PRE_TPL\" ]"
 check "#35 AC28 — .claude/skills/install-squad/SKILL.md says 11 automations, not 10" "sld skill '$KIT/.claude/skills/install-squad/SKILL.md'"
 SL_DEP_FILES="$KIT/squad/bots/COMMON.md $KIT/squad/bots/gatekeeper/SOUL.md $KIT/squad/FLOW.md $KIT/docs/configuration.md $KIT/docs/troubleshooting.md $KIT/templates/.factory/project.yaml $KIT/specs/35-stale-lock-escalation.md $KIT/.claude/skills/install-squad/SKILL.md $SL_EX/FLOW.md"
 for r in $SL_ROLES; do SL_DEP_FILES="$SL_DEP_FILES $SL_EX/bots/$r/SOUL.md"; done

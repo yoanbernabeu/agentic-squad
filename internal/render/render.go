@@ -1,0 +1,708 @@
+package render
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/yoanbernabeu/agentic-squad/internal/pyjson"
+	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
+)
+
+// Kit is the kit the squad is rendered from: its squad/ and templates/ folders.
+type Kit struct{ Dir string }
+
+func (k *Kit) path(parts ...string) string {
+	return filepath.Join(append([]string{k.Dir}, parts...)...)
+}
+
+func (k *Kit) read(parts ...string) (string, error) {
+	b, err := os.ReadFile(k.path(parts...))
+	if err != nil {
+		return "", failf("%s", err)
+	}
+	return string(b), nil
+}
+
+// Bots is the kit's bots: the folder names of squad/bots/, sorted (the foreman included).
+func (k *Kit) Bots() ([]string, error) {
+	entries, err := os.ReadDir(k.path("squad", "bots"))
+	if err != nil {
+		return nil, failf("%s is not a kit (no squad/bots/): %s", k.Dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		info, err := os.Stat(k.path("squad", "bots", e.Name()))
+		if err == nil && info.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Roles is the bots except the foreman, which is created by hand and starts no workers.
+func (k *Kit) Roles() ([]string, error) {
+	bots, err := k.Bots()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, b := range bots {
+		if b != "foreman" {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+// Values is the placeholders and what fills them.
+type Values map[string]any
+
+func (v Values) with(extra Values) Values {
+	out := Values{}
+	for k, x := range v {
+		out[k] = x
+	}
+	for k, x := range extra {
+		out[k] = x
+	}
+	return out
+}
+
+// Fill replaces every {{placeholder}} of text; an unknown one is refused, where naming the file.
+func Fill(text string, v Values, where string) (string, error) {
+	var err error
+	out := placeholder.ReplaceAllStringFunc(text, func(m string) string {
+		key := placeholder.FindStringSubmatch(m)[1]
+		x, ok := v[key]
+		if !ok {
+			if err == nil {
+				err = failf("%s: unknown placeholder {{%s}}", where, key)
+			}
+			return m
+		}
+		return pyyaml.Str(x)
+	})
+	return out, err
+}
+
+func cronOf(n int64) string {
+	switch n {
+	case 1:
+		return "* * * * *"
+	case 60:
+		return "0 * * * *"
+	}
+	return fmt.Sprintf("*/%d * * * *", n)
+}
+
+func (p *Profile) triggers() Values {
+	n, _ := everyMinutesOf("project.yaml", p.Data)
+	out := Values{"trigger_default": "*/3 * * * *", "trigger_relay": "*/2 * * * *", "trigger_triage": "*/10 * * * *"}
+	if n != 0 {
+		for k := range out {
+			out[k] = cronOf(n)
+		}
+	}
+	out["trigger_stale"] = cronOf(max(n, triggerStaleMin))
+	return out
+}
+
+func (p *Profile) forgeValues() Values {
+	f, repo := p.Forge(), p.Repo()
+	if f.Type == "gitlab" {
+		return Values{
+			"forge_name":      "GitLab",
+			"forge_cli":       "glab",
+			"issue_url":       f.URL + "/" + repo + "/-/issues/",
+			"trusted_authors": "`DEVELOPER`, `MAINTAINER` or `OWNER` on the project (the Developer role or above, given directly or inherited from a group)",
+			"squad_authors":   "`OWNER` or `MAINTAINER` (owner's token) or as `DEVELOPER` or above (a dedicated bot account, a member of the project)",
+			"forge_terms":     " This repo is a GitLab project: a PR is a merge request, and an issue or PR number (`<n>`, `#<n>`) is its iid, the number GitLab shows in the project, never its global id.",
+		}
+	}
+	return Values{
+		"forge_name":      "GitHub",
+		"forge_cli":       "gh",
+		"issue_url":       "https://github.com/" + repo + "/issues/",
+		"trusted_authors": "`OWNER`, `MEMBER` or `COLLABORATOR` on the repo",
+		"squad_authors":   "`OWNER` (owner's token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account)",
+		"forge_terms":     "",
+	}
+}
+
+// botAgents is the foreman's step-3 sentence: which agent each bot is created with.
+func (p *Profile) botAgents() (string, error) {
+	roles, err := p.Kit.Roles()
+	if err != nil {
+		return "", err
+	}
+	def := p.get("agent")
+	var items []string
+	for _, r := range roles {
+		a, _, _, _ := p.Setup(r)
+		if !pyyaml.Equal(a, def) {
+			items = append(items, fmt.Sprintf("`%s` for `%s`", pyyaml.Str(a), p.BotName(r)))
+		}
+	}
+	if len(items) == 0 {
+		return fmt.Sprintf("`%s` for every bot", pyyaml.Str(def)), nil
+	}
+	return strings.Join(items, ", ") + fmt.Sprintf(", and `%s` for every other bot", pyyaml.Str(def)), nil
+}
+
+func mapOf(v any) *pyyaml.Map {
+	if m, ok := pyyaml.Or(v, pyyaml.NewMap()).(*pyyaml.Map); ok {
+		return m
+	}
+	return pyyaml.NewMap()
+}
+
+// orStr is `value or default`, as text.
+func orStr(v any, def string) any { return pyyaml.Or(v, def) }
+
+// Variables is variables(): every placeholder of the kit's files.
+func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
+	paths, cmds, release := mapOf(p.get("paths")), mapOf(p.get("commands")), mapOf(p.get("release"))
+	protected := pyyaml.Or(paths.Get("protected"), []any{".github/", ".factory/"})
+	var prot []string
+	if list, ok := protected.([]any); ok {
+		for _, x := range list {
+			prot = append(prot, "`"+pyyaml.Str(x)+"`")
+		}
+	} else {
+		for _, c := range pyyaml.Str(protected) {
+			prot = append(prot, "`"+string(c)+"`")
+		}
+	}
+	lang, owner, toOwner := pyyaml.Str(p.get("language")), pyyaml.Str(p.get("owner")), pyyaml.Str(p.OwnerLanguage())
+	fv := p.forgeValues()
+	on := fv["forge_name"].(string)
+	var languageRule, ownerLanguageRule string
+	if p.isSplit() {
+		languageRule = fmt.Sprintf("You write **in %s**: issues, comments, PR descriptions and release notes. "+
+			"You write to %s **in %s** in Orca. When you relay %s's answer on %s, "+
+			"quote it word for word, in the language it was given; the rest of the comment is in %s.",
+			lang, owner, toOwner, owner, on, lang)
+		ownerLanguageRule = fmt.Sprintf("I write to %s in %s, in Orca. Anything I write on %s is in %s.", owner, toOwner, on, lang)
+	} else {
+		languageRule = fmt.Sprintf("You write **in %s**: issues, comments, PR descriptions, release notes and messages in Orca.", lang)
+		ownerLanguageRule = fmt.Sprintf("I write to %s in %s.", owner, lang)
+	}
+	var steps []string
+	for _, k := range []string{"install", "check", "test", "build"} {
+		if s := pyyaml.Str(pyyaml.Or(cmds.Get(k), "")); pyjson.Strip(s) != "" {
+			steps = append(steps, s)
+		}
+	}
+	strip := func(v any) string { return pyjson.Strip(pyyaml.Str(pyyaml.Or(v, ""))) }
+	context := strip(p.get("context"))
+	if context == "" {
+		context = pyyaml.Str(p.get("product")) + " (no context given in .factory/project.yaml)."
+	}
+	deploy := strip(release.Get("deploy"))
+	if deploy == "" {
+		deploy = "Releases do not deploy anything."
+	}
+	repo := p.Repo()
+	if !pyyaml.Truthy(cmds.Get("test")) {
+		return nil, failf("commands.test is required: the squad works test-first")
+	}
+	botAgents, err := p.botAgents()
+	if err != nil {
+		return nil, err
+	}
+	lines, ok := p.Data.Lookup("large_diff_lines")
+	if !ok {
+		lines = int64(1000)
+	}
+	hours, _ := lockTimeoutHoursOf("project.yaml", p.Data)
+	namePrefix := ""
+	if pyyaml.Truthy(p.get("bot_prefix")) {
+		namePrefix = pyyaml.Str(p.get("bot_prefix")) + "-"
+	}
+	v := Values{
+		"repo":                repo,
+		"repo_name":           repo[strings.LastIndex(repo, "/")+1:],
+		"product":             p.get("product"),
+		"context":             context,
+		"owner":               p.get("owner"),
+		"language":            p.get("language"),
+		"language_rule":       languageRule,
+		"owner_language_rule": ownerLanguageRule,
+		"timezone":            orStr(p.get("timezone"), "UTC"),
+		"agent":               p.get("agent"),
+		"model":               p.get("model"),
+		"specs":               orStr(paths.Get("specs"), "specs/"),
+		"tests":               orStr(paths.Get("tests"), "tests/"),
+		"protected":           strings.Join(prot, ", "),
+		"cmd_install":         orStr(cmds.Get("install"), "(none)"),
+		"cmd_check":           orStr(cmds.Get("check"), "(none)"),
+		"cmd_test":            cmds.Get("test"),
+		"cmd_build":           orStr(cmds.Get("build"), "(none)"),
+		"cmd_all":             strings.Join(steps, " && "),
+		"test_framework":      orStr(p.get("test_framework"), "the project's test framework"),
+		"release_branch":      orStr(release.Get("branch"), "main"),
+		"merge":               orStr(release.Get("merge"), "rebase"),
+		"deploy":              deploy,
+		"release_url":         orStr(release.Get("url"), "the product"),
+		"support_label":       orStr(p.get("support_label"), "support"),
+		"clone":               clone,
+		"squad_home":          squadHome,
+		"kit":                 kit,
+		"bot_prefix":          orStr(p.get("bot_prefix"), ""),
+		"foreman":             p.BotName("foreman"),
+		"bot_agents":          botAgents,
+		"large_diff_lines":    lines,
+		"lock_timeout_hours":  hours,
+		"bot_name_prefix":     namePrefix,
+	}
+	for k, x := range p.triggers() {
+		v[k] = x
+	}
+	for k, x := range fv {
+		v[k] = x
+	}
+	return v, nil
+}
+
+// ownerTopics says whether the policy turns skip_for_owner_topics on, refusing a value or a
+// place it cannot take. The key is looked for on every mapping item of every top-level list.
+func ownerTopics(data any) (bool, error) {
+	where := "policy.yaml: " + ownerTopicsKey
+	found := map[bool]bool{}
+	if m, ok := data.(*pyyaml.Map); ok {
+		for _, section := range m.Keys {
+			items, ok := m.Get(section).([]any)
+			if !ok {
+				continue
+			}
+			for _, item := range items {
+				im, ok := item.(*pyyaml.Map)
+				if !ok || !im.Has(ownerTopicsKey) {
+					continue
+				}
+				rule := im.Get("id")
+				if s, ok := rule.(string); !ok || s != ownerTopicsRule {
+					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, ownerTopicsRule, pyyaml.Repr(rule), pyyaml.Repr(section))
+				}
+				value := im.Get(ownerTopicsKey)
+				if _, ok := value.(bool); value != nil && !ok {
+					return false, failf("%s must be true or false, got %s", where, pyyaml.Repr(value))
+				}
+				found[pyyaml.Truthy(value)] = true
+			}
+		}
+	}
+	if len(found) > 1 {
+		return false, failf("%s is set both on and off on two %s rules: keep one", where, ownerTopicsRule)
+	}
+	return found[true], nil
+}
+
+// loadPolicy is the filled policy text and whether skip_for_owner_topics is on. Nothing is written.
+func (k *Kit) loadPolicy(project string, v Values) (string, bool, error) {
+	policy := filepath.Join(project, ".factory", "policy.yaml")
+	if _, err := os.Stat(policy); err != nil {
+		policy = k.path("templates", ".factory", "policy.yaml")
+	}
+	raw, err := os.ReadFile(policy)
+	if err != nil {
+		return "", false, failf("%s", err)
+	}
+	text, err := Fill(string(raw), v, "policy.yaml")
+	if err != nil {
+		return "", false, err
+	}
+	data, err := pyyaml.Load(text)
+	if err != nil {
+		return "", false, failf("policy.yaml does not parse once filled: %s", pyjson.OneLine(err.Error()))
+	}
+	on, err := ownerTopics(data)
+	return text, on, err
+}
+
+// Options is render.py's arguments for a render into Out.
+type Options struct {
+	Project string // the repo clone
+	Out     string // the squad's home
+	Kit     string // the kit path, as the bots will see it
+	Clone   string // the clone path, as the bots will see it (default: Project, resolved)
+	HomeAs  string // the home, as the bots will see it (default: Out; tests render elsewhere)
+}
+
+func writeFile(path, text string) error {
+	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+		return failf("%s", err)
+	}
+	return nil
+}
+
+func copyFile(src, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return failf("%s", err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	if err != nil {
+		return failf("%s", err)
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return failf("%s", err)
+	}
+	if err := out.Close(); err != nil {
+		return failf("%s", err)
+	}
+	if mode != 0 {
+		if err := os.Chmod(dst, mode); err != nil {
+			return failf("%s", err)
+		}
+	}
+	return nil
+}
+
+// Helpers is the kit's helper files a home gets, copied as they are (0755).
+var Helpers = []string{"comments.py", "deps.py", "owner.py", "forge.py", "forge_gitlab.py", "split.py"}
+
+// Render writes the squad into o.Out: the summary line render.py prints.
+func (k *Kit) Render(p *Profile, o Options) (string, error) {
+	clone := o.Clone
+	if clone == "" {
+		clone = Resolve(o.Project)
+	}
+	out := PurePath(o.Out)
+	homeAs := out
+	if o.HomeAs != "" {
+		homeAs = o.HomeAs
+	}
+	v, err := p.Variables(clone, homeAs, o.Kit)
+	if err != nil {
+		return "", err
+	}
+	policyText, skipOwnerTopics, err := k.loadPolicy(o.Project, v)
+	if err != nil {
+		return "", err
+	}
+	v["owner_topic_rule"] = ""
+	if skipOwnerTopics {
+		section, err := k.read("squad", "bots", "po", "OWNER_TOPICS.md")
+		if err != nil {
+			return "", err
+		}
+		filled, err := Fill(strings.TrimRight(section, "\n"), v, "bots/po/OWNER_TOPICS.md")
+		if err != nil {
+			return "", err
+		}
+		v["owner_topic_rule"] = filled
+	}
+	if _, err := Guard(out, p, false); err != nil {
+		return "", err
+	}
+	bots := filepath.Join(out, "bots")
+	if _, err := os.Lstat(bots); err == nil {
+		if err := os.RemoveAll(bots); err != nil {
+			return "", failf("%s", err)
+		}
+	}
+	if err := os.MkdirAll(bots, 0o777); err != nil {
+		return "", failf("%s", err)
+	}
+	roles, err := k.Bots()
+	if err != nil {
+		return "", err
+	}
+	for _, role := range roles {
+		// A role's SOUL and its COMMON part give its workers' agent and model; the foreman's, the defaults.
+		rv := v
+		if role != "foreman" {
+			_, _, wa, wm := p.Setup(role)
+			rv = v.with(Values{"agent": wa, "model": wm})
+		}
+		raw, err := k.read("squad", "bots", role, "SOUL.md")
+		if err != nil {
+			return "", err
+		}
+		soul, err := Fill(raw, rv, "bots/"+role+"/SOUL.md")
+		if err != nil {
+			return "", err
+		}
+		if role != "foreman" {
+			common, err := k.read("squad", "bots", "COMMON.md")
+			if err != nil {
+				return "", err
+			}
+			filled, err := Fill(common, rv, "COMMON.md")
+			if err != nil {
+				return "", err
+			}
+			soul = strings.TrimRightFunc(soul, pyjson.IsSpace) + "\n\n" + filled
+		}
+		dir := filepath.Join(bots, p.BotName(role))
+		if err := os.Mkdir(dir, 0o777); err != nil {
+			return "", failf("%s", err)
+		}
+		if err := writeFile(filepath.Join(dir, "SOUL.md"), soul); err != nil {
+			return "", err
+		}
+	}
+
+	for _, name := range []string{"labels.yaml", "automations.yaml", "FLOW.md"} {
+		raw, err := k.read("squad", name)
+		if err != nil {
+			return "", err
+		}
+		text, err := Fill(raw, v, name)
+		if err != nil {
+			return "", err
+		}
+		if name == "labels.yaml" && skipOwnerTopics {
+			text = strings.TrimRight(text, "\n") + "\n" + ownerTopicsLabel
+		}
+		if strings.HasSuffix(name, ".yaml") {
+			data, err := pyyaml.Load(text) // must still parse once filled
+			if err != nil {
+				return "", failf("%s does not parse once filled: %s", name, pyjson.OneLine(err.Error()))
+			}
+			if name == "automations.yaml" {
+				if text, err = p.automations(text, data, roles); err != nil {
+					return "", err
+				}
+			}
+		}
+		if err := writeFile(filepath.Join(out, name), text); err != nil {
+			return "", err
+		}
+	}
+
+	if err := writeFile(filepath.Join(out, "policy.yaml"), policyText); err != nil {
+		return "", err
+	}
+	if err := copyFile(p.Path, filepath.Join(out, "project.yaml"), 0); err != nil {
+		return "", err
+	}
+	for _, h := range Helpers {
+		if err := copyFile(k.path("squad", h), filepath.Join(out, h), 0o755); err != nil {
+			return "", err
+		}
+	}
+	f := pyjson.NewObject().Set("type", p.Forge().Type).Set("url", p.Forge().URL)
+	if err := writeFile(filepath.Join(out, "forge.json"), pyjson.DumpASCII(f)+"\n"); err != nil {
+		return "", err
+	}
+	// The binary of this kit's release (install/squad-binary.sh), next to the forge.py it serves;
+	// without one, none of an earlier kit stays.
+	binary := k.path("bin", "squad")
+	home := filepath.Join(out, "bin", "squad")
+	if info, err := os.Stat(binary); err == nil && info.Mode().IsRegular() {
+		if err := os.MkdirAll(filepath.Join(out, "bin"), 0o777); err != nil {
+			return "", failf("%s", err)
+		}
+		if err := copyFile(binary, home+".new", 0o755); err != nil {
+			return "", err
+		}
+		if err := os.Rename(home+".new", home); err != nil {
+			return "", failf("%s", err)
+		}
+	} else if _, err := os.Stat(home); err == nil {
+		if err := os.Remove(home); err != nil {
+			return "", failf("%s", err)
+		}
+	}
+
+	toOwner := ""
+	if p.isSplit() {
+		toOwner = fmt.Sprintf(", to %s in %s", pyyaml.Str(p.get("owner")), pyyaml.Str(p.OwnerLanguage()))
+	}
+	return fmt.Sprintf("Rendered %d bots for %s into %s (bots write in %s%s, model %s, foreman: %s).",
+		len(roles), p.Repo(), out, pyyaml.Str(p.get("language")), toOwner, pyyaml.Str(p.get("model")), v["foreman"]), nil
+}
+
+// automations is the rendered automations.yaml: each bot named, its model when its role has
+// its own, its name prefixed for a prefixed squad, under the kit's head comment.
+func (p *Profile) automations(text string, data any, roles []string) (string, error) {
+	m, ok := data.(*pyyaml.Map)
+	if !ok {
+		return "", failf("automations.yaml: no automations")
+	}
+	list, ok := m.Get("automations").([]any)
+	if !ok {
+		return "", failf("automations.yaml: no automations")
+	}
+	for _, a := range list {
+		auto, ok := a.(*pyyaml.Map)
+		if !ok {
+			return "", failf("automations.yaml: an automation is not a mapping: %s", pyyaml.Repr(a))
+		}
+		bot, _ := auto.Get("bot").(string)
+		if !contains(roles, bot) {
+			return "", failf("automations.yaml: unknown bot %s", pyyaml.Repr(auto.Get("bot")))
+		}
+		_, model, _, _ := p.Setup(bot)
+		if !pyyaml.Equal(model, p.get("model")) {
+			auto.Set("model", model)
+		}
+		auto.Set("bot", p.BotName(bot))
+		if prefix := p.Prefix(); prefix != "" {
+			auto.Set("name", prefix+": "+pyyaml.Str(auto.Get("name")))
+		}
+	}
+	header := "# Rendered by squad/render.py for " + p.Repo() + ". Edit the kit, not this file.\n"
+	// Keep the kit's head comment (what a precheck does), which a dump drops.
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "#") {
+			break
+		}
+		header += line + "\n"
+	}
+	body, err := pyyaml.Dump(data)
+	if err != nil {
+		return "", failf("automations.yaml: %s", err)
+	}
+	return header + body, nil
+}
+
+// PurePath is str(pathlib.Path(p)): repeated and trailing slashes and "." parts dropped
+// (never ".." ones, nor symlinks).
+func PurePath(p string) string {
+	if p == "" {
+		return "."
+	}
+	lead := ""
+	switch {
+	case strings.HasPrefix(p, "//") && !strings.HasPrefix(p, "///"):
+		lead = "//"
+	case strings.HasPrefix(p, "/"):
+		lead = "/"
+	}
+	var parts []string
+	for _, x := range strings.Split(p, "/") {
+		if x != "" && x != "." {
+			parts = append(parts, x)
+		}
+	}
+	out := lead + strings.Join(parts, "/")
+	if out == "" {
+		return "."
+	}
+	return out
+}
+
+// Resolve is str(pathlib.Path(p).resolve()): absolute, symlinks resolved as far as they exist.
+func Resolve(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	// Resolve the part that exists, keep the rest.
+	dir, rest := abs, ""
+	for {
+		parent := filepath.Dir(dir)
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, rest)
+		}
+		if parent == "/" || parent == "." {
+			return abs
+		}
+	}
+}
+
+// isDirNonEmpty says whether path is a folder holding anything.
+func isDirNonEmpty(path string) bool {
+	entries, err := os.ReadDir(path)
+	return err == nil && len(entries) > 0
+}
+
+var errNoProject = errors.New("no project.yaml")
+
+// identity is the (repo, bot_prefix) of <out>/project.yaml: errNoProject when there is none,
+// ("?", "?") when it cannot be read or has no repo.
+func identity(out string) ([2]string, error) {
+	f := filepath.Join(out, "project.yaml")
+	if _, err := os.Stat(f); errors.Is(err, fs.ErrNotExist) {
+		return [2]string{}, errNoProject
+	}
+	raw, err := os.ReadFile(f)
+	if err != nil {
+		return [2]string{"?", "?"}, nil
+	}
+	data, err := pyyaml.Load(string(raw))
+	m, ok := data.(*pyyaml.Map)
+	if err != nil || !ok || pyjson.Strip(pyyaml.Str(pyyaml.Or(m.Get("repo"), ""))) == "" {
+		return [2]string{"?", "?"}, nil
+	}
+	return [2]string{pyyaml.Str(m.Get("repo")), pyyaml.Str(pyyaml.Or(m.Get("bot_prefix"), ""))}, nil
+}
+
+func refuse(out string, theirs [2]string, p *Profile) error {
+	show := func(repo, prefix string) string {
+		if prefix == "" {
+			prefix = "none"
+		}
+		return "repo " + repo + ", bot_prefix " + prefix
+	}
+	return failf("%s holds another squad (%s; this profile: %s): nothing written", out, show(theirs[0], theirs[1]), show(p.Repo(), p.Prefix()))
+}
+
+// Guard refuses a home that holds another squad: "absent", "none" or "same". strict: files with
+// no project.yaml are refused too.
+func Guard(out string, p *Profile, strict bool) (string, error) {
+	found, err := identity(out)
+	if err == errNoProject {
+		if strict && isDirNonEmpty(out) {
+			return "", refuse(out, [2]string{"?", "?"}, p)
+		}
+		if !isDirNonEmpty(out) {
+			return "absent", nil
+		}
+		return "none", nil
+	}
+	if found != [2]string{p.Repo(), p.Prefix()} {
+		return "", refuse(out, found, p)
+	}
+	return "same", nil
+}
+
+// Home is the squad's own home: $HOME/.squad, or $HOME/.squad-<bot_prefix> for a prefixed squad.
+func Home(p *Profile) (string, error) {
+	home := os.Getenv("HOME")
+	if home == "" {
+		return "", failf("HOME is not set")
+	}
+	name := ".squad"
+	if prefix := p.Prefix(); prefix != "" {
+		name += "-" + prefix
+	}
+	return PurePath(home + "/" + name), nil
+}
+
+// Agents is --print-agents: one line per bot, then per role's workers.
+func (k *Kit) Agents(p *Profile) (string, error) {
+	bots, err := k.Bots()
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, bot := range bots {
+		a, _, _, _ := p.Setup(bot)
+		fmt.Fprintf(&b, "bot\t%s\t%s\n", p.BotName(bot), pyyaml.Str(a))
+	}
+	for _, bot := range bots {
+		if bot != "foreman" {
+			_, _, wa, _ := p.Setup(bot)
+			fmt.Fprintf(&b, "worker\t%s\t%s\n", p.BotName(bot), pyyaml.Str(wa))
+		}
+	}
+	return b.String(), nil
+}

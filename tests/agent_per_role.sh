@@ -97,7 +97,7 @@ ap_fails() {
 ap_f() { printf '%s' "$AP/r/$1/squad/$2"; }
 
 cat > "$AP/cmp.py" <<'PY'
-import os, sys, yaml
+import sys
 
 def text(p):
     return open(p, encoding="utf-8").read()
@@ -105,81 +105,8 @@ def text(p):
 def lines(p):
     return text(p).split("\n")
 
-def tree(root):
-    out = {}
-    for d, _, fs in os.walk(root):
-        for f in fs:
-            p = os.path.join(d, f)
-            out[os.path.relpath(p, root)] = open(p, "rb").read()
-    return out
-
 mode = sys.argv[1]
-if mode == "only":
-    # only REF NEW [path...]: same files; every file but the listed ones byte-identical;
-    # each listed file differs. project.yaml is the profile's verbatim copy (criterion 1: "not
-    # compared"): it holds the roles key itself, so it is left out.
-    ref, new, allowed = tree(sys.argv[2]), tree(sys.argv[3]), set(sys.argv[4:])
-    ref.pop("project.yaml", None); new.pop("project.yaml", None)
-    assert set(ref) == set(new), f"files differ: {sorted(set(ref) ^ set(new))}"
-    diff = sorted(k for k in ref if ref[k] != new[k])
-    assert set(diff) == allowed, f"files that differ: {diff}, expected {sorted(allowed)}"
-elif mode == "sub":
-    # sub REF NEW OLD NEW_TEXT COUNT: NEW equals REF with OLD (COUNT times in REF) replaced.
-    ref, got, old, rep, count = text(sys.argv[2]), text(sys.argv[3]), sys.argv[4], sys.argv[5], int(sys.argv[6])
-    assert ref.count(old) == count, f"{old!r} occurs {ref.count(old)} times in the reference"
-    assert got == ref.replace(old, rep), "file is not the reference with the replacement"
-elif mode == "autos":
-    # autos REF NEW [bot=model...]: NEW equals REF with one line "  model: <m>" added at the end
-    # of each entry whose bot is listed, and nothing else changed.
-    ref, got = lines(sys.argv[2]), lines(sys.argv[3])
-    want_model = dict(a.split("=", 1) for a in sys.argv[4:])
-    out, cur = [], None
-    def close():
-        if cur in want_model:
-            out.append("  " + yaml.safe_dump({"model": want_model[cur]}, width=200).strip())
-    body_end = len(ref)
-    while body_end > 0 and ref[body_end - 1] == "":
-        body_end -= 1
-    for i, l in enumerate(ref):
-        if i == body_end:
-            close(); cur = None
-        if l.startswith("- bot: "):
-            close(); cur = l[len("- bot: "):]
-        out.append(l)
-    if body_end == len(ref):
-        close()
-    assert got == out, "automations.yaml is not the reference with the expected model lines: " + \
-        str([(i + 1, a, b) for i, (a, b) in enumerate(zip(out, got)) if a != b][:3] or (len(out), len(got)))
-    d = yaml.safe_load("\n".join(got))
-    for a in d["automations"]:
-        if a["bot"] in want_model:
-            assert list(a)[-1] == "model" and a["model"] == want_model[a["bot"]], a["name"]
-        else:
-            assert "model" not in a, a["name"]
-elif mode == "models":
-    # models FILE default [bot=model...]: defaults.model, and the model key of each entry
-    # (last key, only for the listed bots).
-    d = yaml.safe_load(text(sys.argv[2]))
-    assert d["defaults"]["model"] == sys.argv[3], d["defaults"]["model"]
-    want_model = dict(a.split("=", 1) for a in sys.argv[4:])
-    for a in d["automations"]:
-        if a["bot"] in want_model:
-            assert list(a)[-1] == "model" and a["model"] == want_model[a["bot"]], f"{a['name']}: {a}"
-        else:
-            assert "model" not in a, f"{a['name']} has a model key"
-elif mode == "step3":
-    # step3 REF NEW ENDING: NEW equals REF but the step-3 line, whose sentence ends with ENDING
-    # instead of ", where `<agent>` is `claude` for every bot."
-    ref, got, ending = lines(sys.argv[2]), lines(sys.argv[3]), sys.argv[4]
-    base = ", where `<agent>` is `claude` for every bot."
-    idx = [i for i, l in enumerate(ref) if l.startswith("3. For each folder `bots/<name>/`")]
-    assert len(idx) == 1, "no single step-3 line in the reference"
-    j = idx[0]
-    assert ref[j].count(base) == 1, f"reference step 3 is {ref[j]!r}"
-    assert len(ref) == len(got), "line count differs"
-    diff = [i for i in range(len(ref)) if ref[i] != got[i]]
-    assert diff in ([j], []) and got[j] == ref[j].replace(base, ending), f"step 3 is {got[j]!r}; lines that differ: {diff}"
-elif mode == "foreman":
+if mode == "foreman":
     # foreman FIXTURE GOT KIT OWNER SQUAD_HOME: GOT equals FIXTURE after the five replacements of
     # criterion 2, each of a text that occurs once in FIXTURE.
     fx, got = text(sys.argv[2]), text(sys.argv[3])
@@ -239,43 +166,6 @@ elif mode == "section":
             break
         out.append(l)
     print("\n".join(out))
-elif mode == "yamlblocks":
-    # yamlblocks SECTION_FILE OUTDIR: writes each ```yaml block of the section to OUTDIR/<n>.yaml,
-    # prints how many there are.
-    ls, outdir = lines(sys.argv[2]), sys.argv[3]
-    blocks, cur, fence = [], None, False
-    for l in ls:
-        s = l.strip()
-        if cur is None and s == "```yaml":
-            cur = []
-        elif cur is not None and s == "```":
-            blocks.append("\n".join(cur) + "\n"); cur = None
-        elif cur is not None:
-            cur.append(l)
-    other = [l for l in ls if l.strip().startswith("```") and l.strip() not in ("```yaml", "```")]
-    for k, b in enumerate(blocks, 1):
-        open(os.path.join(outdir, f"{k}.yaml"), "w").write(b)
-    prose, on = [], False
-    for l in ls:
-        if l.strip().startswith("```"):
-            on = not on
-        elif not on:
-            prose.append(l)
-    open(os.path.join(outdir, "prose.txt"), "w").write("\n".join(prose) + "\n")
-    print(len(blocks) if not other else -1)
-elif mode == "rolesblock":
-    # rolesblock FILE ROLE: FILE is one complete `roles:` mapping that sets a model for ROLE.
-    d = yaml.safe_load(text(sys.argv[2]))
-    assert isinstance(d, dict) and list(d) == ["roles"], d
-    r = d["roles"][sys.argv[3]]
-    assert isinstance(r.get("model"), str) and r["model"] != "claude-opus-5-5", r
-    print(r["model"])
-elif mode == "roleof":
-    # roleof FILE: prints the one role whose model the roles block sets.
-    d = yaml.safe_load(text(sys.argv[2]))
-    rs = [k for k, v in (d.get("roles") or {}).items() if isinstance(v, dict) and "model" in v]
-    assert len(rs) == 1, rs
-    print(rs[0])
 else:
     raise SystemExit(f"unknown {mode}")
 PY
@@ -331,158 +221,12 @@ check "#38 AC2 — prefixed example, key absent: the foreman (ld-foreman) holds 
 check "#38 AC2 — no placeholder left in the rendered foreman" \
   "ap_ok ac1-example-1 && ! grep -q '{{' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)'"
 
-# --- AC3: one role's agent and model ----------------------------------------------------------
-ap_render ref example
-ap_render ref-pre prefixed
-AP_COMMON_DEF='- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.'
-ap_render ac3 example "roles: {review: {agent: codex, model: gpt-5.5}}"
-check "#38 AC3 — review agent+model: only bots/review/SOUL.md, automations.yaml and bots/foreman/SOUL.md differ" \
-  "ap_ok ref && ap_ok ac3 && ap_py only '$AP/r/ref/squad' '$AP/r/ac3/squad' bots/review/SOUL.md automations.yaml bots/foreman/SOUL.md"
-check "#38 AC3 — review SOUL: the COMMON line passes --agent codex --model gpt-5.5, no other line differs" \
-  "ap_ok ac3 && grep -qxF -- '- Agent and model: when you start a worker, always pass \`--agent codex --model gpt-5.5\`.' '$(ap_f ac3 bots/review/SOUL.md)' && ap_py sub '$(ap_f ref bots/review/SOUL.md)' '$(ap_f ac3 bots/review/SOUL.md)' \"\$AP_COMMON_DEF\" '- Agent and model: when you start a worker, always pass \`--agent codex --model gpt-5.5\`.' 1"
-check "#38 AC3 — automations.yaml: \"Code review\" gains a last key model: gpt-5.5, no other line differs" \
-  "ap_ok ac3 && ap_py autos '$(ap_f ref automations.yaml)' '$(ap_f ac3 automations.yaml)' review=gpt-5.5 && ap_py models '$(ap_f ac3 automations.yaml)' claude-opus-5-5 review=gpt-5.5"
-check "#38 AC3 — foreman step 3: codex for review, claude for every other bot; no other line differs" \
-  "ap_ok ac3 && ap_py step3 '$(ap_f ref bots/foreman/SOUL.md)' '$(ap_f ac3 bots/foreman/SOUL.md)' ', where \`<agent>\` is \`codex\` for \`review\`, and \`claude\` for every other bot.'"
-
-# --- AC4: a role's workers only ---------------------------------------------------------------
-ap_render ac4 example "roles: {dev: {workers: {agent: codex, model: gpt-5.5}}}"
-check "#38 AC4 — dev workers override: only bots/dev/SOUL.md differs" \
-  "ap_ok ref && ap_ok ac4 && ap_py only '$AP/r/ref/squad' '$AP/r/ac4/squad' bots/dev/SOUL.md"
-check "#38 AC4 — dev SOUL: the worker step passes --agent codex --model gpt-5.5 --worktree new-child --repo <clone>" \
-  "ap_ok ac4 && grep -qF '(\`--agent codex --model gpt-5.5 --worktree new-child --repo /home/orca/projects/la-douloureuse\`, ' '$(ap_f ac4 bots/dev/SOUL.md)'"
-check "#38 AC4 — dev SOUL: the COMMON line passes --agent codex --model gpt-5.5, nothing else changes" \
-  "ap_ok ac4 && grep -qxF -- '- Agent and model: when you start a worker, always pass \`--agent codex --model gpt-5.5\`.' '$(ap_f ac4 bots/dev/SOUL.md)' && ap_py sub '$(ap_f ref bots/dev/SOUL.md)' '$(ap_f ac4 bots/dev/SOUL.md)' '--agent claude --model claude-opus-5-5' '--agent codex --model gpt-5.5' 2"
-check "#38 AC4 — dev workers override: automations.yaml (no model on Implement) and the foreman equal the reference" \
-  "ap_ok ac4 && cmp -s '$(ap_f ref automations.yaml)' '$(ap_f ac4 automations.yaml)' && cmp -s '$(ap_f ref bots/foreman/SOUL.md)' '$(ap_f ac4 bots/foreman/SOUL.md)'"
-
-# --- AC5: partial overrides fall back to the defaults -----------------------------------------
-AP_EVERY=', where `<agent>` is `claude` for every bot.'
-AP_A2=', where `<agent>` is `a2` for `dev`, and `claude` for every other bot.'
-AP_AC5=("{dev: {model: m2}}|--agent claude --model m2|m2|$AP_EVERY"
-  "{dev: {agent: a2}}|--agent a2 --model claude-opus-5-5||$AP_A2"
-  "{dev: {model: m2, workers: {agent: a3}}}|--agent a3 --model m2|m2|$AP_EVERY"
-  "{dev: {agent: a2, workers: {model: m3}}}|--agent a2 --model m3||$AP_A2")
-k=0
-for row in "${AP_AC5[@]}"; do
-  k=$((k + 1))
-  IFS='|' read -r val flags imodel ending <<< "$row"
-  ap_render "ac5-$k" example "roles: $val"
-  if [ -n "$imodel" ]; then mod="dev=$imodel"; mdesc="model: $imodel"; else mod=""; mdesc="no model key"; fi
-  check "#38 AC5 — roles: $val → dev's worker flags are '$flags' in both places" \
-    "ap_ok ac5-$k && ap_py sub '$(ap_f ref bots/dev/SOUL.md)' '$(ap_f ac5-$k bots/dev/SOUL.md)' '--agent claude --model claude-opus-5-5' '$flags' 2"
-  check "#38 AC5 — roles: $val → \"Implement\" has $mdesc, no other entry changes" \
-    "ap_ok ac5-$k && ap_py autos '$(ap_f ref automations.yaml)' '$(ap_f ac5-$k automations.yaml)' $mod"
-  check "#38 AC5 — roles: $val → the foreman's step 3 ends with: $ending" \
-    "ap_ok ac5-$k && ap_py step3 '$(ap_f ref bots/foreman/SOUL.md)' '$(ap_f ac5-$k bots/foreman/SOUL.md)' '$ending'"
-  check "#38 AC5 — roles: $val → every other file equals the reference's" \
-    "ap_ok ac5-$k && ap_py only '$AP/r/ref/squad' '$AP/r/ac5-$k/squad' bots/dev/SOUL.md \$(cmp -s '$(ap_f ref automations.yaml)' '$(ap_f ac5-$k automations.yaml)' || echo automations.yaml) \$(cmp -s '$(ap_f ref bots/foreman/SOUL.md)' '$(ap_f ac5-$k bots/foreman/SOUL.md)' || echo bots/foreman/SOUL.md)"
-done
-
-# --- AC6: a role with several automations -----------------------------------------------------
-ap_render ac6 example "roles: {gatekeeper: {model: claude-haiku-5-5}}"
-# #35 AC4: the eleventh automation, "Stale locks", is the gatekeeper's too and takes its model.
-check "#38 AC6 — gatekeeper model: \"Checkpoints\", \"Relay human decisions\" and \"Stale locks\" (#35) end with model: claude-haiku-5-5, no other entry has one" \
-  "ap_ok ac6 && ap_py models '$(ap_f ac6 automations.yaml)' claude-opus-5-5 gatekeeper=claude-haiku-5-5 && [ \$(grep -c '^  model: claude-haiku-5-5\$' '$(ap_f ac6 automations.yaml)') -eq 3 ]"
-check "#38 AC6 — gatekeeper model: the two entries are the reference's plus the model line, nothing else" \
-  "ap_ok ac6 && ap_py autos '$(ap_f ref automations.yaml)' '$(ap_f ac6 automations.yaml)' gatekeeper=claude-haiku-5-5"
-
-# --- AC7: the {{bot_agents}} sentence, and when a model key is added --------------------------
-ap_render ac7 prefixed "roles: {review: {agent: codex}, spec-review: {agent: codex}}"
-check "#38 AC7 — prefixed, review and spec-review on codex: ld-foreman's step 3 names ld-review then ld-spec-review" \
-  "ap_ok ref-pre && ap_ok ac7 && ap_py step3 '$(ap_f ref-pre bots/ld-foreman/SOUL.md)' '$(ap_f ac7 bots/ld-foreman/SOUL.md)' ', where \`<agent>\` is \`codex\` for \`ld-review\`, \`codex\` for \`ld-spec-review\`, and \`claude\` for every other bot.'"
-check "#38 AC7 — bot agents changed, bot models not: no automation gets a model key" \
-  "ap_ok ac7 && ap_py models '$(ap_f ac7 automations.yaml)' claude-opus-5-5"
-ap_render ac7-same example "roles: {review: {agent: claude}}"
-check "#38 AC7 — a role's agent equal to the default: the foreman says claude for every bot (equals the reference)" \
-  "ap_ok ac7-same && cmp -s '$(ap_f ref bots/foreman/SOUL.md)' '$(ap_f ac7-same bots/foreman/SOUL.md)' && grep -qF \"\$AP_EVERY\" '$(ap_f ac7-same bots/foreman/SOUL.md)'"
-ap_render ac7-wm example "roles: {review: {model: claude-opus-5-5, workers: {model: gpt-5.5}}}"
-check "#38 AC7 — a role's bot model equal to the default (workers on another): no automation gets a model key" \
-  "ap_ok ac7-wm && cmp -s '$(ap_f ref automations.yaml)' '$(ap_f ac7-wm automations.yaml)'"
-
-# --- AC8: validation --------------------------------------------------------------------------
-AP_NAME="must be a name of letters, digits and . _ : / @ + - that starts with a letter or digit, got"
-AP_UNK="(roles: $AP_ROLES_TXT)"
-AP_AC8=(
-  "3|roles must be a mapping of role names, got 3"
-  "\"dev\"|roles must be a mapping of role names, got 'dev'"
-  "[dev]|roles must be a mapping of role names, got ['dev']"
-  "{reviewer: {model: m}}|roles has an unknown role 'reviewer' $AP_UNK"
-  "{yes: {model: m}}|roles has an unknown role True $AP_UNK"
-  "{1: {model: m}}|roles has an unknown role 1 $AP_UNK"
-  "{foreman: {model: m}}|roles.foreman cannot be set: the foreman is created by hand in Orca and starts no workers"
-  "{dev: null}|roles.dev must be a mapping with agent, model or workers, got None"
-  "{dev: m}|roles.dev must be a mapping with agent, model or workers, got 'm'"
-  "{dev: [m]}|roles.dev must be a mapping with agent, model or workers, got ['m']"
-  "{dev: {modle: m}}|roles.dev has an unknown key 'modle' (only agent, model and workers)"
-  "{dev: {modle: m, agnet: a}}|roles.dev has an unknown key 'agnet' (only agent, model and workers)"
-  "{dev: {on: m}}|roles.dev has an unknown key True (only agent, model and workers)"
-  "{dev: {1: m}}|roles.dev has an unknown key 1 (only agent, model and workers)"
-  "{dev: {workers: null}}|roles.dev.workers must be a mapping with agent or model, got None"
-  "{dev: {workers: m}}|roles.dev.workers must be a mapping with agent or model, got 'm'"
-  "{dev: {workers: {model: m, agnet: a}}}|roles.dev.workers has an unknown key 'agnet' (only agent and model)"
-  "{dev: {workers: {true: m}}}|roles.dev.workers has an unknown key True (only agent and model)"
-  "{dev: {workers: {1: m}}}|roles.dev.workers has an unknown key 1 (only agent and model)"
-  "{dev: {model: \"\"}}|roles.dev.model $AP_NAME ''"
-  "{dev: {model: \"  \"}}|roles.dev.model $AP_NAME '  '"
-  "{dev: {model: null}}|roles.dev.model $AP_NAME None"
-  "{dev: {model: 5}}|roles.dev.model $AP_NAME 5"
-  "{dev: {model: true}}|roles.dev.model $AP_NAME True"
-  "{dev: {model: [m]}}|roles.dev.model $AP_NAME ['m']"
-  "{dev: {model: \"a b\"}}|roles.dev.model $AP_NAME 'a b'"
-  "{dev: {model: \"m'x\"}}|roles.dev.model $AP_NAME \"m'x\""
-  "{dev: {model: \"m\`x\"}}|roles.dev.model $AP_NAME 'm\`x'"
-  "{dev: {model: \"m;x\"}}|roles.dev.model $AP_NAME 'm;x'"
-  "{dev: {model: \"m|x\"}}|roles.dev.model $AP_NAME 'm|x'"
-  "{dev: {model: \"m&x\"}}|roles.dev.model $AP_NAME 'm&x'"
-  "{dev: {agent: \"\"}}|roles.dev.agent $AP_NAME ''"
-  "{dev: {workers: {agent: \"\"}}}|roles.dev.workers.agent $AP_NAME ''"
-  # The order: roles sorted (key=str), each fully, the first error wins.
-  "{tests: {modle: m}, dev: {agent: \"\"}}|roles.dev.agent $AP_NAME ''"
-  "{review: {modle: m}, dev: {workers: {agent: \"\"}}}|roles.dev.workers.agent $AP_NAME ''"
-)
-k=0
-for row in "${AP_AC8[@]}"; do
-  k=$((k + 1))
-  # The value is before the first "|" that is followed by "roles": values may hold "|" themselves.
-  val="${row%%|roles*}"; msg="${row:${#val}+1}"
-  ap_render "ac8-$k" example "roles: $val"
-  printf '%s' "$msg" > "$AP/run/ac8-$k/want"
-  check "#38 AC8 — roles: $val → render fails with '$msg' and writes nothing" \
-    "ap_fails ac8-$k \"\$(cat '$AP/run/ac8-$k/want')\""
-done
-ap_render ac8-pm example "roles: {dev: {model: provider/model}}"
-check "#38 AC8 — roles: {dev: {model: provider/model}} renders; dev's worker flags read --agent claude --model provider/model" \
-  "ap_ok ac8-pm && ap_py sub '$(ap_f ref bots/dev/SOUL.md)' '$(ap_f ac8-pm bots/dev/SOUL.md)' '--agent claude --model claude-opus-5-5' '--agent claude --model provider/model' 2"
-ap_render ac8-valid example "roles: {review: {agent: codex, model: gpt-5.5}, dev: {model: claude-opus-5-5, workers: {agent: a.b_c:d/e@f+g-h, model: gpt-5.5}}}"
-check "#38 AC8 — claude-opus-5-5, gpt-5.5 and a name with every allowed sign are valid" "ap_ok ac8-valid"
-# A role added to squad/bots/ is accepted with no other change (the roles are read from the folders).
-mkdir -p "$AP/kit2"; cp -R "$KIT/squad" "$KIT/templates" "$AP/kit2/"
-mkdir -p "$AP/kit2/squad/bots/qa"; printf '# QA\n\nQA bot of {{product}}: it checks things.\n' > "$AP/kit2/squad/bots/qa/SOUL.md"
-ap_render ac8-qa example "roles: {qa: {agent: codex}}" "$AP/kit2"
-check "#38 AC8 — a role folder added to squad/bots/ is accepted in roles with no other change" \
-  "ap_ok ac8-qa && grep -qF ', where \`<agent>\` is \`codex\` for \`qa\`, and \`claude\` for every other bot.' '$(ap_f ac8-qa bots/foreman/SOUL.md)'"
-ap_render ac8-qa2 example "roles: {reviewer: {model: m}}" "$AP/kit2"
-check "#38 AC8 — the unknown-role message lists the roles read from the folders (qa included)" \
-  "ap_fails ac8-qa2 \"roles has an unknown role 'reviewer' (roles: dev, discovery, gatekeeper, po, qa, release, review, spec, spec-review, tests)\""
-
+# AC3-AC8 and AC10 (the render of roles overrides, their validation and --print-agents) are
+# checked in Go: internal/render (#59 step 2). AC9 keeps only its update.sh check.
 # --- AC9: same check everywhere ---------------------------------------------------------------
+AP_UNK="(roles: $AP_ROLES_TXT)"
 AP_BADMSG="roles has an unknown role 'reviewer' $AP_UNK"
 ap_render ac9 example "roles: {reviewer: {model: m}}"
-ap_mode() { # ap_mode <name> <args...>: render.py from $AP/r/ac9 with the given mode, HOME empty.
-  local n="$1" rc=0; shift
-  rm -rf "$AP/r/ac9/home"; mkdir -p "$AP/run/ac9-$n" "$AP/r/ac9/home"
-  (cd "$AP/r/ac9" && HOME="$AP/r/ac9/home" python3 "$KIT/squad/render.py" --project ld "$@") \
-    > "$AP/run/ac9-$n/stdout" 2> "$AP/run/ac9-$n/stderr" || rc=$?
-  echo "$rc" > "$AP/run/ac9-$n/rc"
-}
-ap_mode_fails() { [ "$(cat "$AP/run/ac9-$1/rc")" != 0 ] && grep -qxF "render: ld/.factory/project.yaml: $AP_BADMSG" "$AP/run/ac9-$1/stderr"; }
-ap_mode home --print-home
-ap_mode claim --claim "$AP/r/ac9/claimed"
-ap_mode agents --print-agents
-check "#38 AC9 — invalid roles: render.py --print-home fails with the same message" "ap_mode_fails home"
-check "#38 AC9 — invalid roles: render.py --claim <dir> fails with the same message" "ap_mode_fails claim"
-check "#38 AC9 — invalid roles: render.py --print-agents fails with the same message" "ap_mode_fails agents"
 # update.sh check, with KIT_FROM a kit holding this change (this one) and an older installed kit.
 U9="$AP/upd"; mkdir -p "$U9/home/.squad" "$U9/old/squad"
 mkdir -p "$U9/new"; cp -R "$KIT/squad" "$KIT/templates" "$U9/new/"
@@ -492,31 +236,6 @@ rc9=0; HOME="$U9/home" SQUAD_HOME="$U9/home/.squad" KIT_FROM="$U9/new" PATH="$AP
   bash "$U9/old/squad/update.sh" check > "$U9/out" 2>&1 || rc9=$?
 check "#38 AC9 — invalid roles: update.sh check prints BLOCKED for that squad and exits 3" \
   "[ $rc9 = 3 ] && grep -q '^BLOCKED: the new kit cannot render the squad in $U9/home/.squad' '$U9/out' && grep -qF \"\$AP_BADMSG\" '$U9/out'"
-
-# --- AC10: render.py --print-agents -----------------------------------------------------------
-mkdir -p "$AP/r/ac10/ld" "$AP/r/ac10/home" "$AP/run/ac10"
-cp -R "$KIT/examples/la-douloureuse/.factory" "$AP/r/ac10/ld/"
-printf 'bot_prefix: ld\nroles: {review: {agent: codex}, dev: {workers: {agent: a3}}}\n' >> "$AP/r/ac10/ld/.factory/project.yaml"
-(cd "$AP/r/ac10" && find . | LC_ALL=C sort) > "$AP/run/ac10/before"
-rc10=0; (cd "$AP/r/ac10" && HOME="$AP/r/ac10/home" python3 "$KIT/squad/render.py" --project ld --print-agents) \
-  > "$AP/run/ac10/stdout" 2> "$AP/run/ac10/stderr" || rc10=$?
-{
-  for b in $AP_BOTS; do a=claude; [ $b = review ] && a=codex; printf 'bot\tld-%s\t%s\n' "$b" "$a"; done
-  for b in $AP_BOTS; do
-    [ $b = foreman ] && continue
-    a=claude; [ $b = review ] && a=codex; [ $b = dev ] && a=a3
-    printf 'worker\tld-%s\t%s\n' "$b" "$a"
-  done
-} > "$AP/run/ac10/want"
-check "#38 AC10 — --print-agents exits 0 and prints exactly 19 lines" \
-  "[ $rc10 = 0 ] && [ \$(wc -l < '$AP/run/ac10/stdout') -eq 19 ]"
-for l in "bot	ld-review	codex" "bot	ld-foreman	claude" "worker	ld-review	codex" "worker	ld-dev	a3" "worker	ld-spec	claude"; do
-  check "#38 AC10 — --print-agents prints '${l//	/<TAB>}'" "grep -qxF '$l' '$AP/run/ac10/stdout'"
-done
-check "#38 AC10 — --print-agents: the ten bot lines in render order, then the nine worker lines" \
-  "cmp -s '$AP/run/ac10/want' '$AP/run/ac10/stdout'"
-check "#38 AC10 — --print-agents writes nothing (working directory and HOME untouched)" \
-  "[ \"\$(cd '$AP/r/ac10' && find . | LC_ALL=C sort)\" = \"\$(cat '$AP/run/ac10/before')\" ]"
 
 # --- agents.sh (AC11-AC19) --------------------------------------------------------------------
 AP_INST_CC='{"ok": true, "result": {"agents": [{"id": "claude", "name": "Claude Code"}, {"id": "codex", "name": "Codex"}]}}'
@@ -721,54 +440,7 @@ check "#38 AC19 — drift ignores the foreman (top-level agent codex, ld-foreman
   "grep -q '^agent: codex\$' '$AP/a/ac19-fore/clone/.factory/project.yaml' && ap_rc ac19-fore 0 && ap_out ac19-fore \"\$AP_SAME\""
 check "#38 AC11 — agents.sh never calls gh (check and drift)" "[ ! -s '$AP_GH_LOG' ]"
 
-# --- AC20: "update" warns through "sync" ------------------------------------------------------
-check "#38 AC20 — the rendered foreman's sync runs agents.sh drift and copies its lines into the report" \
-  "ap_ok ac1-example-1 && grep -qF 'Then run \`SQUAD_HOME=squad /home/orca/agentic-squad/squad/agents.sh drift\` and copy every line it prints into your report' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)'"
-check "#38 AC20 — the rendered foreman's update step 3 names agents.sh drift" \
-  "ap_ok ac1-example-1 && grep -qF 'then **sync** (steps 1, 4 and 5 above, then \`agents.sh drift\`)' '$(ap_f ac1-example-1 bots/foreman/SOUL.md)'"
-check "#38 AC20 — docs/bots/foreman.md, Sync: warns about a bot whose agent changed and never re-creates it" \
-  "awk '/^\*\*Sync\.\*\*/{on=1} on&&/^\$/{exit} on' '$KIT/docs/bots/foreman.md' | tr '\n' ' ' | grep -iE 'agent' | grep -qiE 're-?creat'"
-
-# --- AC21: docs/configuration.md --------------------------------------------------------------
-AP_CONF="$KIT/docs/configuration.md"
-check "#38 AC21 — the agent, model row says they are the default for every role and its workers, overrides under roles" \
-  "grep -E '^\| \`agent\`, \`model\` \|' '$AP_CONF' | grep -i 'default' | grep -qF '\`roles\`'"
-check "#38 AC21 — a roles row: optional, the roles but the foreman, agent/model, workers.agent/workers.model" \
-  "grep -E '^\| \`roles\` \|' '$AP_CONF' | grep -i 'optional' | grep -i 'foreman' | grep -F 'workers.agent' | grep -qF 'workers.model'"
-check "#38 AC21 — the roles row: a changed agent is only warned about at the next sync; the install checks every agent" \
-  "grep -E '^\| \`roles\` \|' '$AP_CONF' | grep -i 'sync' | grep -i 'warn' | grep -qi 'install'"
-check "#38 AC21 — the roles row: a role whose agent changes needs a model that agent runs (not checked by render)" \
-  "grep -E '^\| \`roles\` \|' '$AP_CONF' | grep -qiE 'model (that|the) agent (runs|can run|supports)'"
-ap_py section "$AP_CONF" "## Agent and model per role" > "$AP/conf-sec.md" 2>/dev/null || : > "$AP/conf-sec.md"
-mkdir -p "$AP/conf-blocks"
-ap_py yamlblocks "$AP/conf-sec.md" "$AP/conf-blocks" > "$AP/conf-nblocks" 2>/dev/null || echo 0 > "$AP/conf-nblocks"
-check "#38 AC21 — a section '## Agent and model per role' holds exactly two fenced yaml blocks" \
-  "[ -s '$AP/conf-sec.md' ] && [ \"\$(cat '$AP/conf-nblocks')\" = 2 ]"
-check "#38 AC21 — the section says neither example is the default" \
-  "[ -s '$AP/conf-sec.md' ] && grep -qi 'default' '$AP/conf-blocks/prose.txt'"
-AP_SEEN_ROLES=""
-for k in 1 2; do
-  if [ -s "$AP/conf-blocks/$k.yaml" ] && role=$(ap_py roleof "$AP/conf-blocks/$k.yaml" 2>/dev/null); then :; else role="?"; fi
-  AP_SEEN_ROLES="$AP_SEEN_ROLES $role"
-  ap_render "ac21-$k" example "$(cat "$AP/conf-blocks/$k.yaml" 2>/dev/null)"
-  check "#38 AC21 — yaml block $k: a complete roles mapping; appended to the example it renders and $role's automations carry its model (not claude-opus-5-5)" \
-    "m=\$(ap_py rolesblock '$AP/conf-blocks/$k.yaml' '$role') && ap_ok ac21-$k && ap_py models '$(ap_f ac21-$k automations.yaml)' claude-opus-5-5 '$role='\"\$m\""
-done
-check "#38 AC21 — one block sets a model for review, the other for gatekeeper" \
-  "[ \"\$(echo $AP_SEEN_ROLES | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')\" = 'gatekeeper review ' ]"
-
 # --- AC22: the template -----------------------------------------------------------------------
-AP_TPL="$KIT/templates/.factory/project.yaml"
-ap_py section "$AP_TPL" "# --- The agents" > "$AP/tpl-agents.txt" 2>/dev/null || : > "$AP/tpl-agents.txt"
-check "#38 AC22 — template, The agents: agent and model are the default for every role" \
-  "grep -E '^(agent|model):' '$AP/tpl-agents.txt' | grep -qi 'default'"
-check "#38 AC22 — template, The agents: a roles block, the workers key documented in a comment, and how to go back to one model" \
-  "grep -qE '^roles:' '$AP/tpl-agents.txt' && grep -qE '^#.*workers:' '$AP/tpl-agents.txt' && grep -qE '^#[[:space:]]+(agent|model):' '$AP/tpl-agents.txt' && grep -qi 'the whole .roles:. block' '$AP/tpl-agents.txt'"
-check "#38 AC22 — template: roles sets claude-sonnet-5-5 for spec-review and review, claude-haiku-5-5 for gatekeeper, po, discovery and release, nothing for spec, tests and dev (they keep model)" \
-  "python3 -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert d[\"model\"]==\"claude-opus-5-6\"; assert d[\"roles\"]=={\"spec-review\":{\"model\":\"claude-sonnet-5-5\"},\"review\":{\"model\":\"claude-sonnet-5-5\"},\"gatekeeper\":{\"model\":\"claude-haiku-5-5\"},\"po\":{\"model\":\"claude-haiku-5-5\"},\"discovery\":{\"model\":\"claude-haiku-5-5\"},\"release\":{\"model\":\"claude-haiku-5-5\"}}, d[\"roles\"]' '$AP_TPL'"
-ap_render ac22-roles template "$(sed -n '/^roles:/,/^paths:/{/^paths:/d;/^#/d;p;}' "$AP_TPL")"
-check "#38 AC22 — the template with its roles block renders, and each automation carries its role's model" \
-  "ap_ok ac22-roles && ap_py models '$(ap_f ac22-roles automations.yaml)' claude-opus-5-6 spec-review=claude-sonnet-5-5 review=claude-sonnet-5-5 gatekeeper=claude-haiku-5-5 po=claude-haiku-5-5 discovery=claude-haiku-5-5 release=claude-haiku-5-5"
 f0=$fail
 check "#38 AC22 — the template still renders as in criterion 1" \
   "ap_ok ac1-template-1 && ap_manifest ac1-template-1 template && [ \"\$(cat '$AP/run/ac1-template-1/stdout')\" = \"\$AP_BASE_OUT_template\" ]"
