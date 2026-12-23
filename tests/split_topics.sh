@@ -1053,6 +1053,8 @@ check "#67 AC24 — templates/.factory/policy.yaml holds the comment of criterio
   "sp_t after-why '$KIT/templates/.factory/policy.yaml' \"\$SP_C19\""
 check "#67 AC24 — examples/la-douloureuse/.factory/policy.yaml holds it right after the why line, and parses" \
   "sp_t after-why '$KIT/examples/la-douloureuse/.factory/policy.yaml' \"\$SP_C19\""
+# The frozen copy was refreshed by a later change (this repo's policy on the template's new
+# defaults: dev-attempts after 5, large-diff excluding the tests): #67 itself did not change it.
 check "#67 AC24 — this repo's .factory/policy.yaml is not changed (byte-identical to tests/fixtures/67-factory-policy.before.yaml)" \
   "cmp -s '$KIT/.factory/policy.yaml' '$KIT/tests/fixtures/67-factory-policy.before.yaml'"
 check "#67 AC24 — CHANGELOG.md's #67 entry says to copy the comment into .factory/policy.yaml" \
