@@ -61,6 +61,13 @@ only some verbs):
 go test ./internal/forge/forgetest -run TestRecordContract -record -timeout 30m
 ```
 
+The forge helper's own behaviour (its verbs, usage and config errors, the claim lock, the queue,
+trust, both forges) is tested in Go only: the contract tables, the rules tests of
+`internal/cli` and `cmd/squad` (gh's stdin and streamed output). The bash suite keeps what runs
+around it: the render, the instructions, the rendered prechecks, `apply.sh`, the docs, and one
+smoke check per forge that `SQUAD_FORGE_PYTHON=1` still runs `forge.py`'s own code
+(`tests/squad_binary.sh`).
+
 #### The binary on the servers
 
 `forge.py` hands every call over to `bin/squad` next to it (an argv list, its exit code passed

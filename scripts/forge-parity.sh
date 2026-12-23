@@ -13,10 +13,13 @@
 # in forge.py stays: its docstring and the names render.py imports. Needs go, and what
 # tests/test.sh needs.
 #
-# A few checks test how forge.py is built, not what it does (it runs deps.py as a process, it
-# imports forge_gitlab.py, ...): the binary cannot pass them. They are listed, by exact name, in
-# scripts/forge-parity.expected. The whole suite passes parity when the checks that fail are
-# exactly those: a new failure, or a listed one that passes, fails the run.
+# Since #59 step 1b the suite no longer checks forge.py's own behaviour (the Go contract and rules
+# tests do): parity now runs, through the binary, what still calls forge.py end to end: every
+# rendered precheck, apply.sh's label creation and the multi-bot scenarios. The few checks the
+# binary cannot pass by design (the handover to a fake bin/squad, and the checks derived from
+# them) are listed, by exact name, in scripts/forge-parity.expected. The whole suite passes
+# parity when the checks that fail are exactly those: a new failure, or a listed one that passes,
+# fails the run.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT

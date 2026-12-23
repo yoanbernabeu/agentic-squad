@@ -1,216 +1,33 @@
 # Acceptance tests for #33: one forge helper (squad/forge.py) for every GitHub call of the squad.
 # Sourced by tests/test.sh after tests/squads_apart.sh. Uses KIT, TMP, check/ok/ko, the example
-# rendered in $TMP/out, the template rendered in $TMP/out2, the #16 helpers ($C, fx, $C/bin/gh,
-# $C/noshell.py, $C/spy.py, $C/scan.py, scan_out) and the #24 stubs and helpers ($SA, sa_home,
-# sa_sh, sa_c, sa_rc, sa_out, sa_err). Spec: specs/33-forge-helper.md. No network.
-# AC numbers below are the spec's criteria; every check name starts with "#33".
+# rendered in $TMP/out, the template rendered in $TMP/out2, the #16 helper $C/scan.py and the
+# #24 stubs and helpers ($SA, sa_home, sa_sh, sa_c, sa_rc, sa_out, sa_err).
+# Spec: specs/33-forge-helper.md. No network. Every check name starts with "#33".
+# The helper's own behaviour (AC1-AC6: grammar, gh argv, comments, usage, config, gh not found,
+# stdin and streaming) is in the Go tests since #59 step 1b: the contract tables of
+# internal/forge/forgetest and cmd/squad/passthrough_test.go. What stays is the render, the
+# instructions, the prechecks and apply.sh (AC7-AC13), and the comments.py snapshot.
 
 echo "One forge helper (#33)"
-FG="$TMP/fg"; mkdir -p "$FG/bin" "$FG/run" "$FG/nogh"
+FG="$TMP/fg"; mkdir -p "$FG/bin" "$FG/run"
 FH="$KIT/squad/forge.py"
 FG_R=yoanbernabeu/la-douloureuse
 FG_JSON='{"type": "github", "url": "https://github.com"}'
 
-# --- The fake gh ------------------------------------------------------------------------------
+# --- The fake gh (the AC10 prechecks) ---------------------------------------------------------
 # One record per call in $FG_LOG: each argument on its own line, then `---END---`. Prints the file
-# $FG_STDOUT on stdout and $FG_STDERR on stderr (when set), exits with $FG_RC (0 by default).
-# FG_STDIN=<file>: copies its stdin there. FG_WAIT=<file>: prints "first", waits (5 s at most) for
-# <file> to exist, then prints "second" (to see whether its output streams through the helper).
+# $FG_STDOUT on stdout (when set), exits with $FG_RC (0 by default).
 cat > "$FG/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 { for a in "$@"; do printf '%s\n' "$a"; done; printf -- '---END---\n'; } >> "${FG_LOG:-/dev/null}"
-if [ -n "${FG_STDIN:-}" ]; then cat > "$FG_STDIN"; fi
-if [ -n "${FG_WAIT:-}" ]; then
-  echo first
-  for _ in $(seq 50); do [ -e "$FG_WAIT" ] && break; sleep 0.1; done
-  echo second
-fi
 if [ -n "${FG_STDOUT:-}" ]; then cat "$FG_STDOUT"; fi
-if [ -n "${FG_STDERR:-}" ]; then cat "$FG_STDERR" >&2; fi
 exit "${FG_RC:-0}"
 STUB
 chmod +x "$FG/bin/gh"
-ln -sf "$(command -v python3)" "$FG/nogh/python3"   # a PATH with python3 and no gh
-
-# fg_home <dir> [forge.json content|-]: a folder holding a copy of the helper (when it exists) and
-# of squad/comments.py, and a forge.json (a GitHub home by default; - for none).
-fg_home() {
-  rm -rf "$1"; mkdir -p "$1"
-  if [ -f "$FH" ]; then cp "$FH" "$1/forge.py"; chmod 755 "$1/forge.py"; fi
-  cp "$KIT/squad/comments.py" "$1/comments.py"; chmod 755 "$1/comments.py"
-  case "${2-$FG_JSON}" in -) ;; *) printf '%s\n' "${2-$FG_JSON}" > "$1/forge.json" ;; esac
-}
-fg_home "$FG/gh-home"
-
-# fg <case> <home> <args...>: runs `python3 <home>/forge.py <args>` with the fake gh first in PATH.
-# FG_STDOUT, FG_STDERR, FG_RC reach the fake gh. Writes $FG/run/<case>.{out,err,rc,log}.
-fg() {
-  local n="$1" h="$2" rc=0; shift 2
-  : > "$FG/run/$n.log"
-  FG_LOG="$FG/run/$n.log" PATH="$FG/bin:$PATH" python3 "$h/forge.py" "$@" \
-    > "$FG/run/$n.out" 2> "$FG/run/$n.err" < /dev/null || rc=$?
-  echo "$rc" > "$FG/run/$n.rc"
-}
 fg_rc()    { [ "$(cat "$FG/run/$1.rc")" = "$2" ]; }
-fg_empty() { [ ! -s "$FG/run/$1.$2" ]; }
 # fg_log_is <case> <arg>...: the log holds exactly one call, with exactly these arguments.
 fg_log_is() { local n="$1"; shift; cmp -s "$FG/run/$n.log" <(printf '%s\n' "$@"; printf -- '---END---\n'); }
 
-# --- AC2: each verb makes exactly the gh call of today ----------------------------------------
-# Fixture bytes, printed unchanged: tabs, quotes, unicode, a blank line, no final newline.
-printf 'line one\t"quoted"\n\nunicode: é → ✓\nlast line, no newline' > "$FG/fx.out"
-printf 'gh warning: something\nsecond line\n' > "$FG/fx.err"
-row=0
-# fg_row "<label>" <helper args...> -- <gh argv...>: one table row; exit codes 0, 1, 8 in turn.
-fg_row() {
-  local label="$1"; shift
-  local -a h=() g=()
-  while [ "$1" != -- ]; do h+=("$1"); shift; done; shift; g=("$@")
-  row=$((row + 1)); local codes=(0 1 8) code
-  code=${codes[$((row % 3))]}
-  printf '%s\n' "${g[@]}" > "$FG/run/r$row.want"; printf -- '---END---\n' >> "$FG/run/r$row.want"
-  FG_STDOUT="$FG/fx.out" FG_STDERR="$FG/fx.err" FG_RC=$code fg "r$row" "$FG/gh-home" "${h[@]}"
-  check "#33 AC2 — $label: one gh call with today's argv; stdout, stderr and exit $code passed through" \
-    "cmp -s '$FG/run/r$row.want' '$FG/run/r$row.log' && cmp -s '$FG/fx.out' '$FG/run/r$row.out' && cmp -s '$FG/fx.err' '$FG/run/r$row.err' && fg_rc r$row $code"
-}
-JQ='[.[] | select(any(.labels[]; .name == "human:go" or .name == "human:no-go"))] | length'
-fg_row "issue-next with one --with label" \
-  issue-next -R o/r --with factory:intake --without factory:in-progress -- \
-  issue list -R o/r --state open --search "label:factory:intake -label:factory:in-progress" --json number -q .[0].number
-fg_row "issue-next with two --with labels" \
-  issue-next -R o/r --with factory:ready-for-spec,factory:spec-changes --without factory:in-progress -- \
-  issue list -R o/r --state open --search "label:factory:ready-for-spec,factory:spec-changes -label:factory:in-progress" --json number -q .[0].number
-fg_row "issue-count --with factory:needs-human --any human:go,human:no-go" \
-  issue-count -R o/r --with factory:needs-human --any human:go,human:no-go -- \
-  issue list -R o/r --state open --label factory:needs-human --json labels -q "$JQ"
-fg_row "issue-list" \
-  issue-list -R o/r -- \
-  issue list -R o/r --state open --limit 1000 --json number,labels,body
-fg_row "issue-search --label support --search \"export csv\"" \
-  issue-search -R o/r --label support --search "export csv" -- \
-  issue list -R o/r --label support --search "export csv"
-fg_row "issue-search --label support (no --search)" \
-  issue-search -R o/r --label support -- \
-  issue list -R o/r --label support
-fg_row "issue-view" \
-  issue-view -R o/r 7 -- \
-  issue view 7 -R o/r --json number,title,body,author,labels,state
-fg_row "issue-labels --add" \
-  issue-labels -R o/r 7 --add factory:in-progress -- \
-  issue edit 7 -R o/r --add-label factory:in-progress
-fg_row "issue-labels --remove two labels --add one" \
-  issue-labels -R o/r 7 --remove factory:spec-review,factory:in-progress --add factory:gate -- \
-  issue edit 7 -R o/r --remove-label factory:spec-review,factory:in-progress --add-label factory:gate
-fg_row "issue-labels --remove" \
-  issue-labels -R o/r 7 --remove human:go -- \
-  issue edit 7 -R o/r --remove-label human:go
-fg_row "issue-body --body-file" \
-  issue-body -R o/r 7 --body-file /tmp/b.md -- \
-  issue edit 7 -R o/r --body-file /tmp/b.md
-fg_row "issue-close --reason not-planned" \
-  issue-close -R o/r 7 --reason not-planned -- \
-  issue close 7 -R o/r --reason "not planned"
-fg_row "issue-close --reason completed" \
-  issue-close -R o/r 7 --reason completed -- \
-  issue close 7 -R o/r --reason completed
-fg_row "cr-view" \
-  cr-view -R o/r 9 -- \
-  pr view 9 -R o/r --json number,title,body,author,labels,state,headRefName,isDraft
-fg_row "cr-diff" \
-  cr-diff -R o/r 9 -- \
-  pr diff 9 -R o/r
-fg_row "cr-checks" \
-  cr-checks -R o/r 9 -- \
-  pr checks 9 -R o/r
-fg_row "cr-checks --watch" \
-  cr-checks -R o/r 9 --watch -- \
-  pr checks 9 -R o/r --watch
-fg_row "cr-ready" \
-  cr-ready -R o/r 9 -- \
-  pr ready 9 -R o/r
-fg_row "cr-merge --method rebase" \
-  cr-merge -R o/r 9 --method rebase -- \
-  pr merge 9 -R o/r --rebase --delete-branch
-fg_row "cr-create --draft" \
-  cr-create -R o/r --base main --head factory/33-forge-helper --title "docs: add spec for #33" --body-file /tmp/pr.md --draft -- \
-  pr create -R o/r --base main --head factory/33-forge-helper --title "docs: add spec for #33" --body-file /tmp/pr.md --draft
-fg_row "cr-create without --draft" \
-  cr-create -R o/r --base main --head factory/33-x --title T --body-file /tmp/pr.md -- \
-  pr create -R o/r --base main --head factory/33-x --title T --body-file /tmp/pr.md
-fg_row "release-create" \
-  release-create -R o/r v1.2.3 --notes-file /tmp/n.md -- \
-  release create v1.2.3 -R o/r --notes-file /tmp/n.md
-fg_row "run-watch" \
-  run-watch -R o/r 4242 -- \
-  run watch 4242 -R o/r
-fg_row "label-create" \
-  label-create -R o/r factory:gate --color 5319e7 --description "Checkpoint: the gatekeeper applies the policy" -- \
-  label create factory:gate -R o/r --color 5319e7 --description "Checkpoint: the gatekeeper applies the policy" --force
-# The "Also" sentence of criterion 2.
-fg_row "issue-next with three --with labels joins them with ','" \
-  issue-next -R o/r --with a,b,c --without factory:in-progress -- \
-  issue list -R o/r --state open --search "label:a,b,c -label:factory:in-progress" --json number -q .[0].number
-fg_row "issue-count with one --any label" \
-  issue-count -R o/r --with factory:needs-human --any human:go -- \
-  issue list -R o/r --state open --label factory:needs-human --json labels -q '[.[] | select(any(.labels[]; .name == "human:go"))] | length'
-fg_row "issue-count with three --any labels, in the order given" \
-  issue-count -R o/r --with x --any c,a,b -- \
-  issue list -R o/r --state open --label x --json labels -q '[.[] | select(any(.labels[]; .name == "c" or .name == "a" or .name == "b"))] | length'
-fg_row "cr-merge --method merge" \
-  cr-merge -R o/r 9 --method merge -- \
-  pr merge 9 -R o/r --merge --delete-branch
-fg_row "cr-merge --method squash" \
-  cr-merge -R o/r 9 --method squash -- \
-  pr merge 9 -R o/r --squash --delete-branch
-fg_row "label-create --description \"\" passes an empty description" \
-  label-create -R o/r x --color 00ff00 --description "" -- \
-  label create x -R o/r --color 00ff00 --description "" --force
-
-# --- AC3: trusted comments go through the helper, same trust rule ------------------------------
-# fg_cm <case> <kind> <n>: in $C/<case>/fx (the #16 stub gh's fixtures), runs comments.py, then
-# forge.py comments, from the same GitHub home; both outputs land in $FG/run/<case>.{cm,fg}.*.
-fg_cm() {
-  local cs="$1" d="$C/$1" w rc; shift
-  local -a cmd
-  for w in cm fg; do
-    : > "$FG/run/$cs.$w.log"; rc=0
-    if [ $w = cm ]; then cmd=("$FG/gh-home/comments.py" -R o/r "$@"); else cmd=("$FG/gh-home/forge.py" comments -R o/r "$@"); fi
-    GH_LOG="$FG/run/$cs.$w.log" GH_FIXTURES="$d/fx" PATH="$C/bin:$PATH" python3 "${cmd[@]}" \
-      > "$FG/run/$cs.$w.out" 2> "$FG/run/$cs.$w.err" || rc=$?
-    echo "$rc" > "$FG/run/$cs.$w.rc"
-  done
-}
-fg_same_cm() {
-  local x; for x in out err rc log; do cmp -s "$FG/run/$1.cm.$x" "$FG/run/$1.fg.$x" || return 1; done
-  [ -f "$FH" ]
-}
-# fg_fx <case> <kind> <n> <from case> <from n>: copy #16 fixtures, renumbered.
-fg_fx() {
-  mkdir -p "$C/$1/fx"
-  local f; for f in "$C/$4/fx/"*; do
-    case "$f" in *"_$5_"*|*"_$5") cp "$f" "$C/$1/fx/$(basename "$f" | sed "s/_$5_/_$3_/; s/_$5\$/_$3/")" ;; esac
-  done
-}
-# Mix of trusted and untrusted authors.
-fg_fx fgmixi issue 7 ac2 7;  fg_cm fgmixi issue 7
-fg_fx fgmixp pr 7 ac6 9;     fg_cm fgmixp pr 7
-# No trusted comment.
-fg_fx fgnonei issue 7 ac3 7; fg_cm fgnonei issue 7
-fg_fx fgnonep pr 7 ac11 9;   fg_cm fgnonep pr 7
-# gh fails (exit 1).
-fg_fx fgfaili issue 7 ac2 7; echo 1 > "$C/fgfaili/fx/repos_o_r_issues_7_comments.exit"; fg_cm fgfaili issue 7
-fg_fx fgfailp pr 7 ac6 9;    echo 1 > "$C/fgfailp/fx/repos_o_r_pulls_7_reviews.exit"; fg_cm fgfailp pr 7
-# An invalid JSON page.
-fg_fx fgbadi issue 7 ac2 7;  printf '[{"body": "x"' > "$C/fgbadi/fx/repos_o_r_issues_7_comments"; fg_cm fgbadi issue 7
-fg_fx fgbadp pr 7 ac6 9;     printf '[{"body": "x"' > "$C/fgbadp/fx/repos_o_r_pulls_7_comments"; fg_cm fgbadp pr 7
-for cs in fgmixi:"issue, trusted and untrusted authors" fgmixp:"pr, trusted and untrusted authors" \
-          fgnonei:"issue, no trusted comment" fgnonep:"pr, no trusted comment" \
-          fgfaili:"issue, gh fails (exit 1)" fgfailp:"pr, gh fails (exit 1)" \
-          fgbadi:"issue, invalid JSON page" fgbadp:"pr, invalid JSON page"; do
-  check "#33 AC3 — forge.py comments = comments.py (${cs#*:}): same stdout, stderr, exit code and gh log" "fg_same_cm ${cs%%:*}"
-done
-check "#33 AC3 — control: the parity cases are not all alike (mix prints comments, failure exits 1)" \
-  "[ -s '$FG/run/fgmixi.cm.out' ] && [ -s '$FG/run/fgmixp.cm.out' ] && [ \"\$(cat '$FG/run/fgfaili.cm.rc')\" = 1 ] && [ \"\$(cat '$FG/run/fgbadp.cm.rc')\" = 1 ] && grep -qx 'No comments from trusted authors.' '$FG/run/fgnonei.cm.out'"
 # #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
 SNAP="$KIT/tests/snapshot_diff.py"
 snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
@@ -218,122 +35,6 @@ f0=$fail
 check "#33 AC3 — squad/comments.py is byte-identical to main at 2d6397d" \
   "python3 '$SNAP' file '$KIT' squad/comments.py"
 snap_after "$f0" python3 "$SNAP" file "$KIT" squad/comments.py
-
-# --- AC4: usage errors call nothing -----------------------------------------------------------
-u=0
-fg_usage() { # label, args... (in a GitHub home, then in a home with a broken forge.json)
-  u=$((u + 1)); local label="$1"; shift
-  fg "u$u" "$FG/gh-home" "$@"
-  check "#33 AC4 — usage error ($label): exit 2, empty stdout, 'forge: ' then 'usage: forge.py' on stderr, no gh call" \
-    "fg_rc u$u 2 && fg_empty u$u out && fg_empty u$u log && [ \"\$(sed -n 1p '$FG/run/u$u.err' | cut -c1-7)\" = 'forge: ' ] && sed -n 2p '$FG/run/u$u.err' | grep -q '^usage: forge.py'"
-}
-fg_usage "no argument"
-fg_usage "unknown verb issue-delete" issue-delete -R o/r 7
-fg_usage "no -R" cr-diff 9
-fg_usage "-R not right after the verb" cr-diff 9 -R o/r
-fg_usage "bad repo o" cr-diff -R o 9
-fg_usage "bad repo o/r/x" cr-diff -R o/r/x 9
-fg_usage "bad repo ../r" cr-diff -R ../r 9
-for n in 0 07 -1 x; do fg_usage "bad number $n" issue-view -R o/r "$n"; done
-fg_usage "bad run id 0" run-watch -R o/r 0
-fg_usage "issue-body without --body-file" issue-body -R o/r 7
-fg_usage "cr-create without --base" cr-create -R o/r --head factory/1-x --title T --body-file /tmp/pr.md
-fg_usage "unknown option cr-diff --color" cr-diff -R o/r 9 --color
-fg_usage "option value starting with - (--title -x)" cr-create -R o/r --base main --head factory/1-x --title -x --body-file /tmp/pr.md
-fg_usage "option value starting with - (--description -x, criterion 1)" label-create -R o/r x --color 00ff00 --description -x
-fg_usage "bad label --add \"a b\"" issue-labels -R o/r 7 --add "a b"
-fg_usage "bad label --add 'a\"b'" issue-labels -R o/r 7 --add 'a"b'
-fg_usage "bad label --with \"\"" issue-next -R o/r --with "" --without factory:in-progress
-fg_usage "issue-labels with neither --add nor --remove" issue-labels -R o/r 7
-fg_usage "--reason later" issue-close -R o/r 7 --reason later
-fg_usage "--method fast" cr-merge -R o/r 9 --method fast
-fg_usage "tag 1.2.3" release-create -R o/r 1.2.3 --notes-file /tmp/n.md
-fg_usage "tag v1.2" release-create -R o/r v1.2 --notes-file /tmp/n.md
-fg_usage "colour ff00" label-create -R o/r x --color ff00 --description d
-fg_usage "colour #5319e7" label-create -R o/r x --color '#5319e7' --description d
-fg_usage "an extra argument" cr-diff -R o/r 9 10
-
-# --- AC1: grammar (what AC2 and AC4 do not already cover) -------------------------------------
-fg_ok1() { # label, gh argv (space-free words), helper args...: accepted, passed through unchanged
-  local label="$1" want="$2"; shift 2
-  u=$((u + 1)); fg "g$u" "$FG/gh-home" "$@"
-  check "#33 AC1 — $label: accepted, one gh call with the value unchanged" "fg_rc g$u 0 && fg_log_is g$u $want"
-}
-fg_bad1() { # label, helper args...: refused like a usage error, no gh call
-  local label="$1"; shift
-  u=$((u + 1)); fg "g$u" "$FG/gh-home" "$@"
-  check "#33 AC1 — $label: refused, exit 2, empty stdout, 'forge: ' then 'usage: forge.py' on stderr, no gh call" \
-    "fg_rc g$u 2 && fg_empty g$u out && fg_empty g$u log && [ \"\$(sed -n 1p '$FG/run/g$u.err' | cut -c1-7)\" = 'forge: ' ] && sed -n 2p '$FG/run/g$u.err' | grep -q '^usage: forge.py'"
-}
-fg_ok1 "repo with dots, dashes and underscores (o.x-y_z/r.e-p)" "pr diff 9 -R o.x-y_z/r.e-p" cr-diff -R o.x-y_z/r.e-p 9
-fg_ok1 "number 1" "issue view 1 -R o/r --json number,title,body,author,labels,state" issue-view -R o/r 1
-fg_ok1 "number 10" "issue view 10 -R o/r --json number,title,body,author,labels,state" issue-view -R o/r 10
-fg_ok1 "run id 10" "run watch 10 -R o/r" run-watch -R o/r 10
-fg_bad1 "repo part . (./r)" cr-diff -R ./r 9
-fg_bad1 "repo part .. (o/..)" cr-diff -R o/.. 9
-fg_bad1 "repo part . (o/.)" cr-diff -R o/. 9
-fg_bad1 "label list with an empty element (--add a,,b)" issue-labels -R o/r 7 --add a,,b
-fg_bad1 "label list with a trailing comma (--remove a,)" issue-labels -R o/r 7 --remove a,
-fg_bad1 "comma-only label value (--with ,)" issue-next -R o/r --with , --without factory:in-progress
-fg_bad1 "label with a tab (--any 'a<TAB>b')" issue-count -R o/r --with x --any $'a\tb'
-fg_bad1 "the verb must come first (-R o/r cr-diff 9)" -R o/r cr-diff 9
-fg_bad1 "an option without its value (--method last)" cr-merge -R o/r 9 --method
-
-# --- AC5: the forge comes from the config, never guessed --------------------------------------
-fg_home "$FG/badcfg" '{"type": "gitlab", "url": "https://gitlab.com"}'
-fg ac5usage "$FG/badcfg" cr-diff -R o 9
-check "#33 AC5 — a usage error with a bad forge.json exits 2 (arguments are checked first), no gh call" \
-  "fg_rc ac5usage 2 && fg_empty ac5usage log && sed -n 1p '$FG/run/ac5usage.err' | grep -q '^forge: '"
-k=0
-fg_cfg() { # label, forge.json content (- for none), [type to name]
-  k=$((k + 1)); local h="$FG/cfg$k"; fg_home "$h" "$2"
-  fg "c$k" "$h" cr-diff -R o/r 9
-  local more=""
-  if [ $# -ge 3 ]; then more=" && grep -qF -- '$3' '$FG/run/c$k.err' && grep -qw github '$FG/run/c$k.err'"; fi
-  check "#33 AC5 — forge.json $1: exit 3, empty stdout, one 'forge: ' line naming the forge.json path${3:+, the type and github}, no gh call" \
-    "fg_rc c$k 3 && fg_empty c$k out && fg_empty c$k log && [ \"\$(wc -l < '$FG/run/c$k.err')\" = 1 ] && grep -q '^forge: ' '$FG/run/c$k.err' && { grep -qF '$h/forge.json' '$FG/run/c$k.err' || grep -qF \"\$(realpath '$h')/forge.json\" '$FG/run/c$k.err'; }$more"
-}
-fg_cfg "missing" -
-fg_cfg "not valid JSON" '{"type": "github",'
-fg_cfg "not an object" '["github", "https://github.com"]'
-fg_cfg "with no type" '{"url": "https://github.com"}'
-# #45 (criterion 23) changes this check: gitlab is a supported type now. This home has no
-# forge_gitlab.py, so #45 AC24 applies: exit 3, one 'forge: ' line naming it, no gh call.
-fg_home "$FG/cfg-gitlab" '{"type": "gitlab", "url": "https://gitlab.com"}'
-fg cgitlab "$FG/cfg-gitlab" cr-diff -R o/r 9
-check "#33 AC5 — forge.json type gitlab in a home without forge_gitlab.py (#45 AC24): exit 3, empty stdout, one 'forge: ' line naming forge_gitlab.py, no gh call" \
-  "fg_rc cgitlab 3 && fg_empty cgitlab out && fg_empty cgitlab log && [ \"\$(wc -l < '$FG/run/cgitlab.err')\" = 1 ] && grep -q '^forge: .*forge_gitlab\.py' '$FG/run/cgitlab.err'"
-fg_cfg "type forgejo" '{"type": "forgejo", "url": "https://github.com"}' forgejo
-fg_cfg "type GitHub" '{"type": "GitHub", "url": "https://github.com"}' GitHub
-fg_cfg "type \"\"" '{"type": "", "url": "https://github.com"}' 'github'
-fg_cfg "github with url https://github.example.com" '{"type": "github", "url": "https://github.example.com"}'
-fg_cfg "github with url http://github.com" '{"type": "github", "url": "http://github.com"}'
-fg_cfg "github with url https://github.com/" '{"type": "github", "url": "https://github.com/"}'
-
-# --- AC6: the helper is safe to run -----------------------------------------------------------
-check "#33 AC6 — squad/forge.py starts with #!/usr/bin/env python3 and is executable" "[ -x '$FH' ] && head -n1 '$FH' | grep -qx '#!/usr/bin/env python3'"
-check "#33 AC6 — forge.py passes the no-shell scan of #16 AC14 and imports only the standard library" "[ -f '$FH' ] && python3 '$C/noshell.py' '$FH'"
-: > "$FG/run/spy.shell"; : > "$FG/run/spy.log"
-check "#33 AC6 — at run time, gh is started with an argv list, without a shell (#16 AC14 run-time check)" \
-  "[ -f '$FH' ] && SHELL_LOG='$FG/run/spy.shell' FG_LOG='$FG/run/spy.log' PATH='$FG/bin:$PATH' python3 '$C/spy.py' '$FG/gh-home/forge.py' cr-diff -R o/r 9 && [ ! -s '$FG/run/spy.shell' ] && fg_log_is spy pr diff 9 -R o/r"
-printf 'from stdin\n' > "$FG/stdin.txt"; : > "$FG/run/stdin.log"; rm -f "$FG/run/stdin.got"
-FG_LOG="$FG/run/stdin.log" FG_STDIN="$FG/run/stdin.got" PATH="$FG/bin:$PATH" python3 "$FG/gh-home/forge.py" cr-checks -R o/r 9 --watch < "$FG/stdin.txt" > /dev/null 2>&1 || true
-check "#33 AC6 — gh inherits the helper's stdin" "[ -f '$FH' ] && cmp -s '$FG/stdin.txt' '$FG/run/stdin.got'"
-# Streaming: the fake gh prints "first", then waits for a file that is created only once "first"
-# has reached the helper's stdout. Captured output would reach it only after gh exits.
-fg_stream() { # verb args...
-  local o="$FG/run/stream.out" go="$FG/run/stream.go" seen=no pid
-  rm -f "$o" "$go"; : > "$FG/run/stream.log"
-  FG_LOG="$FG/run/stream.log" FG_WAIT="$go" PATH="$FG/bin:$PATH" python3 "$FG/gh-home/forge.py" "$@" > "$o" 2>&1 < /dev/null &
-  pid=$!
-  for _ in $(seq 40); do if grep -qx first "$o" 2>/dev/null; then seen=yes; break; fi; sleep 0.1; done
-  touch "$go"; wait "$pid" || true
-  [ "$seen" = yes ] && grep -qx second "$o"
-}
-check "#33 AC6 — cr-checks --watch streams gh's output (stdout inherited)" "[ -f '$FH' ] && fg_stream cr-checks -R o/r 9 --watch"
-check "#33 AC6 — run-watch streams gh's output (stdout inherited)" "[ -f '$FH' ] && fg_stream run-watch -R o/r 4242"
-rc=0; PATH="$FG/nogh" "$FG/nogh/python3" "$FG/gh-home/forge.py" cr-diff -R o/r 9 > "$FG/run/nogh.out" 2> "$FG/run/nogh.err" || rc=$?; echo $rc > "$FG/run/nogh.rc"
-check "#33 AC6 — gh not on PATH: exit 1, a 'forge: ' line on stderr, empty stdout" "fg_rc nogh 1 && fg_empty nogh out && grep -q '^forge: ' '$FG/run/nogh.err'"
 
 # --- AC7: one config key, GitHub by default ---------------------------------------------------
 printf '%s\n' "$FG_JSON" > "$FG/forge.json.want"
