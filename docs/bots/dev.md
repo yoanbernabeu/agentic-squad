@@ -26,7 +26,7 @@ tests or the spec.
 
 - **Hands over to:** [review](review.md), with `factory:in-review`.
 - **Asks you:** when it cannot make the tests pass within the attempts that rule `dev-attempts`
-  in `.factory/policy.yaml` allows (default: 3 attempts), when `factory-guard` fails (rule
+  in `.factory/policy.yaml` allows (default: 5 attempts), when `factory-guard` fails (rule
   `guard-violation`), when merging `main` conflicts in the spec or a protected path, or when an
   update from `main` is not finished after 2 hand-offs with tests.
 

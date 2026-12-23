@@ -363,8 +363,10 @@ check "#35 AC4 — bot_prefix: ld: the first ten are the prefixed reference's, t
   "sl_rok ac4-pre && slp first-ten '$SL_REF/prefixed/automations.yaml' '$SL/r/ac4-pre/squad/automations.yaml' && slp eleventh '$SL/r/ac4-pre/squad/automations.yaml' ld-gatekeeper 'ld: Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\""
 sl_render ac4-tpl template
 SL_PRE_TPL="python3 $H/forge.py issue-stale -R your-org/your-repo --lock $IP --hours 6 --inputs $SL_INPUTS,$(yq -r '.support_label' "$KIT/templates/.factory/project.yaml") --asked $NH --go $HG --no-go $HN"
-check "#35 AC4 — template: the first ten are the template reference's, the eleventh precheck has the template's repo and support label" \
-  "sl_rok ac4-tpl && slp first-ten '$SL_REF/template/automations.yaml' '$SL/r/ac4-tpl/squad/automations.yaml' && slp eleventh '$SL/r/ac4-tpl/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE_TPL\" \"\$SL_PROMPT\""
+# The template sets roles.gatekeeper.model (a model per role by default): the eleventh carries it, as Checkpoints.
+SL_TPL_GK="$(yq -r '.roles.gatekeeper.model // "-"' "$KIT/templates/.factory/project.yaml")"
+check "#35 AC4 — template: the first ten are the template reference's, the eleventh precheck has the template's repo and support label, and its gatekeeper model" \
+  "sl_rok ac4-tpl && slp first-ten '$SL_REF/template/automations.yaml' '$SL/r/ac4-tpl/squad/automations.yaml' && slp eleventh '$SL/r/ac4-tpl/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE_TPL\" \"\$SL_PROMPT\" '$SL_TPL_GK'"
 sl_render ac4-model example "roles: {gatekeeper: {model: claude-sonnet-5-5}}"
 check "#35 AC4 — roles.gatekeeper.model: claude-sonnet-5-5 (not the profile's model): the eleventh has model claude-sonnet-5-5, as Checkpoints" \
   "sl_rok ac4-model && slp eleventh '$SL/r/ac4-model/squad/automations.yaml' gatekeeper 'Stale locks' \"\$SL_PRE\" \"\$SL_PROMPT\" claude-sonnet-5-5 && [ \"\$(slp field '$SL/r/ac4-model/squad/automations.yaml' 4 model)\" = claude-sonnet-5-5 ]"

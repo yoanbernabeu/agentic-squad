@@ -294,6 +294,9 @@ sn_render() {
   local b="$1" d="$SN/r/$1"
   rm -rf "$d"; mkdir -p "$d/ld"
   if [ "$b" = template ]; then cp -R "$KIT/templates/.factory" "$d/ld/"; else cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/"; fi
+  # The template's roles block (a model per role, checked in tests/agent_per_role.sh) is taken
+  # out: v0.9.0's template had none, and AC3 compares with its render.
+  [ "$b" = template ] && sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"
   [ "$b" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"
   [ "$b" = optin ] && python3 -c 'import sys; p = sys.argv[1]; t = open(p).read()
 w = "    why: \"Prioritising is a product decision, not an agent'"'"'s.\"\n"

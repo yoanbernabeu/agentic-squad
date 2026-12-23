@@ -21,7 +21,10 @@ ai_render() {
   local n="$1" base="$2" extra="${3:-}" d="$AI/r/$1" rc=0
   rm -rf "$d"; mkdir -p "$d/ld"
   case "$base" in
-    template) cp -R "$KIT/templates/.factory" "$d/ld/" ;;
+    # The template's roles block (a model per role, checked in tests/agent_per_role.sh) is taken
+    # out: v0.9.0's template had none, and AC1 compares with its render.
+    template) cp -R "$KIT/templates/.factory" "$d/ld/"
+      sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml" ;;
     *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;;
   esac
   [ "$base" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"

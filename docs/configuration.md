@@ -25,12 +25,12 @@ bots' instructions again from the kit and your files, and updates the automation
 | `bot_prefix` | Optional. Several squads on one server? With `shop`, the bots are `shop-foreman`, `shop-po`, `shop-dev`…, the squad is rendered into its own folder `~/.squad-shop`, and its automations are named `shop: Triage feedback`, `shop: Implement`… An unprefixed squad stays in `~/.squad`, with the automation names unchanged. A prefixed squad that an older kit rendered into `~/.squad` moves to its own folder on its next "update" + "sync", and its automations are renamed, by themselves. |
 | `schedule.every_minutes` | Optional. How many minutes the squad waits between two looks for work. Absent, the defaults stay: every 3 minutes, Relay human decisions every 2 and Triage feedback every 10. Set, it applies to all ten work automations, those two included. "Stale locks" runs every 10 minutes, or every `every_minutes` when that is larger. Allowed: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60; any other value stops the render. Takes effect on the next sync. At 1 minute the 10 work prechecks make about 600 GitHub API calls per hour, shared by every squad that uses the same `gh` token (5,000 per hour): with several squads, pick a larger value. The stale-lock check runs on GitHub only: on a GitLab forge, the "Stale locks" precheck fails on every run with `forge: issue-stale: GitLab is not supported, the check runs on GitHub only` and nothing is scanned; the manual fix of [troubleshooting](troubleshooting.md#a-topic-keeps-factoryin-progress-and-no-bot-works-on-it) applies. |
 | `lock_timeout_hours` | Optional, 6 by default. Whole hours from 1 to 168; 0 turns the check off (the "Stale locks" automation stays and is skipped); any other value stops the render. Takes effect on the next sync. A topic or feedback issue locked (`factory:in-progress`) for longer than this is brought to you once by the gatekeeper, as a "Needs a human" naming the role, since when and the last comment: Go releases the lock and the issue goes back to its input label, No-go keeps it. No lock is ever released without you. |
-| `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, generated files and lockfiles aside, waits for your decision before release. |
+| `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, the tests folder (`paths.tests`, its fixtures included), generated files and lockfiles aside, waits for your decision before release. |
 | `agent`, `model` | The agent CLI and the model: the default for every role and its workers. The role overrides go under `roles`. The server's own default model (a bot's chat when you write to it) stays `model`. |
-| `roles` | Optional. An agent and a model per role (the squad's bots except the foreman, which you create by hand in Orca): `agent` and `model` for the role's bot and its automations, `workers.agent` and `workers.model` for the workers it starts. What you leave out falls back: the bot's `agent` and `model` to the top-level ones, the workers' to the bot's. The names are letters, digits and `. _ : / @ + -`. A changed agent of an existing bot is only warned about at the next sync: the bot keeps its old agent, the kit never re-creates it. The install checks that every agent is installed and signed in (`squad/agents.sh check`). A role whose agent changes needs a model that agent runs: render does not check that pairing. See [Agent and model per role](#agent-and-model-per-role). |
+| `roles` | Optional (the template sets one, see [Agent and model per role](#agent-and-model-per-role)). An agent and a model per role (the squad's bots except the foreman, which you create by hand in Orca): `agent` and `model` for the role's bot and its automations, `workers.agent` and `workers.model` for the workers it starts. What you leave out falls back: the bot's `agent` and `model` to the top-level ones, the workers' to the bot's. The names are letters, digits and `. _ : / @ + -`. A changed agent of an existing bot is only warned about at the next sync: the bot keeps its old agent, the kit never re-creates it. The install checks that every agent is installed and signed in (`squad/agents.sh check`). A role whose agent changes needs a model that agent runs: render does not check that pairing. See [Agent and model per role](#agent-and-model-per-role). |
 | `paths.specs`, `paths.tests` | Where specs and tests live. Each has one owner: only the spec bot writes specs, only the tests bot writes tests. |
 | `paths.protected` | Paths no bot ever edits. The CI workflows and `.factory/` itself are protected by default. On GitLab, list `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`. |
-| `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. |
+| `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. The bots run `test` in full once per hand-off, and only the affected part while they iterate. Several bots share the server, so cap the test runner's parallel jobs in the command itself, for example `test: TEST_JOBS=3 bash tests/test.sh` or `test: npx vitest run --maxWorkers=3`: the bots keep the limit they find. |
 | `test_framework` | Named in the tests bot's instructions. |
 | `toolchain.node` | Installs this Node.js major version on the server. |
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
@@ -41,9 +41,22 @@ bots' instructions again from the kit and your files, and updates the automation
 
 ## Agent and model per role
 
-Each role runs the top-level `agent` and `model` unless `roles` says otherwise. Two examples,
-neither of them the default (a profile without `roles` keeps one agent and one model for
-everything). A review on another model:
+Each role runs the top-level `agent` and `model` unless `roles` says otherwise. The template
+sets a model per role by default, so that the strongest (and most expensive) model works only
+where it pays:
+
+| Role | Model in the template | Why |
+|---|---|---|
+| `spec`, `tests`, `dev` | `model` (Opus) | They write the spec, the tests and the code: the work that is hardest to get right. |
+| `spec-review`, `review` | `claude-sonnet-5-5` | They read and judge against a written spec and its tests. |
+| `gatekeeper` (both automations), `po`, `discovery`, `release` | `claude-haiku-5-5` | They read labels, apply written rules and follow a script; every hard call goes to you anyway. |
+
+The gatekeeper writes more comments than any other role (a checkpoint, a relayed decision): on a
+smaller model, the same topic costs far less. To put every role back on one model, delete the
+whole `roles:` block of your `project.yaml` (or one entry of it, for that role alone), then
+**sync**. A profile without `roles` keeps one agent and one model for everything.
+
+Two other forms, neither of them the default. A review on another model:
 
 ```yaml
 roles:
@@ -51,12 +64,12 @@ roles:
     model: claude-fable-5-2
 ```
 
-The gatekeeper's two automations on a cheaper model:
+The gatekeeper's two automations back on a larger model, the other roles on `model`:
 
 ```yaml
 roles:
   gatekeeper:
-    model: claude-haiku-5-5
+    model: claude-sonnet-5-5
 ```
 
 A role's `workers` key changes only the workers it starts (for instance
@@ -76,6 +89,14 @@ grouped by when they are checked:
 
 A rule can use any field of `project.yaml` as a placeholder: the default `large-diff` rule reads
 `the PR diff exceeds {{large_diff_lines}} lines`, so you change the threshold in `project.yaml`.
+
+The template's defaults keep you in the loop where it matters (the product Go, the release,
+`guard-violation`, `security`, `user-data`) and ask less elsewhere: `large-diff` leaves the tests
+folder out (a test suite and its fixtures are often most of a diff, and the bots read them),
+`dev-attempts` allows 5 attempts, and **one question per checkpoint**: when several rules apply at
+once (for instance `release` and `large-diff` after review), you get one "Needs a human" that
+names them all, and a rule you already said Go to on a topic is not asked again unless what it is
+about changed.
 
 Add the rules your project needs, in your own words: "the spec changes the payment flow",
 "the PR touches the database schema". Remove the ones you don't want. The gatekeeper applies

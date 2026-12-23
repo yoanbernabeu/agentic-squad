@@ -28,6 +28,12 @@ whether an issue carries its label. If one does, the precheck takes the oldest f
 the bot's label (not locked, not blocked, not waiting for a human) and locks it with
 `factory:in-progress` before the bot starts. The bot then works on that issue, does its part and hands over by changing the label.
 
+At each hand-over, the bot also posts a short **topic state** (`### 📌 <bot> — Topic state`, at
+most 12 lines: where the topic stands, the decisions taken with their links, what comes next).
+The next bot reads that state and what came after it instead of the whole thread, and goes back
+to an older comment only when it needs one. Only comments from trusted authors are read, as for
+every comment.
+
 ## The roles
 
 Each bot has its own page in [The squad](squad.md).
@@ -62,7 +68,9 @@ A bot may ask for you on top of the policy. It may never skip a rule.
 ## Large topics are split
 
 A topic that is a whole feature (size L: more than 5 success items, 3 or more independent parts,
-or the instructions of 4 or more bots) is not built as one piece. `po` proposes a split into 3
+the instructions of 4 or more bots, or clearly more than about 500 changed lines of code outside
+the tests) is not built as one piece. Spec too keeps each topic small, and proposes a cut when it
+cannot. `po` proposes a split into 3
 to 5 ordered sub-topics, and you answer **one** question for the whole feature. On your Go, the
 forge helper (`forge.py issue-split`) creates the sub-topics from exactly the plan you approved,
 writes their `Part of #n` and `Depends on #n` lines itself, and sends them to spec; the original

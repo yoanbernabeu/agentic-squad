@@ -48,7 +48,8 @@ rm -rf "$d"
   three profiles, each rendered with
   `python3 squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad`
   from a fresh, empty directory holding only `ld/.factory`, `HOME` an empty directory:
-  `example` (`examples/la-douloureuse/.factory`), `template` (`templates/.factory`) and
+  `example` (`examples/la-douloureuse/.factory`), `template` (`templates/.factory` without its
+  `roles:` block, as `tests/agent_per_role.sh` renders it) and
   `prefixed` (`example` plus `bot_prefix: ld`). 30 lines, `<hash>  <profile>/<path>`, in that
   profile order, `automations.yaml` first, then the roles in name order.
 - **Guardrail ids that back it:** the same ten as S1, in the three profiles: `trusted-comments`,
@@ -60,7 +61,7 @@ rm -rf "$d"
 k="$PWD"; m="$k/tests/fixtures/render.before-38.sha256"; : > "$m.new"
 for p in example template prefixed; do
   d="$(mktemp -d)"; mkdir "$d/ld" "$d/home"
-  if [ "$p" = template ]; then cp -R templates/.factory "$d/ld/"; else cp -R examples/la-douloureuse/.factory "$d/ld/"; fi
+  if [ "$p" = template ]; then cp -R templates/.factory "$d/ld/"; sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"; else cp -R examples/la-douloureuse/.factory "$d/ld/"; fi
   if [ "$p" = prefixed ]; then printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"; x=ld-; else x=; fi
   (cd "$d" && HOME="$d/home" python3 "$k/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null)
   (cd "$d/squad" && sha256sum automations.yaml $(for r in dev discovery gatekeeper po release review spec spec-review tests; do echo "bots/$x$r/SOUL.md"; done)) | sed "s|  |  $p/|" >> "$m.new"

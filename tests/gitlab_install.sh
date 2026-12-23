@@ -118,6 +118,10 @@ if mode == "yamleq":
     import yaml
     a = yaml.safe_load(open(args[0], encoding="utf-8"))
     b = yaml.safe_load(open(args[1], encoding="utf-8"))
+    # Known later difference: the template sets roles (a model per role by default), which
+    # #76 did not change; the rest of the template is compared.
+    if isinstance(b, dict) and "roles" in b and "roles" not in (a or {}):
+        b = {k: v for k, v in b.items() if k != "roles"}
     sys.exit(0 if a == b and isinstance(a, dict) else 1)
 
 if mode == "urlok":
@@ -208,6 +212,8 @@ check "AC4 — the skill still says 'Keep a checklist (a todo list) of the 9 ste
 GI_R="$GI/r5"; mkdir -p "$GI_R/s1/p" "$GI_R/s2/ld" "$GI_R/s2/home"
 cp -R "$KIT/examples/la-douloureuse/.factory" "$GI_R/s1/p/"
 cp -R "$KIT/templates/.factory" "$GI_R/s2/ld/"
+# S2's template profile is the template without its roles block (see tests/fixtures/SNAPSHOTS.md).
+sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$GI_R/s2/ld/.factory/project.yaml"
 (cd "$GI_R/s1" && python3 "$KIT/squad/render.py" --project p --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1) || true
 (cd "$GI_R/s2" && HOME="$GI_R/s2/home" python3 "$KIT/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null 2>&1) || true
 GI_GHJSON='{"type": "github", "url": "https://github.com"}'

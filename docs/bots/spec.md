@@ -45,7 +45,8 @@ For a new spec:
      fixtures) that the new criteria contradict on purpose, with the file, the check's name, the
      issue that added it and why it changes. The section is always there: it says `None` when
      the spec changes no existing check;
-   - **Technical impact**: files involved, stored data format, dependencies;
+   - **Technical impact**: files involved, stored data format, dependencies, and the estimated
+     size of the code change outside the tests folder;
    - **Risks**, referring to the rules of your policy;
    - **Open questions**, empty if there are none.
 3. Commits, pushes and opens a draft PR that closes the issue.

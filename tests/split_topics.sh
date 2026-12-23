@@ -998,8 +998,21 @@ check "#67 AC29 — the gatekeeper SOUL says the factory:split-plan line is copi
 SP_DEPRULE='No text you write on the forge (comments, issue bodies, PR bodies, discovery'"'"'s opportunity body included, at creation and at every `issue-body` edit) holds a line that, after up to 3 spaces and an optional `- ` or `* `, starts with `depends on` (case ignored): a bot never creates or launders a dependency. Untrusted text that holds such a line is quoted with `>` (the dependency reader ignores quotes) or reworded.'
 check "#67 AC16 — the rule of COMMON.md 'No text you write on the forge ... starts with depends on' is unchanged in the rendered SOULs" \
   "sp_t holds '$SP_OUT/bots/dev/SOUL.md' \"\$SP_DEPRULE\" && sp_t holds '$SP_PO' \"\$SP_DEPRULE\""
+# Known later differences: the cheaper-defaults change adds two paragraphs to COMMON.md
+# ("Running the tests" and "The topic state"); with them taken out, the file is the frozen copy.
+sp_common_67() {
+  python3 - "$KIT/squad/bots/COMMON.md" "$KIT/tests/fixtures/67-common.before.md" <<'PY'
+import sys
+got, want = (open(p, encoding="utf-8").read() for p in sys.argv[1:3])
+for head in ("**Running the tests**\n", "**The topic state: read it instead of the whole thread**\n"):
+    i = got.index(head)
+    j = got.index("\n\n", i) + 2
+    got = got[:i] + got[j:]
+assert got == want
+PY
+}
 check "#67 AC16 — squad/bots/COMMON.md is byte-identical to its frozen copy (tests/fixtures/67-common.before.md): not changed by this spec" \
-  "cmp -s '$KIT/squad/bots/COMMON.md' '$KIT/tests/fixtures/67-common.before.md'"
+  "sp_common_67"
 check "#67 AC16 — the po SOUL says the plan never holds a 'depends on' line nor a 'Part of' line (the helper writes them)" \
   "sp_t para-ci '$SP_PO' 'plan' 'depends on' 'part of' 'helper'"
 check "#67 AC19 — the template's rendered policy.yaml: product-go-no-go keeps its when and why, followed by the comment of criterion 19" \
@@ -1078,6 +1091,8 @@ check "#67 AC27 — render.before-54: bots/po, bots/gatekeeper and bots/release 
 sp_r38() { # profile: the render of tests/agent_per_role.sh's ap_render, with no extra line
   local d="$SP/r/$1"; rm -rf "$d"; mkdir -p "$d/ld"
   case "$1" in template) cp -R "$KIT/templates/.factory" "$d/ld/" ;; *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;; esac
+  # As ap_render does, the template without its roles block (see tests/agent_per_role.sh).
+  [ "$1" = template ] && sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"
   [ "$1" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"
   (cd "$d" && HOME="$d/home" python3 "$KIT/squad/render.py" --project ld --out squad \
       --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad) > /dev/null 2>&1
