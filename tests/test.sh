@@ -14,6 +14,9 @@ export SQUAD_FORGE_PYTHON=1
 # Likewise render.py and render.sh run their own code: `squad render` is tested in Go, and
 # internal/cli tests the handover.
 export SQUAD_RENDER_PYTHON=1
+# And apply.sh, agents.sh and update.sh: `squad apply`, `squad agents` and `squad update` are
+# tested in Go, internal/cli tests the handover and the updates across kits.
+export SQUAD_APPLY_SHELL=1 SQUAD_AGENTS_SHELL=1 SQUAD_UPDATE_SHELL=1
 pass=0; fail=0
 # In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
@@ -50,7 +53,8 @@ mkdir -p "$TMP/tpl"; cp -R "$KIT/templates/.factory" "$TMP/tpl/"
 check "template renders" "python3 '$KIT/squad/render.py' --project '$TMP/tpl' --out '$TMP/out2'"
 }
 
-# After tests/bot_account.sh.
+# After tests/bot_account.sh. What update does is checked in Go (internal/cli, #59 step 2):
+# these are its safety rules, on update.sh's own code (the fallback when there is no binary).
 section_update() {
 echo "Update the kit"
 U="$TMP/upd"; mkdir -p "$U/home/.squad"
@@ -58,22 +62,13 @@ U="$TMP/upd"; mkdir -p "$U/home/.squad"
 cp -R "$U/kit" "$U/new"
 echo "$TMP/ld" > "$U/home/.squad/clone"
 upd() { HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/new" bash "$U/kit/squad/update.sh" "$@"; }
-check "up to date when nothing changed" "upd check | grep -q 'UP TO DATE'"
 echo "# changed" >> "$U/new/squad/bots/dev/SOUL.md"
-echo "# changed" >> "$U/new/templates/.github/workflows/factory-guard.yml"
-printf -- '- A new thing.\n' >> "$U/new/CHANGELOG.md"
-upd check > "$U/report.txt" || true
-check "check finds the changed bot" "grep -q 'changed squad/bots/dev/SOUL.md' '$U/report.txt'"
-check "check lists the repo file to copy" "grep -A1 'Your repo' '$U/report.txt' | grep -q 'factory-guard.yml'"
-check "check shows the changelog" "grep -q 'A new thing' '$U/report.txt'"
-check "check changes nothing" "upd check >/dev/null && ! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
+check "check changes nothing" "upd check | grep -q 'UPDATE AVAILABLE' && ! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
 cp -R "$U/new" "$U/broken"; sed -i.bak 's/^REQUIRED = \[/REQUIRED = ["a_new_field", /' "$U/broken/squad/render.py"
 { HOME="$U/home" SQUAD_HOME="$U/home/.squad" KIT_FROM="$U/broken" bash "$U/kit/squad/update.sh" apply || true; } > "$U/blocked.txt" 2>&1
 check "blocks a kit that cannot render the profile" "grep -q 'BLOCKED' '$U/blocked.txt' && grep -q 'a_new_field' '$U/blocked.txt'"
-check "a blocked update changes nothing" "! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
-check "apply installs the new kit" "upd apply | grep -q UPDATED && grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md'"
-check "apply keeps a backup" "ls -d '$U'/kit.bak-* && ! grep -q '# changed' '$U'/kit.bak-*/squad/bots/dev/SOUL.md"
-check "up to date after apply" "upd check | grep -q 'UP TO DATE'"
+check "a blocked update changes nothing" "! grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md' && ! ls -d '$U'/kit.bak-* '$U/kit.new'"
+check "apply keeps a backup" "upd apply | grep -q UPDATED && grep -q '# changed' '$U/kit/squad/bots/dev/SOUL.md' && ls -d '$U'/kit.bak-* && ! grep -q '# changed' '$U'/kit.bak-*/squad/bots/dev/SOUL.md"
 }
 
 section_yq() {

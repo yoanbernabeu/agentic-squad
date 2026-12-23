@@ -7,8 +7,17 @@
 # read with `render.py --print-agents`. Exit codes: 0 fine, 1 an agent missing or signed out (or
 # no profile), 2 usage, 4 Orca could not be read (nothing was checked). It only reads: it never
 # creates, removes or edits a bot (`drift` warns, a bot is never re-created), and never calls gh.
+#
+# When <kit>/bin/squad is there and has `agents` (the Go port, #59), this whole script is handed
+# over to it: `squad agents --kit <kit> check|drift` does the same work, with the same outputs
+# and exit codes. The code below runs when there is no binary, when it cannot be started or
+# predates `agents`, and when SQUAD_AGENTS_SHELL=1 is set.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$KIT/bin/squad"
+if [ "${SQUAD_AGENTS_SHELL:-}" != 1 ] && [ -f "$BIN" ] && "$BIN" agents --help >/dev/null 2>&1; then
+  exec "$BIN" agents --kit "$KIT" -- "$@"
+fi
 
 case "${1:-}" in
   check|drift) MODE="$1" ;;

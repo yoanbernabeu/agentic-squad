@@ -55,22 +55,15 @@ mkdir -p "$SB/k2/bin"; cp "$SB/kit/bin/squad" "$SB/k2/bin/squad"
 check "fetch: with no binary for the version asked, one of another version is removed" \
   "sbin '$SB/empty' '$SB/k2' v2.0.0 | grep -q 'removed' && [ ! -e '$SB/k2/bin/squad' ]"
 
-# update.sh apply: the new kit's binary, from its release. No squad on this HOME: nothing to render.
+# update.sh apply: the new kit's binary, from its release (the rest of the update is checked in
+# Go, internal/cli, #59 step 2). The safety rule stays: a mismatch with SHA256SUMS changes nothing.
 mkdir -p "$SB/home"
 sb_kit "$SB/ukit"; sb_kit "$SB/unew"; echo "# changed" >> "$SB/unew/squad/bots/dev/SOUL.md"
 mkdir -p "$SB/ukit/bin"; cp "$SB/kit/bin/squad" "$SB/ukit/bin/squad"
 sb_upd() { HOME="$SB/home" SQUAD_HOME= KIT_FROM="$SB/unew" KIT_VERSION="$1" SQUAD_BIN_FROM="$2" bash "$SB/ukit/squad/update.sh" "${@:3}"; }
-check "update: the installed kit's bin/ is not a file of the kit (check does not list it)" \
-  "! sb_upd v1.2.3 '$SB/r1' check | grep -q 'bin/squad'"
 sb_upd v1.2.3 "$SB/bad" apply > "$SB/ubad.out" 2>&1 && echo 0 > "$SB/ubad.rc" || echo $? > "$SB/ubad.rc"
 check "update: a binary that does not match SHA256SUMS stops the update, nothing changed" \
   "[ \"\$(cat '$SB/ubad.rc')\" = 1 ] && grep -q 'refused: nothing changed' '$SB/ubad.out' && ! grep -q '# changed' '$SB/ukit/squad/bots/dev/SOUL.md' && ! ls -d '$SB'/ukit.bak-* && [ ! -e '$SB/ukit.new' ]"
-sb_release "$SB/r2" v1.3.0
-check "update: apply installs the new kit with its release's binary" \
-  "sb_upd v1.3.0 '$SB/r2' apply | grep -q UPDATED && grep -q '# changed' '$SB/ukit/squad/bots/dev/SOUL.md' && [ \"\$('$SB/ukit/bin/squad' version)\" = v1.3.0 ] && [ \"\$(cat '$SB/ukit/.kit-version')\" = v1.3.0 ]"
-echo "# again" >> "$SB/unew/squad/bots/dev/SOUL.md"
-check "update: a new kit whose release has no binary updates on Python, the old binary not kept" \
-  "sb_upd v1.4.0 '$SB/empty' apply | grep -q UPDATED && grep -q '# again' '$SB/ukit/squad/bots/dev/SOUL.md' && [ ! -e '$SB/ukit/bin/squad' ]"
 
 # render.py: the kit's binary goes into the squad's home, and goes away with it.
 mkdir -p "$SB/ld"; cp -R "$KIT/examples/la-douloureuse/.factory" "$SB/ld/"
