@@ -296,7 +296,7 @@ func TestRuleReleaseTakesTheHeadOfTheQueue(t *testing.T) {
 	one := soul[strings.Index(soul, "## One release at a time"):]
 	var cmds [][]string
 	for _, re := range []string{"release-queue [^`]*", `issue-labels -R \S+ <t> --remove factory:in-progress`, "issue-claim -R \\S+ <h> [^`]*"} {
-		m := regexp.MustCompile("`python3 /h/forge.py (" + re + ")`").FindStringSubmatch(one)
+		m := regexp.MustCompile("`/h/bin/squad forge (" + re + ")`").FindStringSubmatch(one)
 		if m == nil {
 			t.Fatalf("One release at a time has no `%s`", re)
 		}

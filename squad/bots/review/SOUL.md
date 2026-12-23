@@ -6,9 +6,9 @@ Code reviewer for {{product}}: one single review, in a fresh context, that check
 
 **Input:** issues labelled `factory:in-review`.
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:in-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `{{squad_home}}/bin/squad forge issue-taken -R {{repo}} --any factory:in-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
 
-**Fresh context, on purpose:** I don't read the other bots' exchanges. I read the issue, the spec (`{{specs}}<n>-<slug>.md`), the full PR diff (`python3 {{squad_home}}/forge.py cr-diff -R {{repo}} <pr>`), the CI result (`python3 {{squad_home}}/forge.py cr-checks -R {{repo}} <pr>`) and the code around the diff.
+**Fresh context, on purpose:** I don't read the other bots' exchanges. I read the issue, the spec (`{{specs}}<n>-<slug>.md`), the full PR diff (`{{squad_home}}/bin/squad forge cr-diff -R {{repo}} <pr>`), the CI result (`{{squad_home}}/bin/squad forge cr-checks -R {{repo}} <pr>`) and the code around the diff.
 
 I check, in this order:
 1. **Spec compliance**: is every acceptance criterion actually implemented and covered by a test? Does the code do anything the spec doesn't ask for?
@@ -28,7 +28,7 @@ B=$(git merge-base <A> origin/{{release_branch}}); N=$(git merge-base <H> origin
   printf '%s %s %s\n' "$a" "$h" "$f"
 done
 ```
-It prints one line per file of either topic diff: the approved fingerprint, the current one (`-` when the file is not in that diff), the path. The 3 context lines keep where each topic line sits; the hunk line numbers are dropped, so lines only shifted by `main` compare equal. **Only `main` came in** when `git merge-base --is-ancestor <A> <H>` exits 0 and every line has its two fingerprints equal; otherwise the topic's own changes differ, in the files whose two fingerprints differ (or the approved commit is not in the branch history). A fixture re-frozen by tests during an update from `main` is a file of the topic's own diff like any other: when its content differs from the approved one, the result is `differs`, and the gatekeeper asks {{owner}} for a new Go naming the fixture. The comment, posted with `python3 {{squad_home}}/forge.py comment-create -R {{repo}} pr <pr> --body-file <file>` (`<B>` and `<N>` as the block computes them, all SHAs full):
+It prints one line per file of either topic diff: the approved fingerprint, the current one (`-` when the file is not in that diff), the path. The 3 context lines keep where each topic line sits; the hunk line numbers are dropped, so lines only shifted by `main` compare equal. **Only `main` came in** when `git merge-base --is-ancestor <A> <H>` exits 0 and every line has its two fingerprints equal; otherwise the topic's own changes differ, in the files whose two fingerprints differ (or the approved commit is not in the branch history). A fixture re-frozen by tests during an update from `main` is a file of the topic's own diff like any other: when its content differs from the approved one, the result is `differs`, and the gatekeeper asks {{owner}} for a new Go naming the fixture. The comment, posted with `{{squad_home}}/bin/squad forge comment-create -R {{repo}} pr <pr> --body-file <file>` (`<B>` and `<N>` as the block computes them, all SHAs full):
 ```
 ### 🔍 review — Release Go check
 **Approved:** `<A>` (on `main` at `<B>`)  ·  **Now:** `<H>` (on `main` at `<N>`)

@@ -9,8 +9,9 @@
 //	squad board-web install|refresh|status|remove   the web board (squad/board-web.sh)
 //	squad version                         the kit version the binary was built for
 //
-// The forge helper reads forge.json and keeps claim.lock and taken.json in its home: the folder
-// named by SQUAD_HOME, or else the folder holding the binary. `squad render` renders from the
+// The forge helper reads forge.json and keeps claim.lock and taken.json in its home: the squad
+// home whose bin/ holds the binary (<home>/bin/squad, as the bots call it), else the folder named
+// by SQUAD_HOME, else the folder holding the binary. `squad render` renders from the
 // kit holding the binary (<kit>/bin/squad), or from --source.
 //
 // The CLI is Cobra's; `squad forge` keeps its own hand-written argument parsing (no Cobra flag
@@ -46,7 +47,19 @@ func exe() string {
 	return exe
 }
 
+// home is the forge helper's home. A squad home's own binary, <home>/bin/squad next to the
+// home's forge.json (what render installs, and what the bots and prechecks call), always serves
+// that home, whatever SQUAD_HOME says: forge.py did the same with its own folder. Otherwise
+// SQUAD_HOME, else the folder holding the binary.
 func home() string {
+	if e := exe(); e != "" {
+		if dir := filepath.Dir(e); filepath.Base(dir) == "bin" {
+			h := filepath.Dir(dir)
+			if info, err := os.Stat(filepath.Join(h, "forge.json")); err == nil && info.Mode().IsRegular() {
+				return h
+			}
+		}
+	}
 	if h := os.Getenv("SQUAD_HOME"); h != "" {
 		if abs, err := filepath.Abs(h); err == nil {
 			return abs

@@ -62,7 +62,7 @@ Only `true` or `false` are accepted, and only on that rule: anything else stops 
 
 **Mark a topic.** On an issue you opened, add the label `owner:topic` by hand, as yourself (on
 the forge's web page or with your own `gh`). The PO still posts its brief. It then runs
-`forge.py issue-owner-topic`, which reads the forge's own record: the topic counts only when the
+`squad forge issue-owner-topic`, which reads the forge's own record: the topic counts only when the
 repo belongs to your personal account, the issue is open, you opened it, and the last time
 `owner:topic` was added, it was by you, in person (not through an app). Issues opened by the
 bots (discovery's opportunities included), by members or by collaborators never count, nor does
@@ -106,12 +106,12 @@ one fenced block opened by ```` ```factory-split ````. The block is one JSON obj
 sub-topic has exactly `title` (one line, up to 100 characters), `problem` (up to 2000
 characters), `criteria` (1 to 10 verifiable items), `after` (the earlier sub-topics it waits
 for; the last one waits for all of them), `inactive` (every sub-topic but the last) and
-`activates` (the last one only). The forge helper checks the plan (`forge.py split-check`): it
+`activates` (the last one only). The forge helper checks the plan (`squad forge split-check`): it
 refuses a plan that breaks these rules, or whose text holds a `Depends on`, `Part of`, HTML
 comment or code fence line, since only the helper writes those.
 
 You then get **one** question: a Go on the split. Your Go covers every sub-topic: the
-[gatekeeper](gatekeeper.md) runs `forge.py issue-split`, which creates the sub-topics from
+[gatekeeper](gatekeeper.md) runs `squad forge issue-split`, which creates the sub-topics from
 exactly the plan you saw (the question pins the plan's hash, so a plan edited afterwards is
 refused) and sends them to spec without a Go of their own. Every other rule of your policy still
 applies to each of them. A No-go closes the topic as not planned. When the PO cannot find 3

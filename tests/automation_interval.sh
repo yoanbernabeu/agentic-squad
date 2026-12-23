@@ -162,7 +162,7 @@ check "AC7 — docstring: issue-claim never passes the forge's exit code through
 cat > "$AI/soul.py" <<'PY'
 import pathlib, re, sys
 out, repo, what = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-F = f"python3 {out}/forge.py "
+F = f"{out}/bin/squad forge "
 SHARED = "## Rules shared by the whole squad"
 
 def norm(s):
@@ -281,7 +281,7 @@ elif what.startswith("disc-release:"):
     assert m and m.start() < p.index("issue-close"), "the lock is not removed before issue-close"
 elif what == "flow":
     r5 = item((out / "FLOW.md").read_text(encoding="utf-8"), r"5\. ")
-    assert "forge.py issue-claim" in r5 and "factory:in-progress" in r5, r5
+    assert "squad forge issue-claim" in r5 and "factory:in-progress" in r5, r5
 else:
     raise SystemExit(f"unknown {what}")
 PY

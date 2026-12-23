@@ -36,7 +36,7 @@ When you decide:
 - **Go:** it removes `factory:needs-human`, adds the label of the next step and comments the
   decision, quoting what you wrote.
 - **Go on a split plan:** when the question was the [PO's split plan](po.md#large-topics), it
-  first runs `forge.py issue-split`, which creates the sub-topics from the plan you approved,
+  first runs `squad forge issue-split`, which creates the sub-topics from the plan you approved,
   then labels the topic `factory:split` and comments the numbers. The helper refuses (and
   creates nothing) when the plan was edited after the question, when the question itself was
   edited, or when the topic does not carry your Go. On a refusal, or when a forge call fails

@@ -132,7 +132,12 @@ fg_pre() { # case, index, stdout text, gh exit code: runs the precheck with bash
     bash -c "$(cat "$FG/run/$n.pre")" > /dev/null 2>&1 < /dev/null || rc=$?
   echo "$rc" > "$FG/run/$n.rc"
 }
-FG_PFX="python3 $TMP/out/forge.py "
+FG_PFX="$TMP/out/bin/squad forge "
+# Without a squad binary in the kit (the kit job builds none), the home's bin/squad is a stand-in
+# that runs the home's forge.py: the precheck's argv is the rendered one either way.
+if [ ! -e "$TMP/out/bin/squad" ]; then
+  mkdir -p "$TMP/out/bin"; printf '#!/bin/sh\nshift\nexec python3 "$(dirname "$0")/../forge.py" "$@"\n' > "$TMP/out/bin/squad"; chmod +x "$TMP/out/bin/squad"
+fi
 for i in $(seq 0 9); do
   name="${FG_AUTOS[$i]#*|}"
   fg_pre "p${i}yes" "$i" $'12\n' 0
@@ -166,7 +171,7 @@ done
 cat > "$FG/soul.py" <<'PY'
 import pathlib, re, sys
 out, repo, what = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-F = f"python3 {out}/forge.py "
+F = f"{out}/bin/squad forge "
 SHARED = "## Rules shared by the whole squad"
 
 def norm(s):
@@ -300,7 +305,7 @@ python3 "$KIT/squad/render.py" --project "$FG/p11" --out "$FG_O2" > /dev/null 2>
 fs2() { python3 "$FG/soul.py" "$FG_O2" "$FG_R" "$1"; }
 check "#33 AC11 — release.branch develop: spec gives cr-create --base develop, and no --base main" "fs2 spec:develop && fs2 'no:spec:--base main'"
 check "#33 AC11 — release.merge squash: release gives cr-merge --method squash, and no --method rebase" \
-  "python3 -c 'import sys; t=open(sys.argv[1]).read(); assert sys.argv[2] in t' '$FG_O2/bots/release/SOUL.md' 'python3 $FG_O2/forge.py cr-merge -R $FG_R <pr> --method squash' && fs2 'no:release:--method rebase'"
+  "python3 -c 'import sys; t=open(sys.argv[1]).read(); assert sys.argv[2] in t' '$FG_O2/bots/release/SOUL.md' '$FG_O2/bin/squad forge cr-merge -R $FG_R <pr> --method squash' && fs2 'no:release:--method rebase'"
 check "#33 AC11 — support_label feedback: po gives issue-search --label feedback --search <words>, and no '--label support '" "fs2 po:feedback && fs2 'no:po:--label support '"
 
 # --- AC12: apply.sh creates the labels through the helper -------------------------------------

@@ -122,3 +122,49 @@ func TestWatchVerbsStreamGhsOutput(t *testing.T) {
 		})
 	}
 }
+
+// The bots and the prechecks call <home>/bin/squad forge, with no SQUAD_HOME or with another
+// squad's: the binary of a home serves that home (its forge.json, claim.lock and taken.json), as
+// <home>/forge.py served its own folder.
+func TestAHomesBinaryServesItsHome(t *testing.T) {
+	bin, home, env := fakeGH(t)
+	if err := os.Mkdir(filepath.Join(home, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(home, "bin", "squad")
+	if err := os.WriteFile(own, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir() // another squad's home, with a forge.json the helper must not read
+	if err := os.WriteFile(filepath.Join(other, "forge.json"), []byte("not json\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, sh := range []string{"", other} {
+		var e []string
+		for _, kv := range env {
+			if !strings.HasPrefix(kv, "SQUAD_HOME=") {
+				e = append(e, kv)
+			}
+		}
+		if sh != "" {
+			e = append(e, "SQUAD_HOME="+sh)
+		}
+		cmd := exec.Command(own, "forge", "issue-claim", "-R", "o/r", "7", "--with", "factory:ready", "--lock", "factory:in-progress")
+		cmd.Env = e
+		out, _ := cmd.CombinedOutput()
+		if strings.Contains(string(out), "forge.json") {
+			t.Errorf("SQUAD_HOME=%q: <home>/bin/squad did not read <home>/forge.json: %s", sh, out)
+		}
+		if _, err := os.Stat(filepath.Join(home, "claim.lock")); err != nil {
+			t.Errorf("SQUAD_HOME=%q: no claim.lock in the binary's home: the helper ran elsewhere (%s)", sh, out)
+		}
+		if _, err := os.Stat(filepath.Join(other, "claim.lock")); err == nil {
+			t.Errorf("SQUAD_HOME=%q: the helper took the lock of another squad", sh)
+		}
+		os.Remove(filepath.Join(home, "claim.lock"))
+	}
+}

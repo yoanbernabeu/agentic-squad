@@ -24,7 +24,7 @@ With the check off (`0`), on a GitLab forge, or before the limit, the manual fix
 no run is still working on it, then remove `factory:in-progress` by hand
 (`gh issue edit <n> -R <repo> --remove-label factory:in-progress`).
 It does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
-just took (`forge.py issue-take`, then `forge.py issue-taken`), and only a run whose own precheck
+just took (`squad forge issue-take`, then `squad forge issue-taken`), and only a run whose own precheck
 took nothing newer (for example "Run now") is handed this one. The issue's number may stay in
 `taken.json`, in the squad's home. For an issue that still exists this needs no hand edit: it is
 dropped by the next `issue-taken` that reaches it once the issue is unlocked, or replaced by the
