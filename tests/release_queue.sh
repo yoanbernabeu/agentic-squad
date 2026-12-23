@@ -763,7 +763,8 @@ check "#77 AC20 — docs/bots/dev.md keeps the #60 AC15 phrases (merges main in 
 check "#77 AC21 — squad/labels.yaml gains no label: the rendered labels.yaml is the frozen one of render.before-54" \
   "cmp -s '$RQ_OUT/labels.yaml' '$KIT/tests/fixtures/render.before-54/labels.yaml'"
 # The two templates/.factory/ lines of untouched.sha256 were refreshed by a later change (a model per
-# role and fewer escalations by default): #77 itself still changes neither file.
+# role and fewer escalations by default), and templates/.factory/project.yaml again (default model
+# claude-opus-5-6): #77 itself still changes neither file.
 check "#77 AC21 — the policies, .github/, .factory/, templates/.factory/ and factory-guard are untouched (frozen hashes)" \
   "(cd '$KIT' && sha256sum --quiet -c '$RQ_FX/untouched.sha256')"
 check "#77 AC21 — the guard workflow and its template are still identical" "cmp -s '$KIT/.github/workflows/factory-guard.yml' '$KIT/templates/.github/workflows/factory-guard.yml'"

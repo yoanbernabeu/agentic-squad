@@ -70,7 +70,7 @@ check "AC2 — template: COMMON line says bots write in English, Orca messages i
 check "AC2 — template: foreman line says I write to Alex in English" \
   "grep -Fxq -- \"I write to Alex in English.\$(printf \"\$OL_FOREMAN_TAIL\" '$OL/tpl-out')\" '$OL/tpl-out/bots/foreman/SOUL.md'"
 check "AC2 — template: summary line unchanged" \
-  "[ \"\$(cat '$OL/tpl.stdout')\" = 'Rendered 10 bots for your-org/your-repo into $OL/tpl-out (bots write in English, model claude-opus-5-5, foreman: foreman).' ]"
+  "[ \"\$(cat '$OL/tpl.stdout')\" = 'Rendered 10 bots for your-org/your-repo into $OL/tpl-out (bots write in English, model claude-opus-5-6, foreman: foreman).' ]"
 
 # --- 3, 4, 5, 9, 10. Split profile ---------------------------------------------
 ol_profile split 's/^language: French$/language: English/' 'owner_language: French'

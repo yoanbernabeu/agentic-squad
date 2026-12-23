@@ -122,6 +122,9 @@ if mode == "yamleq":
     # #76 did not change; the rest of the template is compared.
     if isinstance(b, dict) and "roles" in b and "roles" not in (a or {}):
         b = {k: v for k, v in b.items() if k != "roles"}
+    # Known later difference: the template's default model became claude-opus-5-6.
+    if isinstance(a, dict) and isinstance(b, dict) and a.get("model") == "claude-opus-5-5" and b.get("model") == "claude-opus-5-6":
+        b = dict(b, model=a["model"])
     sys.exit(0 if a == b and isinstance(a, dict) else 1)
 
 if mode == "urlok":

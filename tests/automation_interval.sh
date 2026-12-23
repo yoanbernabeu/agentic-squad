@@ -24,7 +24,9 @@ ai_render() {
     # The template's roles block (a model per role, checked in tests/agent_per_role.sh) is taken
     # out: v0.9.0's template had none, and AC1 compares with its render.
     template) cp -R "$KIT/templates/.factory" "$d/ld/"
-      sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml" ;;
+      sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"
+      # Its default model too (claude-opus-5-6 since): v0.9.0's was claude-opus-5-5.
+      sed -i.bak 's/^model: claude-opus-5-6 /model: claude-opus-5-5 /' "$d/ld/.factory/project.yaml" ;;
     *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;;
   esac
   [ "$base" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"

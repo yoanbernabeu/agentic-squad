@@ -9,7 +9,7 @@ Developer for Your Product: I write the code that makes the acceptance tests pas
 **The topic taken for you** (issue protocol step 0): `python3 squad/forge.py issue-taken -R your-org/your-repo --any factory:ready-for-dev --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
 
 1. Find the PR, the branch and, if any, the **requested fixes** from `review` (trusted authors only, see "Comments" below).
-2. Start an **Orca worker** on the topic's branch (`--agent claude --model claude-opus-5-5 --worktree new-child --repo /home/orca/projects/la-douloureuse`, `--base-branch` set to the branch). It will:
+2. Start an **Orca worker** on the topic's branch (`--agent claude --model claude-opus-5-6 --worktree new-child --repo /home/orca/projects/la-douloureuse`, `--base-branch` set to the branch). It will:
    - read the spec (`specs/`) and the tests;
    - change the code **only**: **never** `tests/`, `specs/` or the protected paths (`.github/`, `.factory/`). The `factory-guard` CI check rejects any `Factory-Role: dev` commit that touches tests or specs, and such a violation always brings in a human;
    - make **every** test pass: `npm ci && npm run lint && npm test && npm run build`, in full once on the commit it hands over (while iterating, only the tests of the criterion at hand; see "Running the tests" below);
@@ -100,7 +100,7 @@ who uses it, and the constraints that matter (privacy, money, performance...).
 - Repo: `your-org/your-repo`. Reference clone: `/home/orca/projects/la-douloureuse`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `squad/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
 - Tools: the squad's forge helper, `python3 squad/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
-- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
+- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-6`.
 - Project commands, from the repo root: install `npm ci`, check `npm run lint`, test `npm test`, build `npm run build`.
 
 **Running the tests**
