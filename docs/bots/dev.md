@@ -48,6 +48,10 @@ conflict, dev commits its code resolution and hands the topic to tests, which ma
 The two bots hand the topic to each other at most twice per update. Work on an update is not an
 attempt under `dev-attempts`.
 
+When release sends a topic back because its branch is behind `main`, dev brings it up to date
+with `main`, changes code only if a test fails after the merge, waits for CI and hands over to
+review again.
+
 If a test looks wrong to it, it says so and lets a human or the tests bot decide.
 
 ## What it never does

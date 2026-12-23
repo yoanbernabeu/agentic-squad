@@ -255,8 +255,13 @@ elif op == "ac26":
     files = [out / "automations.yaml", out / "FLOW.md"] + sorted(out.glob("bots/*/SOUL.md"))
     for f in files:
         t = f.read_text(encoding="utf-8")
-        for m in re.findall(r"--without ([^\s`'\"]+)", t):
-            m = m.rstrip(".,;:)")
+        for x in re.finditer(r"--without ([^\s`'\"]+)", t):
+            m = x.group(1).rstrip(".,;:)")
+            # carve-out for release-queue: owner decision on #77 (issuecomment-7924613710).
+            # Only a --without in a release-queue command, and only this exact list.
+            cmd = re.split(r"[`'\"\n]", t[:x.start()])[-1]
+            if re.search(r"\brelease-queue -R ", cmd) and m == "factory:needs-human,factory:blocked":
+                continue
             if "factory:needs-human" in m.split(","):
                 assert m in (NH.split()[1], NH_CLAIM.split()[1]), f"{f}: --without {m}"
             assert m != "factory:blocked", f"{f}: --without factory:blocked alone"

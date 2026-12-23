@@ -35,6 +35,7 @@ Verbs (the arguments come in this order, options in any order after them):
     issue-create   -R <repo> --title <title> --body-file <file> [--label <labels>]
     cr-close       -R <repo> <n>
     run-list       -R <repo> [--branch <name>]   (the 20 newest runs, as JSON)
+    release-queue  -R <repo> --steps <labels> --without <labels>
     split-check    -R <repo> <parent> <comment-id>   (`sha256=<hex>` of a trusted split plan, through split.py)
     issue-split    -R <repo> <parent>   (creates the sub-topics of the pinned, approved plan, through split.py)
     issue-part     -R <repo> <n>   (`part of #<p> piece <k> of <N>` or `none`, through split.py)
@@ -123,6 +124,18 @@ issue-locked-at prints the time the --lock label of #<n> was set, read as issue-
 (or `unknown`), and only reads: exit 0 when #<n> carries the lock; 4 when it does not (or is
 closed), with nothing printed; 1 when the list or the events cannot be read; 3 on a config
 error, a GitLab forge.json included.
+
+release-queue prints the release queue, the topics with a recorded release Go in the order of
+that Go, and only reads. It lists the open issues (the reads of issue-list) that carry at least
+one --steps label and none of the --without labels, never one carrying `factory:human-owned` (in
+any letter case), whatever --without says. For each, in ascending number, it reads the trusted
+comments (the reads of `comments ... issue <n>`) and keeps the latest one holding a line that is
+exactly `<!-- factory:release-go head=<h> -->` (whitespace around aside), <h> being 40 lowercase
+hexadecimal characters. It prints one line per issue holding one, `#<n> <time> <h> <label>`:
+<time> is that comment's created_at in UTC, written YYYY-MM-DDTHH:MM:SSZ (fractions of a second
+dropped), and <label> the first --steps label, in --steps order, that the issue carries. Lines are
+sorted by <time>, then by <n>. For release-queue, exit 0 means at least one line is printed, 4
+none, and 1 that a read failed (nothing is printed on stdout).
 
 Exit codes: 2 on a usage error and 3 on a config error (nothing is called), 1 when the forge's
 command cannot be started, otherwise the exit code of the forge's command (its stdin, stdout
@@ -272,6 +285,7 @@ VERBS = {
     "issue-create": ([], {"--title": (text, True), "--body-file": (text, True), "--label": (labels, False)}),
     "cr-close": ([("n", number)], {}),
     "run-list": ([], {"--branch": (text, False)}),
+    "release-queue": ([], {"--steps": (labels, True), "--without": (labels, True)}),
     "split-check": ([("parent", number), ("comment_id", number)], {}),
     "issue-split": ([("parent", number)], {}),
     "issue-part": ([("n", number)], {}),
@@ -1214,6 +1228,104 @@ def locked_at(backend, repo, a):
     return 0
 
 
+# --- The release queue: release-queue ---------------------------------------------------------
+
+RELEASE_GO = re.compile(r"<!-- factory:release-go head=([0-9a-f]{40}) -->")
+ANY_HEAD = re.compile(r"--- (comment|review|inline) \S+ by @\S+ \(\S+\) at (\S+?)(?:,| on |$)")
+GO_TIME = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})")
+
+
+def self_read(argv):
+    """Run a read verb of this helper (the same forge.json, so the same backend): its stdout, or None."""
+    command = [sys.executable, os.path.abspath(__file__), *argv]
+    try:
+        proc = subprocess.run(command, check=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def go_time(value):
+    """A created_at → YYYY-MM-DDTHH:MM:SSZ in UTC, fractions dropped; None when it is not a time."""
+    m = GO_TIME.fullmatch(value)
+    if not m:
+        return None
+    zone = "+00:00" if m.group(2) == "Z" else m.group(2)
+    try:
+        when = datetime.datetime.fromisoformat(m.group(1) + zone)
+    except ValueError:
+        return None
+    return when.astimezone(datetime.timezone.utc).strftime(STAMP)
+
+
+def latest_go(out):
+    """(time, head) of the latest trusted issue comment holding a release-go marker, or None.
+    Raises ValueError when a comment's time cannot be read."""
+    lines = out.split("\n")
+    found, current, i = None, None, 0
+    while i < len(lines):
+        m = ANY_HEAD.match(lines[i])
+        if m and i + 1 < len(lines) and lines[i + 1].startswith("http"):
+            current = None
+            if m.group(1) == "comment":
+                when = go_time(m.group(2))
+                if when is None:
+                    raise ValueError("unexpected comment time")
+                current = when
+            i += 2
+            continue
+        if current is not None:
+            g = RELEASE_GO.fullmatch(lines[i].strip())
+            if g:
+                found = (current, g.group(1))
+        i += 1
+    return found
+
+
+def release_queue(backend, repo, a):
+    """release-queue: 0 at least one line printed, 4 none, 1 a read failed (nothing printed)."""
+    verb, steps, without = "release-queue", a["--steps"], a["--without"]
+    raw = self_read(["issue-list", "-R", repo])
+    try:
+        issues = GitHub.take_issues(raw) if raw is not None else None
+    except (ValueError, TypeError, KeyError, AttributeError):
+        issues = None
+    if issues is None:
+        sys.stderr.write(f"forge: {verb}: could not list the open issues\n")
+        return 1
+    rows = []
+    for n, names in sorted(dict(issues).items()):
+        if any(name.casefold() == HUMAN_OWNED for name in names):
+            continue
+        if any(x in names for x in without):
+            continue
+        label = next((x for x in steps if x in names), None)
+        if label is None:
+            continue
+        out = self_read(["comments", "-R", repo, "issue", str(n)])
+        try:
+            found = latest_go(out) if out is not None else False
+        except ValueError:
+            found = False
+        if found is False:
+            sys.stderr.write(f"forge: {verb}: could not read the comments of #{n}\n")
+            return 1
+        if found:
+            rows.append((found[0], n, found[1], label))
+    if not rows:
+        sys.stderr.write(f"forge: {verb}: no topic holds a release Go\n")
+        return 4
+    rows.sort(key=lambda r: (r[0], r[1]))
+    sys.stdout.write("".join(f"#{n} {when} {head} {label}\n" for when, n, head, label in rows))
+    sys.stdout.flush()
+    return 0
+
+
 def main(argv):
     try:
         verb, repo, args = parse(argv)
@@ -1242,6 +1354,8 @@ def main(argv):
             sys.stderr.write(f"forge: {verb}: {GITHUB_ONLY}\n")
             return 3
         return stale(backend, repo, args) if verb == "issue-stale" else locked_at(backend, repo, args)
+    if verb == "release-queue":
+        return release_queue(backend, repo, args)
     if verb == "issue-claim":
         return claim(backend, repo, args)
     if verb == "issue-take":
