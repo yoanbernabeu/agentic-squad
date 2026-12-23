@@ -19,10 +19,22 @@ func TestVersionPrintsTheBuildVersion(t *testing.T) {
 }
 
 func TestUnknownCommandIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{nil, {"nope"}, {"version", "extra"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"version", "extra"}, {"render", "a", "b"}, {"render", "--nope"}} {
 		var out, errb bytes.Buffer
-		if rc := run(args, nil, &out, &errb); rc != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "usage: squad forge") {
+		if rc := run(args, nil, &out, &errb); rc != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "squad: ") || !strings.Contains(errb.String(), "Usage:") {
 			t.Errorf("squad %q: rc %d, stdout %q, stderr %q; want 2 and the usage", args, rc, out.String(), errb.String())
+		}
+	}
+}
+
+// `squad forge` keeps forge.py's own parsing: Cobra parses none of its arguments, so its usage
+// errors (and --help, -R anywhere) are forge.py's, byte for byte.
+func TestForgeArgumentsAreForgePys(t *testing.T) {
+	t.Setenv("SQUAD_HOME", t.TempDir())
+	for _, args := range [][]string{{"forge"}, {"forge", "--help"}, {"forge", "issue-next", "--with"}, {"forge", "-R", "a/b"}} {
+		var out, errb bytes.Buffer
+		if rc := run(args, nil, &out, &errb); rc != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "forge: ") || !strings.Contains(errb.String(), "usage: forge.py") {
+			t.Errorf("squad %q: rc %d, stdout %q, stderr %q; want 2 and forge.py's usage", args, rc, out.String(), errb.String())
 		}
 	}
 }

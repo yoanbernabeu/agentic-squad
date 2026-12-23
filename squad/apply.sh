@@ -6,7 +6,17 @@
 # duplicates removed. Only this squad's bots are looked at; an unprefixed squad never calls Orca.
 # The web board (board-web.sh), when installed, is rebuilt too.
 # Run on the server, as orca, after render.sh (with the SQUAD_HOME it prints). Idempotent.
+#
+# When <kit>/bin/squad is there and has `apply` (the Go port, #59), this whole script is handed
+# over to it: `squad apply --kit <kit>` does the same work, with the same outputs and exit codes.
+# The code below runs when there is no binary, when it cannot be started or predates `apply`,
+# and when SQUAD_APPLY_SHELL=1 is set.
 set -euo pipefail
+KIT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$KIT/bin/squad"
+if [ "${SQUAD_APPLY_SHELL:-}" != 1 ] && [ -f "$BIN" ] && "$BIN" apply --help >/dev/null 2>&1; then
+  exec "$BIN" apply --kit "$KIT" -- "$@"
+fi
 OUT="${SQUAD_HOME:-$HOME/.squad}"
 BOTS="${ORCA_BOTS_DIR:-$HOME/.orca/bots}"
 [ -d "$OUT/bots" ] || { echo "apply.sh: nothing rendered in $OUT, run render.sh first" >&2; exit 1; }

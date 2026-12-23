@@ -13,8 +13,19 @@
 # `apply` also fetches the new kit's `squad` binary into <kit>/bin/squad, checked against its
 # release's SHA256SUMS (install/squad-binary.sh): a release without one keeps the forge helper on
 # Python; an archive that does not match its checksum stops the update, nothing changed.
+#
+# When <kit>/bin/squad is there and has `update` (the Go port, #59), this whole script is handed
+# over to it: `squad update --kit <kit> [check|apply]` does the same work, with the same outputs
+# and exit codes (exec: no line of this file is read after that). The code below runs when there
+# is no binary, when it cannot be started or predates `update`, and when SQUAD_UPDATE_SHELL=1 is
+# set. Either way the new kit is reached only through its squad/render.py and its
+# install/squad-binary.sh, as every older kit's update.sh reaches it: later kits keep both.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$KIT/bin/squad"
+if [ "${SQUAD_UPDATE_SHELL:-}" != 1 ] && [ -f "$BIN" ] && "$BIN" update --help >/dev/null 2>&1; then
+  exec "$BIN" update --kit "$KIT" -- "$@"
+fi
 SRC="${KIT_SOURCE:-yoanbernabeu/agentic-squad}"
 mode="${1:-check}"
 case "$mode" in check|apply) ;; *) echo "usage: update.sh check|apply" >&2; exit 1 ;; esac

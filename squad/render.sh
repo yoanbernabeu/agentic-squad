@@ -7,8 +7,17 @@
 # A prefixed squad still rendered into ~/.squad by an older kit is moved to its own home, and
 # ~/.squad becomes a link to it (the old foreman's commands reach the new home through it).
 # render.py refuses a home that holds another squad; then nothing is written.
+#
+# When <kit>/bin/squad is there and has `render` (the Go port, #59), this whole script is handed
+# over to it: `squad render --kit <kit> [<repo-clone>]` does the same work, with the same outputs
+# and exit codes. The code below runs when there is no binary, when it cannot be started or
+# predates `render`, and when SQUAD_RENDER_PYTHON=1 is set.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$KIT/bin/squad"
+if [ "${SQUAD_RENDER_PYTHON:-}" != 1 ] && [ -f "$BIN" ] && "$BIN" render --help >/dev/null 2>&1; then
+  exec "$BIN" render --kit "$KIT" -- "$@"
+fi
 RENDER=(python3 "$KIT/squad/render.py")
 
 if [ -n "${SQUAD_HOME:-}" ]; then

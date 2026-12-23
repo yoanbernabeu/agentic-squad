@@ -4,8 +4,8 @@
 #
 # Offline: fakes first in PATH for uname, curl, glab, git and id; HOME a fresh temporary
 # directory. "Before this change" is only the frozen copies in tests/fixtures/
-# (github-install.before-76.sha256, skill.before-76.md, project.template.before-76.yaml,
-# update.before-76.sh), never the kit's git history. The fake token is built from two pieces, so
+# (github-install.before-76.sha256, skill.before-76.md, project.template.before-76.yaml), never
+# the kit's git history. The fake token is built from two pieces, so
 # that this file never holds it whole. Every temporary file lives under $TMP.
 
 echo "Install on GitLab (#76)"
@@ -211,21 +211,9 @@ check "AC4 — every line of the frozen skill (but description:) is in the new s
 check "AC4 — the skill still says 'Keep a checklist (a todo list) of the 9 steps'" \
   "grep -qF 'Keep a checklist (a todo list) of the 9 steps' '$GI_SKILL'"
 
-# AC5: the renders of S1 and S2 (tests/fixtures/SNAPSHOTS.md), and forge.json.
-GI_R="$GI/r5"; mkdir -p "$GI_R/s1/p" "$GI_R/s2/ld" "$GI_R/s2/home"
-cp -R "$KIT/examples/la-douloureuse/.factory" "$GI_R/s1/p/"
-cp -R "$KIT/templates/.factory" "$GI_R/s2/ld/"
-# S2's template profile is the template without its roles block (see tests/fixtures/SNAPSHOTS.md).
-sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$GI_R/s2/ld/.factory/project.yaml"
-(cd "$GI_R/s1" && python3 "$KIT/squad/render.py" --project p --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1) || true
-(cd "$GI_R/s2" && HOME="$GI_R/s2/home" python3 "$KIT/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null 2>&1) || true
-GI_GHJSON='{"type": "github", "url": "https://github.com"}'
-check "AC5 — the example profile renders as before (render.before-54)" \
-  "python3 '$KIT/tests/snapshot_diff.py' dir '$GI_FX/render.before-54' '$GI_R/s1/@OUT@'"
-check "AC5 — the template profile renders as before (render.before-38.sha256, template)" \
-  "python3 '$KIT/tests/snapshot_diff.py' sha '$GI_FX/render.before-38.sha256' template '$GI_R/s2/squad'"
-check "AC5 — example: forge.json is {\"type\": \"github\", \"url\": \"https://github.com\"}" "gi json '$GI_R/s1/@OUT@/forge.json' '$GI_GHJSON'"
-check "AC5 — template: forge.json is {\"type\": \"github\", \"url\": \"https://github.com\"}" "gi json '$GI_R/s2/squad/forge.json' '$GI_GHJSON'"
+# AC5: the example and template render as before, for GitHub. The same snapshots are checked by
+# tests/owner_topic.sh (render.before-54) and tests/agent_per_role.sh (render.before-38.sha256),
+# and forge.json in Go since #59 step 2 (internal/render golden files).
 
 check "AC6 — templates/.factory/project.yaml loads (PyYAML) equal to its frozen copy: only comments change" \
   "gi yamleq '$GI_FX/project.template.before-76.yaml' '$GI_TPL'"
@@ -682,42 +670,8 @@ check "AC25 — the forge: block shows type: github / url: https://github.com an
   "grep -qE '^#.*type: github' '$GI/tpl-forge.txt' && grep -qE '^#.*url: https://github\\.com' '$GI/tpl-forge.txt' && grep -qE '^#.*type: gitlab' '$GI/tpl-forge.txt' && grep -qE '^#.*url: https://gitlab\\.com' '$GI/tpl-forge.txt'"
 check "AC25 — criterion 6 still holds: only comments change" "gi yamleq '$GI_FX/project.template.before-76.yaml' '$GI_TPL'"
 
-# AC26-AC27: small kits, update.sh check with KIT_FROM, a HOME with no squad.
-GIU="$GI/upd"
-gi_kit() { # DIR UPDATE_SH: a small installed kit
-  mkdir -p "$1/squad" "$1/templates/.gitlab" "$1/templates/.github/workflows" "$1/templates/.factory" "$1/install" "$1/docs" "$GIU/home"
-  cp "$2" "$1/squad/update.sh"; printf 'bots\n' > "$1/squad/x.md"
-  printf 'guard: gitlab\n' > "$1/templates/.gitlab/factory-guard.gitlab-ci.yml"
-  printf 'guard: github\n' > "$1/templates/.github/workflows/factory-guard.yml"
-  printf 'repo: a/b\n' > "$1/templates/.factory/project.yaml"
-  printf 'x\n' > "$1/install/bootstrap.sh"; printf 'doc\n' > "$1/docs/a.md"
-}
-gi_upd() { # CASE KIT NEW
-  if HOME="$GIU/home" KIT_FROM="$3" SQUAD_HOME= bash "$2/squad/update.sh" check > "$GIU/$1.out" 2> "$GIU/$1.err"; then echo 0 > "$GIU/$1.rc"; else echo $? > "$GIU/$1.rc"; fi
-}
-gi_kit "$GIU/k26" "$KIT/squad/update.sh"; cp -R "$GIU/k26" "$GIU/n26"
-echo "# changed" >> "$GIU/n26/templates/.gitlab/factory-guard.gitlab-ci.yml"
-mkdir -p "$GIU/n26/templates/.gitlab/issue_templates"; printf '/label ~support\n' > "$GIU/n26/templates/.gitlab/issue_templates/feedback.md"
-echo "# changed" >> "$GIU/n26/templates/.github/workflows/factory-guard.yml"
-echo "# changed" >> "$GIU/n26/templates/.factory/project.yaml"
-echo "# changed" >> "$GIU/n26/docs/a.md"
-gi_upd u26 "$GIU/k26" "$GIU/n26"
-GI_GLH='## Your repo, GitLab projects only: copy these by hand, from templates/ to the root of the project'
-check "AC26 — update.sh check: the GitLab section lists the changed guard and the added feedback.md" \
-  "grep -qxF '$GI_GLH' '$GIU/u26.out' && sed -n '/^## Your repo, GitLab projects only/,/^\$/p' '$GIU/u26.out' > '$GIU/u26.sec' && grep -qxF -- '- changed templates/.gitlab/factory-guard.gitlab-ci.yml' '$GIU/u26.sec' && grep -qxF -- '- added   templates/.gitlab/issue_templates/feedback.md' '$GIU/u26.sec'"
-check "AC26 — the GitLab section comes after 'Your repo' and before 'Your profile'" \
-  "r=\$(grep -n '^## Your repo: ' '$GIU/u26.out' | cut -d: -f1) && g=\$(grep -nxF '$GI_GLH' '$GIU/u26.out' | cut -d: -f1) && p=\$(grep -n '^## Your profile' '$GIU/u26.out' | cut -d: -f1) && [ -n \"\$r\" ] && [ -n \"\$g\" ] && [ -n \"\$p\" ] && [ \"\$r\" -lt \"\$g\" ] && [ \"\$g\" -lt \"\$p\" ]"
-check "AC26 — the 'Other files' count does not include the templates/.gitlab/ files" \
-  "grep -qxF '$GI_GLH' '$GIU/u26.out' && grep -qxF '## Other files (docs, website, skill): 1' '$GIU/u26.out'"
-gi_kit "$GIU/k27" "$KIT/squad/update.sh"; cp -R "$GIU/k27" "$GIU/n27"
-echo "# changed" >> "$GIU/n27/templates/.github/workflows/factory-guard.yml"
-gi_upd u27 "$GIU/k27" "$GIU/n27"
-gi_kit "$GIU/f27" "$GI_FX/update.before-76.sh"; cp -R "$GIU/f27" "$GIU/g27"
-echo "# changed" >> "$GIU/g27/templates/.github/workflows/factory-guard.yml"
-gi_upd f27 "$GIU/f27" "$GIU/g27"
-check "AC27 — only templates/.github/ changed: stdout and exit code byte for byte those of update.before-76.sh" \
-  "[ -s '$GIU/f27.out' ] && cmp -s '$GIU/u27.out' '$GIU/f27.out' && cmp -s '$GIU/u27.rc' '$GIU/f27.rc'"
-check "AC27 — only templates/.github/ changed: no GitLab heading" "[ -s '$GIU/u27.out' ] && ! grep -q 'GitLab' '$GIU/u27.out'"
+# AC26-AC27 (update.sh check's GitLab section, the 'Other files' count, and the report when only
+# templates/.github/ changed) are checked in Go: internal/cli update_test.go (#59 step 2).
 
 # =================================================================================
 # The install skill (AC28-AC32a)

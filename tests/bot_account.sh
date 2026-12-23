@@ -340,7 +340,6 @@ ba_ac20() { # label, file
     "[ -f '$2' ] && ! { grep -F 'own comments come as' '$2' | grep -vF '\`COLLABORATOR\`/\`MEMBER\`'; }"
 }
 for ba_b in example template; do
-  ba_ac20 "squad/bots/COMMON.md as rendered for GitHub (frozen #45 $ba_b render)" "$KIT/tests/fixtures/45-github-render.$ba_b/bots/dev/SOUL.md"
   ba_ac20 "squad/bots/COMMON.md as rendered for GitHub (fresh $ba_b render)" "$BA/r20/$ba_b/squad/bots/dev/SOUL.md"
 done
 ba_ac20 docs/squad.md "$KIT/docs/squad.md"

@@ -26,6 +26,11 @@ Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <
 Refuses an --out that holds another squad (another repo or bot_prefix in its project.yaml).
 Fails loudly on a missing field or an unknown placeholder: a half-rendered SOUL is
 worse than no SOUL.
+
+When <kit>/bin/squad is there and has `render` (the Go port, #59), every call is handed over to
+it, as `squad render <same arguments>`: same checks, messages, files and exit codes. This file's
+own code runs when there is no binary, when it cannot be started or predates `render`, and when
+SQUAD_RENDER_PYTHON=1 is set.
 """
 import argparse
 import json
@@ -33,12 +38,39 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import unicodedata
 
-import yaml
+BINARY = pathlib.Path(__file__).resolve().parent.parent / "bin" / "squad"
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+def handover(argv):
+    """Run `<kit>/bin/squad render <argv>` when the binary is there and has `render` (#59): its
+    exit code. None, and the Python code runs, when SQUAD_RENDER_PYTHON=1 is set, when there is
+    no binary, when it cannot be started, or when it predates `render` (`render --help` fails)."""
+    if os.environ.get("SQUAD_RENDER_PYTHON") == "1" or not BINARY.is_file():
+        return None
+    try:
+        probe = subprocess.run([str(BINARY), "render", "--help"], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False)
+        if probe.returncode != 0:
+            return None
+        rc = subprocess.run([str(BINARY), "render", *argv], check=False).returncode
+    except OSError:
+        return None
+    return 128 - rc if rc < 0 else rc
+
+
+if __name__ == "__main__":
+    # Before PyYAML and forge.py are imported: the binary needs neither.
+    _rc = handover(sys.argv[1:])
+    if _rc is not None:
+        sys.exit(_rc)
+
+import yaml  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
 from forge import GitHub, gitlab_url_ok  # noqa: E402  (the helper's own url rule and CLI)
 import forge_gitlab  # noqa: E402  (GitLab's CLI)
 

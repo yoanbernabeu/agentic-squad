@@ -1,0 +1,23 @@
+# roles: overrides: a role on another agent, a role's workers on their own agent and model, a
+# role on its own model (its automations get a model key), the foreman never.
+repo: acme/shop
+product: Shop
+context: An online shop.
+owner: Alex
+language: English
+timezone: Europe/Paris
+agent: claude
+model: claude-opus-5-6
+roles:
+  review:
+    agent: codex
+    model: gpt-5.5
+  dev:
+    workers:
+      agent: codex
+      model: gpt-5.5
+  gatekeeper:
+    model: claude-haiku-5-5
+commands:
+  install: npm ci
+  test: npm test

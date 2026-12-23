@@ -4,7 +4,7 @@
 # Spec: specs/71-owner-takes-over-topic.md. Every check name starts with "#71 ACn".
 # No network.
 #
-# "Before this change" (criteria 1 and 4) is read from a frozen copy of today's render, committed
+# "Before this change" (criterion 1) is read from a frozen copy of today's render, committed
 # under tests/fixtures/human-owned/ (the example profile rendered with --clone /clone --kit /kit,
 # the --out path written @OUT@, as tests/fixtures/render.before-54/). No test reads the kit's history.
 # #67 adds the factory:split label on purpose (#67 AC27): labels.squad.before-71.yaml and
@@ -21,8 +21,6 @@ HO_OWNER=Yoan
 HO=factory:human-owned; IP=factory:in-progress; BL=factory:blocked; RFD=factory:ready-for-dev
 mkdir -p "$HO_D/p"; cp -R "$KIT/examples/la-douloureuse/.factory" "$HO_D/p/"
 python3 "$KIT/squad/render.py" --project "$HO_D/p" --out "$HO_OUT" --clone /clone --kit /kit > "$HO_D/render.out" 2>&1 < /dev/null || true
-# AC4's render, as the frozen copy was made: --out @OUT@, relative to its folder.
-mkdir -p "$HO_D/ac4"; (cd "$HO_D/ac4" && python3 "$KIT/squad/render.py" --project "$HO_D/p" --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1 < /dev/null) || true
 HO_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
 HO_F="python3 $HO_OUT/forge.py"
 # ho_precheck <name>: the rendered precheck of that automation.
@@ -38,12 +36,7 @@ F = f"python3 {out}/forge.py "
 HO = "factory:human-owned"
 SHARED = "## Rules shared by the whole squad"
 # What #35 (stale locks, specs/35-stale-lock-escalation.md) adds on purpose to what these checks
-# compare: the automations.yaml head comment paragraph, the gatekeeper's "Stale locks" automation
-# (last), and the criterion 24 clause of the Blocked topics paragraph.
-STALE_HEAD = ('# "Stale locks" (the gatekeeper\'s, last) only reads: `forge.py issue-stale` prints the locks older\n'
-              '# than lock_timeout_hours that wait for the owner, or on which the owner decided; it exits 4 when\n'
-              '# there is nothing to do, or when the check is off (lock_timeout_hours: 0).\n')
-STALE_AUTO = "- bot: gatekeeper\n  name: Stale locks\n"
+# compare: the criterion 24 clause of the Blocked topics paragraph.
 STALE_SENT = ('the gatekeeper\'s stale-lock scan brings a stale lock on it to {{owner}} (a "Needs a human", '
               'or a "Stale lock" notice when an earlier question waits) and acts on {{owner}}\'s decision (Go '
               'releases the lock, No-go keeps it, a Go in Orca after a "Stale lock" notice releases the lock '
@@ -104,60 +97,6 @@ if what == "label":
     assert rest == frozen.read_text(encoding="utf-8").split("\n"), "another entry changed"
     d = "Taken over by the owner: no bot touches it again"
     assert len(d) <= 100
-elif what == "auto-same":
-    # auto-same FROZEN: the rendered automations.yaml, out path written @OUT@, every
-    # ',factory:human-owned' removed, the ',factory:needs-human' #61 AC1 adds to the eight locking
-    # prechecks removed, and the header wording put back to '(not blocked)' (the one other change
-    # Technical impact declares; '(not blocked, not human-owned, not waiting for a human)' with
-    # #61 AC5, combined by the decision on #61), is identical to the frozen copy: byte for byte
-    # after the head comment, word for word in the head comment (the longer wording re-wraps it);
-    # and ten prechecks did gain ',factory:human-owned'.
-    # The render compared is made with --out @OUT@ (relative), as the frozen copy was: render.py
-    # wraps lines at 200 characters, so the bytes depend on the length of the --out path.
-    import yaml
-    frozen, rendered = pathlib.Path(args[0]), pathlib.Path(args[1])
-    t = rendered.read_text(encoding="utf-8")
-    pres = [a["precheck"] for a in yaml.safe_load(t)["automations"]]
-    assert sum(p.count("," + HO) for p in pres) == 10, "ten prechecks do not each gain ,factory:human-owned"
-    NH61 = "," + HO + ",factory:needs-human --lock"
-    assert sum(p.count(NH61) for p in pres) == 8, "the eight locking prechecks do not each end in ,factory:human-owned,factory:needs-human (#61 AC1)"
-    got = t.replace(NH61, "," + HO + " --lock").replace("," + HO, "")
-    # #35 (stale locks) adds, on purpose, a head comment paragraph and an eleventh automation, last:
-    # the gatekeeper's "Stale locks". Both are taken out, exactly, before comparing.
-    assert got.count(STALE_HEAD) == 1, "the #35 head comment paragraph is not there once"
-    got = got.replace(STALE_HEAD, "")
-    k = got.find(STALE_AUTO)
-    assert k > 0 and got[k:].count("\n- bot: ") == 0, "the #35 Stale locks automation is not the last one"
-    got = got[:k]
-    def split(s):
-        ls = s.split("\n"); k = 0
-        while k < len(ls) and ls[k].startswith("#"):
-            k += 1
-        return norm(" ".join(l.lstrip("#") for l in ls[:k])), "\n".join(ls[k:])
-    gh, gb = split(got); fh, fb = split(frozen.read_text(encoding="utf-8"))
-    assert gh.replace("(not blocked, not human-owned, not waiting for a human)", "(not blocked)") == fh, "the head comment differs from the frozen one by more than the declared wording"
-    assert gb.encode("utf-8") == fb.encode("utf-8"), "automations.yaml differs from the frozen copy by more than the declared changes"
-elif what == "auto-head":
-    # auto-head FROZEN: the head comment is the frozen one with "(not blocked)" → "(not blocked, not
-    # human-owned)", which #61 AC5 makes "(not blocked, not human-owned, not waiting for a human)"
-    # (the combined text, decision on #61).
-    frozen = pathlib.Path(args[0])
-    def head(p):
-        h = []
-        for l in p.read_text(encoding="utf-8").split("\n"):
-            if not l.startswith("#"):
-                break
-            h.append(l.lstrip("#"))
-        return norm(" ".join(h))
-    fx = head(frozen)
-    assert "(not blocked)" in fx
-    W = "(not blocked, not human-owned, not waiting for a human)"
-    # #35 (stale locks) appends its head comment paragraph, on purpose: it is taken out, exactly.
-    h = head(out / "automations.yaml")
-    assert h.endswith(" " + norm(STALE_HEAD.replace("# ", ""))), h
-    h = h[: -len(" " + norm(STALE_HEAD.replace("# ", "")))]
-    assert h == fx.replace("(not blocked)", W), head(out / "automations.yaml")
-    assert head(kit / "squad" / "automations.yaml").count(W) == 1, "squad/automations.yaml head comment"
 elif what == "doc-reserved":
     doc = ast.get_docstring(ast.parse((kit / "squad" / "forge.py").read_text(encoding="utf-8")))
     paras = [norm(p) for p in re.split(r"\n\s*\n", doc) if HO in p]
@@ -372,12 +311,9 @@ check "#71 AC3 — Relay human decisions: the precheck is exactly 'python3 <home
   "[ \"\$(ho_precheck 'Relay human decisions')\" = \"$HO_F issue-count -R $HO_REPO --with factory:needs-human --any human:go,human:no-go --without $IP,$HO | grep -qv '^0\\\$'\" ]"
 
 # --- AC4: nothing else in the automations changes ---------------------------------------------
-check "#71 AC4 — the frozen copy of today's rendered automations.yaml is committed (tests/fixtures/human-owned/automations.before-71.yaml)" \
-  "[ -s '$HO_FX/automations.before-71.yaml' ] && grep -q '@OUT@/forge.py' '$HO_FX/automations.before-71.yaml'"
-check "#71 AC4 — the rendered automations.yaml: ten prechecks gain ',factory:human-owned' and the eight locking ones ',factory:needs-human' (#61); with them removed and '(not blocked, not human-owned, not waiting for a human)' put back to '(not blocked)', it is the frozen copy (the head comment word for word, the rest byte for byte)" \
-  "ho_t auto-same '$HO_FX/automations.before-71.yaml' '$HO_D/ac4/@OUT@/automations.yaml'"
-check "#71 AC4 — the head comment is the frozen one with '(not blocked)' become '(not blocked, not human-owned, not waiting for a human)' (Technical impact, #61 AC5), in the render and in squad/automations.yaml" \
-  "ho_t auto-head '$HO_FX/automations.before-71.yaml'"
+# The frozen automations.before-71.yaml and its checks went with #59 step 2: the whole rendered
+# automations.yaml is checked in Go (internal/render golden files); AC2 and AC3 above still check
+# each of the ten prechecks that gain factory:human-owned, exactly.
 
 # --- AC5-AC9: the verbs on a human-owned topic ------------------------------------------------
 # issue-take, issue-claim and issue-taken skipping or releasing factory:human-owned, and the label

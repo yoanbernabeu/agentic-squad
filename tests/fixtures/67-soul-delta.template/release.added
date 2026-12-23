@@ -1,4 +1,0 @@
-**A piece of a split topic.** Before step 3, run `python3 squad/forge.py issue-part -R your-org/your-repo <t>`. A merged piece is **inactive** when no user entry point reaches it and no user documentation mentions it: nothing a user runs, opens or reads calls or names it (each piece's `inactive` criterion says how its spec and tests check it). Then:
-- It prints `part of #<p> piece <k> of <N>` with `k = N`: steps 1 to 7 as below; the notes announce the whole feature, link `#<p>` and list its pieces. Then comment "Shipped in vX.Y.Z" on `#<p>`, close it as completed (`python3 squad/forge.py issue-close -R your-org/your-repo <p> --reason completed`), remove `factory:split` (`python3 squad/forge.py issue-labels -R your-org/your-repo <p> --remove factory:split`), and run step 6's feedback-issue handling for `#<p>`'s feedback issues too.
-- It prints `none`, or the call fails: the steps below, unchanged (a failure is escalated as any other).
-
