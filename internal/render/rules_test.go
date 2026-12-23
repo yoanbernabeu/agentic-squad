@@ -211,6 +211,50 @@ func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 	if blocked != 9 || waiting != 10 {
 		t.Errorf("%d prechecks name factory:blocked, want 9; %d factory:needs-human, want 10", blocked, waiting)
 	}
+	// A precheck reads issues only (#71 AC22): issue-next, issue-count or issue-take, and
+	// issue-stale for Stale locks; never a cr-* verb or gh.
+	verb := regexp.MustCompile(`forge\.py (\S+)`)
+	for _, n := range names {
+		pre := autos[n].Get("precheck").(string)
+		for _, m := range verb.FindAllStringSubmatch(pre, -1) {
+			if ok := m[1] == "issue-next" || m[1] == "issue-count" || m[1] == "issue-take" || (n == "Stale locks" && m[1] == "issue-stale"); !ok {
+				t.Errorf("%s: its precheck calls %s", n, m[1])
+			}
+		}
+		if strings.Contains(pre, "gh ") || strings.Contains(pre, "glab ") {
+			t.Errorf("%s: its precheck calls the forge's CLI: %s", n, pre)
+		}
+	}
+}
+
+// factory:human-owned (#71 AC1): declared once, right after factory:blocked, for the owner only.
+func TestHumanOwnedLabelFollowsBlocked(t *testing.T) {
+	data, err := pyyaml.Load(read(t, renderText(t, minimal, ""), "labels.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, l := range data.(*pyyaml.Map).Get("labels").([]any) {
+		m := l.(*pyyaml.Map)
+		names = append(names, m.Get("name").(string))
+		if m.Get("name") == "factory:human-owned" {
+			if desc := m.Get("description").(string); m.Get("color") != "1d1d1d" || desc != "Taken over by the owner: no bot touches it again" || len(desc) > 100 {
+				t.Errorf("factory:human-owned: %v %q", m.Get("color"), desc)
+			}
+		}
+	}
+	at := -1
+	for i, n := range names {
+		if n == "factory:human-owned" {
+			if at >= 0 {
+				t.Errorf("factory:human-owned declared twice")
+			}
+			at = i
+		}
+	}
+	if at < 1 || names[at-1] != "factory:blocked" {
+		t.Errorf("factory:human-owned is not right after factory:blocked: %v", names)
+	}
 }
 
 // support_label names the feedback label everywhere (#40 AC15-AC16): discovery claims and
