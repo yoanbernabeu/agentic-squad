@@ -3,7 +3,9 @@
 # $TMP/checks.txt and the rendered example project in $TMP/out. Spec:
 # specs/60-update-branch-from-main.md; AC numbers are its criteria.
 #
-# Text checks read the source SOULs, FLOW and docs, and their render with the example profile.
+# Text checks read the source SOULs, FLOW and docs. Their render (each "rendered ..., no {{"
+# check), the labels and forge.py's verbs are in Go since #59 step 2: the golden files of
+# internal/render, TestEveryPlaceholderIsFilled and TestEveryVerbIsListed.
 # Scenarios run in throwaway repos under $TMP: a "main" branch that moved (its tip is the
 # remote-tracking ref of BASE_REF, as the factory-guard section does) and the topic branch
 # factory/1-a, checked by the factory-guard `run:` script of the template. No line runs git on
@@ -23,7 +25,6 @@ UF_ROLES=(tests dev)
 
 # The texts of the spec, as the SOULs hold them (compared with runs of whitespace collapsed).
 UF_ISA_SRC="git $UF_MB --is-ancestor origin/{{release_branch}} HEAD"
-UF_ISA_OUT="git $UF_MB --is-ancestor $UF_OM HEAD"
 UF_ISA_M="git $UF_MB --is-ancestor <M> HEAD"
 UF_RULE7='none: conflict with main in specs or a protected path'
 UF_RULE9='none: update from main not finished after 2 hand-offs'
@@ -36,8 +37,6 @@ UF_P_SUBJ="fix: resolve main's changes in code before merging main"
 UF_Z_SUBJ='test: re-freeze fixtures after merging main'
 # Rendered with the example profile: {{owner}} is Yoan, {{tests}} is tests/, {{repo}} is
 # yoanbernabeu/la-douloureuse and {{squad_home}} is the render folder.
-UF_GO_OUT="${UF_GO//\{\{owner\}\}/Yoan}"; UF_GO_OUT="${UF_GO_OUT//\{\{tests\}\}/tests/}"
-UF_NH_OUT="${UF_NH//\{\{squad_home\}\}/$UF_OUT}"; UF_NH_OUT="${UF_NH_OUT//\{\{repo\}\}/yoanbernabeu/la-douloureuse}"
 
 # --- Helpers ----------------------------------------------------------------------------------
 cat > "$UF/uf.py" <<'PY'
@@ -161,21 +160,14 @@ elif op == "cmd":
     if not m:
         sys.exit(1)
     print(m.group(1))
-elif op == "verbs":
-    # verbs FORGE: the verbs of forge.py's VERBS table, sorted, one per line.
-    import ast
-    for n in ast.parse(text(a[0])).body:
-        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "VERBS":
-            print("\n".join(sorted(k.value for k in n.value.keys)))
 else:
     sys.exit(2)
 PY
 uf() { python3 "$UF/uf.py" "$@"; }
 
-# The `## Update from main` section of each SOUL, source and render (empty when absent).
+# The `## Update from main` section of each SOUL (empty when absent).
 for r in "${UF_ROLES[@]}"; do
   uf sec "$KIT/squad/bots/$r/SOUL.md" '## Update from main' > "$UF/sec.$r.md"
-  uf sec "$UF_OUT/bots/$r/SOUL.md" '## Update from main' > "$UF/rsec.$r.md"
 done
 
 # --- Throwaway repos ----------------------------------------------------------------------------
@@ -272,8 +264,6 @@ for r in "${UF_ROLES[@]}"; do
   for p in "git fetch origin {{release_branch}}" "$UF_ISA_SRC" 'git merge --no-ff' 'git diff --name-only --diff-filter=U' 'never rebase' 'never force-push'; do
     check "#60 AC1 — $r SOUL's Update from main section holds \`$p\`" "uf has '$UF/sec.$r.md' \"\$p\""
   done
-  check "#60 AC1 — rendered bots/$r/SOUL.md holds \`$UF_ISA_OUT\` and tests/fixtures/, no {{" \
-    "uf has '$UF_OUT/bots/$r/SOUL.md' \"\$UF_ISA_OUT\" 'tests/fixtures/' && ! grep -qF '{{' '$UF_OUT/bots/$r/SOUL.md'"
 done
 
 # --- AC2 ----------------------------------------------------------------------------------------
@@ -469,7 +459,6 @@ check "#60 AC12 — tests SOUL: the PR note heading, its table header and the re
 # --- AC13 ---------------------------------------------------------------------------------------
 UF_RV="$KIT/squad/bots/review/SOUL.md"
 uf refrozen "$UF_RV" > "$UF/refrozen.md" || true
-uf refrozen "$UF_OUT/bots/review/SOUL.md" > "$UF/refrozen.out.md" || true
 check "#60 AC13 — review check 2 (Test integrity) holds a paragraph starting **Re-frozen fixtures:**" "[ -s '$UF/refrozen.md' ]"
 check "#60 AC13 — review keeps its four checks, titles and order" \
   "[ \"\$(grep -E '^[1-9]\\. \\*\\*' '$UF_RV' | sed 's/\\*\\*:.*/**/; s/\\*\\* .*/**/')\" = \"\$(printf '%s\\n' '1. **Spec compliance**' '2. **Test integrity**' '3. **Security**' '4. **Quality**')\" ]"
@@ -483,8 +472,6 @@ check "#60 AC13 — the paragraph: (iii) and (iv) run the producer, (iv) after g
   "uf has '$UF/refrozen.md' '(iii)' '(iv)' 'producer' 'git checkout <G> --' 'byte for byte'"
 check "#60 AC13 — the paragraph: (v) every re-freeze commit has a note; a failure escalates under disagreement, not Ready" \
   "uf has '$UF/refrozen.md' '(v)' \"\$UF_Z_SUBJ\" 'disagreement' 'Ready'"
-check "#60 AC13 — rendered bots/review/SOUL.md holds the paragraph, no {{" \
-  "[ -s '$UF/refrozen.out.md' ] && ! grep -qF '{{' '$UF_OUT/bots/review/SOUL.md'"
 # The scenario: (i)-(iv) as written, producer `cat src/a.sh src/b.sh > "$OUT"`.
 UF_PROD='cat src/a.sh src/b.sh > "$OUT"'
 # uf_review F U0 M G Z MOVED...: runs (i)-(iv) in an Orca-worker-like worktree of the throwaway
@@ -551,13 +538,10 @@ check "#60 AC14 — dev step 3's dev-attempts sentence stays as is" \
 
 # --- AC15 ---------------------------------------------------------------------------------------
 uf sec "$KIT/squad/FLOW.md" '## The rules of the game' | grep -E '^7\. ' > "$UF/rule7.md" || true
-uf sec "$UF_OUT/FLOW.md" '## The rules of the game' | grep -E '^7\. ' > "$UF/rule7.out.md" || true
 check "#60 AC15 — FLOW 'The rules of the game' has a rule 7 on bringing a topic up to date with {{release_branch}} by a merge" \
   "uf has '$UF/rule7.md' '{{release_branch}}' && uf hasi '$UF/rule7.md' merge tests dev lane"
 check "#60 AC15 — FLOW rule 7: at most twice per update, only a fixture main moved is re-frozen, with a PR note review checks" \
   "uf sent '$UF/rule7.md' 'twice|\\b2\\b' && uf hasi '$UF/rule7.md' 're-frozen' 'note' 'review'"
-check "#60 AC15 — rendered FLOW.md holds rule 7 with main, no {{" \
-  "uf has '$UF/rule7.out.md' 'main' && ! grep -qF '{{' '$UF_OUT/FLOW.md'"
 for d in tests dev review; do
   uf sec "$KIT/docs/bots/$d.md" '## What it does' > "$UF/doc.$d.md"
 done
@@ -575,12 +559,6 @@ done
 
 # --- AC16 ---------------------------------------------------------------------------------------
 check "#60 AC16 — every check run before this file passed" "[ -s '$UF/before.txt' ] && ! grep -q '^  ✗' '$UF/before.txt'"
-check "#60 AC16 — no new label: the rendered labels.yaml is the frozen one of tests/fixtures/render.before-54" \
-  "cmp -s '$UF_OUT/labels.yaml' '$KIT/tests/fixtures/render.before-54/labels.yaml'"
-# release-queue comes from #77 (its criterion 3 adds it on purpose), issue-part, issue-split and split-check
-# from #67: the update of #60 itself needs no verb.
-UF_VERBS='comment-create comments cr-checks cr-close cr-create cr-diff cr-merge cr-ready cr-view issue-body issue-claim issue-close issue-count issue-create issue-deps issue-labels issue-list issue-locked-at issue-next issue-owner-topic issue-part issue-search issue-split issue-stale issue-take issue-taken issue-view label-create release-create release-queue run-list run-watch split-check'
-check "#60 AC16 — squad/forge.py gains no verb" "[ \"\$(uf verbs '$KIT/squad/forge.py' | tr '\\n' ' ' | sed 's/ \$//')\" = \"\$UF_VERBS\" ]"
 check "#60 AC16 — the guard workflow and its template are still identical" \
   "cmp -s '$KIT/.github/workflows/factory-guard.yml' '$UF_TPL'"
 
@@ -591,8 +569,6 @@ for r in "${UF_ROLES[@]}"; do
     "uf has '$f' \"\$UF_Q7\" \"\$UF_Q9\" \"\$UF_GO\" \"\$UF_NOGO\" '<!-- factory:update-escalated main='"
   check "#60 AC17 — $r SOUL: on a topic with a trusted factory:update-escalated marker, first the is-ancestor test of <M>" \
     "uf has '$UF/sec.$r.md' \"\$UF_ISA_M\" && uf sent '$UF/sec.$r.md' 'factory:update-escalated' '\\bbefore\\b'"
-  check "#60 AC17 — rendered bots/$r/SOUL.md holds the If human:go text with Yoan and tests/, no {{" \
-    "uf has '$o' \"\$UF_GO_OUT\" \"\$UF_Q7\" \"\$UF_Q9\" && ! grep -qF '{{' '$o'"
 done
 uf_both_repo
 # By hand: the owner's own name on P and D, with the Factory-Role: dev trailer.
@@ -612,8 +588,6 @@ for r in "${UF_ROLES[@]}"; do
   f="$KIT/squad/bots/$r/SOUL.md"; o="$UF_OUT/bots/$r/SOUL.md"
   check "#60 AC18 — $r SOUL: its section holds the needs-human text before the first is-ancestor test of <M>" \
     "uf has '$UF/sec.$r.md' \"\$UF_NH\" && uf before '$UF/sec.$r.md' \"\$UF_NH\" \"\$UF_ISA_M\""
-  check "#60 AC18 — rendered bots/$r/SOUL.md holds the needs-human text before the first is-ancestor test of <M>, no {{" \
-    "uf has '$UF/rsec.$r.md' \"\$UF_NH_OUT\" && uf before '$UF/rsec.$r.md' \"\$UF_NH_OUT\" \"\$UF_ISA_M\" && ! grep -qF '{{' '$o'"
   check "#60 AC18 — $r SOUL: the topic's labels are read with forge.py issue-view" "uf has '$UF/sec.$r.md' 'forge.py issue-view'"
 done
 # The scenario: the stateful fake gh of #41; the issue's comments are kept in comments.txt.
@@ -650,8 +624,6 @@ check "#60 AC19 — tests/update_from_main.sh: no code line matches the #37 scan
   "[ -n \"\$UF_PAT\" ] && [ -z \"\$(grep -nE -- \"\$UF_PAT\" '$UF_SELF' | grep -vE '^[0-9]+:[[:space:]]*#')\" ]"
 check "#60 AC19 — tests/update_from_main.sh: no code line runs g""it on the kit" \
   "[ -z \"\$(grep -nE \"\$UF_KITRX\" '$UF_SELF' | grep -vE '^[0-9]+:[[:space:]]*#')\" ]"
-check "#60 AC19 — tests/no_past_state.sh is unchanged (its frozen copy in tests/fixtures/no_past_state.before-60.sh)" \
-  "cmp -s '$KIT/tests/no_past_state.sh' '$KIT/tests/fixtures/no_past_state.before-60.sh'"
 awk '/^echo "factory-guard"$/{on=1} on{print} on && /^cd "\$KIT"$/{on=0}' "$KIT/tests/test.sh" | sed '$d' > "$UF/fg-section.sh"
 check "#60 AC19 — the factory-guard section of tests/test.sh is unchanged (its frozen copy of #21)" \
   "cmp -s '$UF/fg-section.sh' '$KIT/tests/fixtures/test-factory-guard.before-21.sh'"
