@@ -55,12 +55,13 @@ func renderInto(t *testing.T, proj string) (string, string) {
 }
 
 // The reference profiles and the files each keeps a golden copy of: every bot for the default
-// profile, and for the others the files their keys change (their other SOULs equal the default's
-// but for the names and values the named tests check).
+// and GitLab profiles (GitLab changes the forge's words in every SOUL), and for the others the
+// files their keys change (their other SOULs equal the default's but for the names and values
+// the named tests check).
 var goldens = map[string][]string{
 	"default":  nil, // every SOUL, automations.yaml, labels.yaml, FLOW.md, forge.json
 	"roles":    {"automations.yaml", "labels.yaml", "forge.json", "bots/foreman/SOUL.md", "bots/dev/SOUL.md", "bots/review/SOUL.md"},
-	"gitlab":   {"automations.yaml", "labels.yaml", "forge.json", "bots/foreman/SOUL.md", "bots/dev/SOUL.md", "bots/review/SOUL.md"},
+	"gitlab":   nil,
 	"prefixed": {"automations.yaml", "labels.yaml", "forge.json", "bots/shop-foreman/SOUL.md", "bots/shop-po/SOUL.md", "bots/shop-dev/SOUL.md"},
 }
 
