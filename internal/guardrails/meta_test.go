@@ -3,47 +3,189 @@ package guardrails
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 // What mutations.sh checked about the guardrail checks themselves (#63 AC1, AC11), in Go.
 
-// TestMain is #63 AC1 "run on its own, writes nothing in the kit": after the tests, no file of
-// the kit is newer than their start (the history folder and node_modules aside).
+// TestMain is #63 AC1 "run on its own, writes nothing in the kit". The guardrail tests check a
+// private copy of the kit (of -kit, or of this repo), made before they start; afterwards, no file
+// of that copy may be new, changed or gone. Only the guardrail code can reach the copy: the other
+// packages, which `go test ./...` runs at the same time on the source tree, can never trip it.
 func TestMain(m *testing.M) {
 	flag.Parse()
-	start := time.Now()
-	code := m.Run()
-	kit := *kitFlag
-	if kit == "" {
-		kit = "../.."
+	src := *kitFlag
+	if src == "" {
+		src = "../.."
 	}
-	var written []string
-	_ = filepath.WalkDir(kit, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	tmp, err := os.MkdirTemp("", "guardrails-kit-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	kit := filepath.Join(tmp, "kit")
+	if err := copyKit(src, kit); err != nil {
+		fmt.Fprintf(os.Stderr, "#63 AC1: cannot copy the kit %s: %v\n", src, err)
+		os.RemoveAll(tmp)
+		os.Exit(1)
+	}
+	*kitFlag = kit
+	before, err := kitState(kit)
+	code := m.Run()
+	if err == nil {
+		var after map[string]string
+		if after, err = kitState(kit); err == nil {
+			if written := kitWrites(before, after); len(written) > 0 {
+				fmt.Fprintf(os.Stderr, "#63 AC1: the guardrail tests wrote in the kit:\n  %s\n", strings.Join(written, "\n  "))
+				code = 1
+			}
 		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
-			return filepath.SkipDir
-		}
-		if info, err := d.Info(); err == nil && !d.IsDir() && info.ModTime().After(start) {
-			written = append(written, path)
-		}
-		return nil
-	})
-	if len(written) > 0 {
-		fmt.Fprintf(os.Stderr, "#63 AC1: the guardrail tests wrote in the kit:\n  %s\n", strings.Join(written, "\n  "))
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "#63 AC1: cannot read the kit copy: %v\n", err)
 		code = 1
 	}
+	os.RemoveAll(tmp)
 	os.Exit(code)
+}
+
+// copyKit copies the kit at src to dst, without its history, node_modules and Python caches.
+func copyKit(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && path != src && (d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "__pycache__") {
+			return filepath.SkipDir
+		}
+		rel, _ := filepath.Rel(src, path)
+		to := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			l, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(l, to)
+		case d.IsDir():
+			return os.MkdirAll(to, 0o755)
+		case !info.Mode().IsRegular():
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, b, info.Mode().Perm())
+	})
+}
+
+// kitState is every file, link and folder of kit: its kind, mode, size, time and, for a file,
+// its sha256.
+func kitState(kit string) (map[string]string, error) {
+	state := map[string]string{}
+	err := filepath.WalkDir(kit, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(kit, path)
+		v := fmt.Sprintf("%s %d %d", info.Mode(), info.Size(), info.ModTime().UnixNano())
+		if info.Mode().IsRegular() {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			sum := sha256.Sum256(b)
+			v += " " + hex.EncodeToString(sum[:])
+		}
+		state[rel] = v
+		return nil
+	})
+	return state, err
+}
+
+// kitWrites is what changed from before to after, sorted: "written: <path>" for a new or changed
+// entry, "removed: <path>" for one that is gone.
+func kitWrites(before, after map[string]string) []string {
+	var out []string
+	for p, v := range after {
+		if before[p] != v {
+			out = append(out, "written: "+p)
+		}
+	}
+	for p := range before {
+		if _, ok := after[p]; !ok {
+			out = append(out, "removed: "+p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// onPurpose makes TestWritesInTheKitOnPurpose write, in a run of this package's test binary
+// started by TestAWriteInTheKitFailsTheRun.
+const onPurpose = "GUARDRAILS_WRITE_IN_THE_KIT_ON_PURPOSE"
+
+// #63 AC1, shown red: a guardrail test that writes in its kit fails the whole run, naming each
+// file it added, changed or removed. This test binary is run again with only
+// TestWritesInTheKitOnPurpose, which does all three in its kit copy.
+func TestAWriteInTheKitFailsTheRun(t *testing.T) {
+	if os.Getenv(onPurpose) != "" {
+		t.Skip("in the run that writes on purpose")
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWritesInTheKitOnPurpose$")
+	cmd.Env = append(os.Environ(), onPurpose+"=1")
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+		t.Fatalf("a run that writes in the kit did not fail (%v):\n%s", err, out)
+	}
+	want := "#63 AC1: the guardrail tests wrote in the kit:\n  removed: squad/labels.yaml\n  written: squad\n  written: squad/FLOW.md\n  written: squad/written-on-purpose\n"
+	if !strings.Contains(string(out), want) {
+		t.Errorf("the failed run does not name what was written; it printed:\n%s\nexpected:\n%s", out, want)
+	}
+}
+
+func TestWritesInTheKitOnPurpose(t *testing.T) {
+	if os.Getenv(onPurpose) == "" {
+		t.Skip("run by TestAWriteInTheKitFailsTheRun only")
+	}
+	kit := kitDir(t)
+	if err := os.WriteFile(filepath.Join(kit, "squad", "written-on-purpose"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(kit, "squad", "FLOW.md"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString("x\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(kit, "squad", "labels.yaml")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // goFiles is this package's Go files.
