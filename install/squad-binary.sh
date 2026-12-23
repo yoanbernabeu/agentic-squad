@@ -2,16 +2,17 @@
 # Fetch the `squad` binary of this kit's release into <kit>/bin/squad (run on the server, as orca).
 #   squad-binary.sh [<vX.Y.Z>]   (default: the version in <kit>/.kit-version)
 #
-# The binary (#59) is the Go port of the forge helper: forge.py hands every call over to it when
-# it is there, and runs its own Python code otherwise. render.py copies it into each squad's
-# home on the next render (a sync). No Go toolchain is needed: it comes, already built, from the
-# GitHub Release of the kit's version, the archive for this server's OS and architecture
+# The binary (#59) is the kit's whole tooling: the forge helper of the bots (`squad forge`,
+# copied into each squad's home on the next render), render, apply, update, agents and the web
+# board (squad/*.sh hand their work to it). No Go toolchain is needed: it comes, already built,
+# from the GitHub Release of the kit's version, the archive for this server's OS and architecture
 # (squad_<vX.Y.Z>_<linux|darwin>_<amd64|arm64>.tar.gz), checked against the release's SHA256SUMS.
 #
-# Exit 0: installed, already there, or no binary to install (a kit with no release version, a
-#         release without binaries, an older one, an unsupported platform, the download failing):
-#         then the kit keeps working on Python, and a binary of another version is removed.
-# Exit 1: the archive does not match SHA256SUMS, or a usage error: nothing is installed.
+# Exit 0: installed, or already there.
+# Exit 1: no binary installed: the archive does not match SHA256SUMS (refused), or there is none
+#         to install (a kit with no release version, a release without binaries, an unsupported
+#         platform, the download failing), or a usage error. A binary already there is left as
+#         it was. update stops on it, with nothing changed.
 #
 # KIT_SOURCE       the kit's GitHub repo (default yoanbernabeu/agentic-squad)
 # SQUAD_BIN_FROM   a folder holding the release's files, instead of downloading them (tests)
@@ -24,13 +25,9 @@ say() { echo "squad-binary.sh: $*"; }
 version="${1:-$(cat "$KIT/.kit-version" 2>/dev/null || true)}"
 version="$(printf '%s' "$version" | tr -d '[:space:]')"
 
-# Without a binary for this version, one of another version must not stay: forge.py would use it.
 no_binary() {
-  say "$1: the forge helper stays on Python."
-  if [ -e "$BIN" ] && [ "$("$BIN" version 2>/dev/null || true)" != "$version" ]; then
-    rm -f "$BIN"; say "removed $BIN, built for another version."
-  fi
-  exit 0
+  echo "squad-binary.sh: $1: no squad binary installed. The kit cannot run without it: see docs/troubleshooting.md." >&2
+  exit 1
 }
 
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || no_binary "no release version for this kit (${version:-none})"

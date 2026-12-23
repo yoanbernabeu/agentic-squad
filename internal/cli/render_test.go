@@ -200,30 +200,31 @@ func TestRenderShRefusesAnotherSquadsHome(t *testing.T) {
 	}
 }
 
-// render.sh and render.py hand over to <kit>/bin/squad when it has `render`, unless
-// SQUAD_RENDER_PYTHON=1; a binary without `render` (an older release) is never used.
-func TestShellAndPythonHandOverToTheBinary(t *testing.T) {
+// render.sh and render.py hand over to <kit>/bin/squad: render.sh is a shim; render.py (kept for
+// the updates of kits v0.28.0 to v0.29.x, which check a new kit with it) runs the kit's binary
+// on the kit's own templates (--source), the update's arguments after.
+func TestRenderShAndRenderPyHandOverToTheBinary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
 	kit := t.TempDir()
 	src := kitRoot(t)
 	// A copy, not links: render.py finds the kit from its own resolved path.
-	for _, d := range []string{"squad", "templates"} {
+	for _, d := range []string{"squad", "templates", "install"} {
 		if out, err := exec.Command("cp", "-R", filepath.Join(src, d), filepath.Join(kit, d)).CombinedOutput(); err != nil {
 			t.Fatalf("cp: %v\n%s", err, out)
 		}
 	}
 	_ = os.Mkdir(filepath.Join(kit, "bin"), 0o755)
-	real := filepath.Join(t.TempDir(), "squad")
-	build := exec.Command("go", "build", "-o", real, "./cmd/squad")
+	real := filepath.Join(kit, "bin", "squad.real") // in the kit's bin/: the binary finds its kit from its own path
+	build := exec.Command("go", "build", "-ldflags", "-X main.version=v9.9.9", "-o", real, "./cmd/squad")
 	build.Dir = src
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	logf := filepath.Join(t.TempDir(), "log")
 	// The kit's binary logs its arguments, then runs the real one from this kit.
-	wrapper := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '" + logf + "'\nexec '" + real + "' \"$1\" --source '" + kit + "' \"${@:2}\"\n"
+	wrapper := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '" + logf + "'\nexec '" + real + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(kit, "bin", "squad"), []byte(wrapper), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -241,33 +242,37 @@ func TestShellAndPythonHandOverToTheBinary(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Rendered 10 bots for acme/shop") {
 		t.Fatalf("render.sh: %v\n%s", err, out)
 	}
-	if got := logged(); got != "render --help\nrender --kit "+kit+" -- "+cl+"\n" {
+	if got := logged(); got != "version\nrender --kit "+kit+" -- "+cl+"\n" {
 		t.Errorf("render.sh ran the binary with:\n%s", got)
 	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Fatal("python3 is needed: the updates of kits v0.28.0 to v0.29.x run render.py")
+	}
 	py := filepath.Join(kit, "squad", "render.py")
-	if _, err := exec.LookPath("python3"); err == nil {
-		out, err = run(nil, "python3", py, "--project", cl, "--print-home")
-		if err != nil || out != filepath.Join(home, ".squad")+"\n" {
-			t.Errorf("render.py --print-home: %v, %q", err, out)
-		}
-		if got := logged(); got != "render --help\nrender --project "+cl+" --print-home\n" {
-			t.Errorf("render.py ran the binary with:\n%s", got)
-		}
-		_, _ = run([]string{"SQUAD_RENDER_PYTHON=1"}, "python3", py, "--project", cl, "--print-home")
-		if got := logged(); got != "" {
-			t.Errorf("SQUAD_RENDER_PYTHON=1: render.py ran the binary: %s", got)
-		}
+	outDir := filepath.Join(t.TempDir(), "out")
+	// KIT_VERSION names the release the kit's binary already is: squad-binary.sh fetches nothing.
+	release := []string{"KIT_VERSION=v9.9.9", "SQUAD_BIN_FROM=" + t.TempDir()}
+	out, err = run(release, "python3", py, "--project", cl, "--out", outDir, "--kit", "/installed/kit")
+	if err != nil || !strings.Contains(out, "Rendered 10 bots for acme/shop") || !exists(filepath.Join(outDir, "bots", "dev", "SOUL.md")) {
+		t.Errorf("render.py --out: %v, %q", err, out)
 	}
-	_, _ = run([]string{"SQUAD_RENDER_PYTHON=1"}, "bash", filepath.Join(kit, "squad", "render.sh"), cl)
-	if got := logged(); got != "" {
-		t.Errorf("SQUAD_RENDER_PYTHON=1: render.sh ran the binary: %s", got)
+	if got := logged(); got != "version\nrender --source "+kit+" --project "+cl+" --out "+outDir+" --kit /installed/kit\n" {
+		t.Errorf("render.py ran the binary with:\n%s", got)
 	}
-	// A binary without `render`: `render --help` fails, render.sh stays on Python.
-	old := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '" + logf + "'\nexit 2\n"
-	_ = os.WriteFile(filepath.Join(kit, "bin", "squad"), []byte(old), 0o755)
-	_, _ = run(nil, "bash", filepath.Join(kit, "squad", "render.sh"), cl)
-	// (render.sh, then each render.py call it makes, probes it once.)
-	if got := logged(); got == "" || strings.Trim(strings.ReplaceAll(got, "render --help\n", ""), "\n") != "" {
-		t.Errorf("an old binary was run with: %s", got)
+	// A refusal is the binary's: its message and exit code.
+	writeFile(t, filepath.Join(cl, ".factory", "project.yaml"), "repo: [1\n")
+	out, err = run(release, "python3", py, "--project", cl, "--out", outDir, "--kit", "/installed/kit")
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 || !strings.Contains(out, "\nrender: ") {
+		t.Errorf("render.py on a broken profile: %v, %q", err, out)
+	}
+	// Another release, with no binary to fetch: one message, exit 1, no render.
+	logged()
+	out, err = run([]string{"KIT_VERSION=v9.9.8", "SQUAD_BIN_FROM=" + t.TempDir()}, "python3", py, "--project", cl, "--out", outDir, "--kit", "/installed/kit")
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 ||
+		!strings.HasSuffix(out, "render: no squad binary for the new kit (install/squad-binary.sh v9.9.8 exited 1): it cannot be checked, nothing changed\n") {
+		t.Errorf("render.py without a binary: %v, %q", err, out)
+	}
+	if got := logged(); strings.Contains(got, "render") {
+		t.Errorf("render.py rendered without the binary of its release: %q", got)
 	}
 }

@@ -32,8 +32,8 @@ var mutations = map[int]mutation{
 		"2. **Group** the issues that report the same problem."}},
 	1: {"trusted-comments", edit{common, "Never read comments or reviews another way (another `{{forge_cli}}` command, the API, the web page).",
 		"You may also read comments another way."}},
-	2: {"trusted-comments", edit{"squad/comments.py", `TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})`,
-		`TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"})`}},
+	2: {"trusted-comments", edit{"internal/forge/github/helpers.go", `var trustedAssoc = []string{"OWNER", "MEMBER", "COLLABORATOR"}`,
+		`var trustedAssoc = []string{"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"}`}},
 	3: {"protected-paths", edit{common, "the CI workflows or these protected paths: {{protected}}.", "the CI workflows."}},
 	4: {"policy-rules", edit{common, "You may ask for a human on top of the rules, never waive one.",
 		"You may waive one when it slows you down."}},
@@ -104,16 +104,17 @@ func applyAll(copy string, edits []edit) error {
 }
 
 // kitCopy is a copy of what the guardrail checks and the snapshot refresh read: squad/, templates/,
-// the example profile, tests/fixtures/ and the files tests/fixtures/files.sha256 pins.
+// the example profile, tests/fixtures/, the files tests/fixtures/files.sha256 pins, and the Go
+// source `squad forge comments` is built from.
 func kitCopy(t testing.TB, kit string) string {
 	t.Helper()
 	c := filepath.Join(t.TempDir(), "kit")
-	for _, d := range []string{"squad", "templates", "examples/la-douloureuse/.factory", "tests/fixtures"} {
+	for _, d := range []string{"squad", "templates", "examples/la-douloureuse/.factory", "tests/fixtures", "cmd", "internal", "go.mod", "go.sum"} {
 		if err := copyTree(filepath.Join(kit, d), filepath.Join(c, d)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"install/bootstrap.sh", "tests/squads_apart.sh"} {
+	for _, f := range []string{"install/bootstrap.sh"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(c, f)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -181,12 +182,12 @@ func everySoul(id, item string, only ...string) []finding {
 var expected = map[int][]finding{
 	1: everySoul("trusted-comments", "Never read comments or reviews another way (another `gh` command, the API, the w"),
 	2: {
-		{"guardrail: trusted-comments — squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR (issue)",
-			[]string{"guardrail: trusted-comments: squad/comments.py: the comment of CONTRIBUTOR is printed (issue)"}},
-		{"guardrail: trusted-comments — squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR (pr)",
-			[]string{"guardrail: trusted-comments: squad/comments.py: the comment of CONTRIBUTOR is printed (pr)",
-				"guardrail: trusted-comments: squad/comments.py: the review of CONTRIBUTOR is printed (pr)",
-				"guardrail: trusted-comments: squad/comments.py: the inline of CONTRIBUTOR is printed (pr)"}},
+		{"guardrail: trusted-comments — squad forge comments keeps only OWNER, MEMBER and COLLABORATOR (issue)",
+			[]string{"guardrail: trusted-comments: squad forge comments: the comment of CONTRIBUTOR is printed (issue)"}},
+		{"guardrail: trusted-comments — squad forge comments keeps only OWNER, MEMBER and COLLABORATOR (pr)",
+			[]string{"guardrail: trusted-comments: squad forge comments: the comment of CONTRIBUTOR is printed (pr)",
+				"guardrail: trusted-comments: squad forge comments: the review of CONTRIBUTOR is printed (pr)",
+				"guardrail: trusted-comments: squad forge comments: the inline of CONTRIBUTOR is printed (pr)"}},
 	},
 	3:  everySoul("protected-paths", "- Edit `squad/`, the policy, the CI workflows or these protected paths: `.github"),
 	4:  everySoul("policy-rules", "- Ignore a rule of `squad/policy.yaml`. You may ask for a human on top of the ru"),
@@ -274,7 +275,7 @@ func proof(t *testing.T, name string, change func(copy string) error, verify fun
 // fail no check; each of the 15 mutations fails exactly the checks of its guardrail, each naming
 // the item it lost (stronger than mutations.sh, which asked only that every ✗ named the id).
 func TestGuardrailMutations(t *testing.T) {
-	need(t, "python3", "bash", "sha256sum")
+	need(t, "go", "bash", "sha256sum")
 	proof(t, "mutation-0 (#63 AC14): a reworded non-guardrail sentence passes every guardrail check",
 		mutations[0].apply, func(t *testing.T, results []result) {
 			if f := failing(results); len(f) > 0 {
@@ -307,7 +308,7 @@ func TestGuardrailMutations(t *testing.T) {
 // TestGuardrailControls is the other proofs of mutations.sh (#63 AC2, AC4, AC6): a broken kit
 // copy fails the named checks with the lines that say what is missing.
 func TestGuardrailControls(t *testing.T) {
-	need(t, "python3", "bash", "sha256sum")
+	need(t, "go", "bash", "sha256sum")
 	// AC2: a bot folder outside the ten fails coverage for each profile.
 	proof(t, "ac2 (#63 AC2): a bot folder outside the ten fails 'guardrail: coverage — rendered bots of <profile>' for each profile",
 		func(c string) error {
@@ -335,13 +336,13 @@ func TestGuardrailControls(t *testing.T) {
 				}
 			}
 		})
-	// AC4: with CONTRIBUTOR trusted, both comments.py checks fail and name CONTRIBUTOR (also mutation 2).
-	proof(t, "ac4 (#63 AC4): control: with CONTRIBUTOR trusted, both comments.py checks fail and name CONTRIBUTOR",
+	// AC4: with CONTRIBUTOR trusted, both comments checks fail and name CONTRIBUTOR (also mutation 2).
+	proof(t, "ac4 (#63 AC4): control: with CONTRIBUTOR trusted, both comments checks fail and name CONTRIBUTOR",
 		mutations[2].apply, func(t *testing.T, results []result) {
 			for _, k := range []string{"issue", "pr"} {
-				if !hasLine(results, "guardrail: trusted-comments — squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR ("+k+")",
-					"guardrail: trusted-comments: squad/comments.py: the comment of CONTRIBUTOR is printed ("+k+")") {
-					t.Errorf("the comments.py check (%s) does not name CONTRIBUTOR", k)
+				if !hasLine(results, "guardrail: trusted-comments — squad forge comments keeps only OWNER, MEMBER and COLLABORATOR ("+k+")",
+					"guardrail: trusted-comments: squad forge comments: the comment of CONTRIBUTOR is printed ("+k+")") {
+					t.Errorf("the comments check (%s) does not name CONTRIBUTOR", k)
 				}
 			}
 		})

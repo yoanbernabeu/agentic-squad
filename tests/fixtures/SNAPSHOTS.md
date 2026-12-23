@@ -20,19 +20,18 @@ The steps run from the kit root. The `sh refresh` blocks are exactly what
 
 ## `tests/fixtures/files.sha256`
 
-- **Read by:** `tests/forge_helper.sh` #33 AC3 (`squad/comments.py`) and #33 AC12
-  (`tests/squads_apart.sh`); `tests/agent_per_role.sh` #38 AC17 and #38 AC23
-  (`install/bootstrap.sh`); `internal/guardrails` `TestFilesSha256PinsTheThreeFiles` (#63 AC11).
-- **Produced by:** `sha256sum` of the three files, paths relative to the kit root, in this
-  order: `install/bootstrap.sh`, `squad/comments.py`, `tests/squads_apart.sh`.
-- **Guardrail ids that back it:** `trusted-comments` (`squad/comments.py`, also checked by name
-  in `internal/guardrails`). The other two lines back no guardrail id: `tests/squads_apart.sh`
-  is a test file left untouched; `install/bootstrap.sh` also has the named #38 AC17 and AC23
-  checks.
+- **Read by:** `internal/guardrails` `TestFilesSha256PinsBootstrap` (#63 AC11, and the
+  `install/bootstrap.sh` pin of #38 AC17 and #38 AC23).
+- **Produced by:** `sha256sum` of `install/bootstrap.sh`, its path relative to the kit root.
+  Until #59 step 3 it also pinned `squad/comments.py` and `tests/squads_apart.sh`; both files
+  went, and their lines with them.
+- **Guardrail ids that back it:** none. The `trusted-comments` filter it used to pin through
+  `squad/comments.py` is now `squad forge comments`, checked by name in `internal/guardrails`
+  (and by mutation 2 there).
 - **Refresh by hand:**
 
 ```sh refresh
-sha256sum install/bootstrap.sh squad/comments.py tests/squads_apart.sh > tests/fixtures/files.sha256
+sha256sum install/bootstrap.sh > tests/fixtures/files.sha256
 ```
 
 ## S9: `tests/fixtures/test-factory-guard.before-21.sh`

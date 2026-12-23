@@ -113,12 +113,14 @@ func TestGuardrailChecksUseNoNetworkAndNoGit(t *testing.T) {
 	}
 }
 
-// pins is tests/fixtures/files.sha256: its three files, in order, and the start of each hash.
-var pins = [][2]string{{"install/bootstrap.sh", "df35f38a"}, {"squad/comments.py", "a6018959"}, {"tests/squads_apart.sh", "daec9f71"}}
+// pins is tests/fixtures/files.sha256: its files, in order, and the start of each hash. Since #59
+// step 3 it pins install/bootstrap.sh alone: squad/comments.py and tests/squads_apart.sh went,
+// and their lines with them (the trusted-comments filter is checked by name below, on
+// `squad forge comments`).
+var pins = [][2]string{{"install/bootstrap.sh", "df35f38a"}}
 
-// pinFindings is what does not hold in kit's tests/fixtures/files.sha256: 3 sha256sum lines,
-// bootstrap.sh, comments.py and squads_apart.sh in that order, with today's hashes, and each file
-// still has its hash.
+// pinFindings is what does not hold in kit's tests/fixtures/files.sha256: one sha256sum line per
+// pin, in order, with today's hashes, and each file still has its hash.
 func pinFindings(kit string) []string {
 	b, err := os.ReadFile(filepath.Join(kit, "tests", "fixtures", "files.sha256"))
 	if err != nil {
@@ -148,8 +150,9 @@ func pinFindings(kit string) []string {
 	return bad
 }
 
-// #63 AC11: tests/fixtures/files.sha256 pins the three files with today's hashes.
-func TestFilesSha256PinsTheThreeFiles(t *testing.T) {
+// #63 AC11: tests/fixtures/files.sha256 pins install/bootstrap.sh (the entry point of the
+// install) with today's hash.
+func TestFilesSha256PinsBootstrap(t *testing.T) {
 	if bad := pinFindings(kitDir(t)); len(bad) > 0 {
 		t.Error(strings.Join(bad, "\n"))
 	}
@@ -160,7 +163,7 @@ func TestFilesSha256PinsTheThreeFiles(t *testing.T) {
 func TestFilesSha256Controls(t *testing.T) {
 	need(t, "bash", "sha256sum")
 	c := kitCopy(t, kitDir(t))
-	f := filepath.Join(c, "squad", "comments.py")
+	f := filepath.Join(c, "install", "bootstrap.sh")
 	b, err := os.ReadFile(f)
 	if err != nil {
 		t.Fatal(err)
@@ -168,19 +171,19 @@ func TestFilesSha256Controls(t *testing.T) {
 	if err := os.WriteFile(f, append(b, "# x\n"...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := "snapshot: squad/comments.py differs from tests/fixtures/files.sha256 (read its diff in the PR; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)"
+	want := "snapshot: install/bootstrap.sh differs from tests/fixtures/files.sha256 (read its diff in the PR; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)"
 	if bad := pinFindings(c); len(bad) != 1 || bad[0] != want {
-		t.Errorf("a changed comments.py gives %q, expected %q", bad, want)
+		t.Errorf("a changed bootstrap.sh gives %q, expected %q", bad, want)
 	}
 	refresh(t, c) // the refresh puts the pin back in step
-	if bad := pinFindings(c); len(bad) != 1 || !strings.Contains(bad[0], "expected the hash a6018959... of squad/comments.py") {
-		t.Errorf("after a refresh, the changed hash of comments.py is not named: %q", bad)
+	if bad := pinFindings(c); len(bad) != 1 || !strings.Contains(bad[0], "expected the hash df35f38a... of install/bootstrap.sh") {
+		t.Errorf("after a refresh, the changed hash of bootstrap.sh is not named: %q", bad)
 	}
 	m := filepath.Join(c, "tests", "fixtures", "files.sha256")
 	b, _ = os.ReadFile(m)
 	var keep []string
 	for _, l := range strings.Split(string(b), "\n") {
-		if !strings.Contains(l, "comments.py") {
+		if !strings.Contains(l, "bootstrap.sh") {
 			keep = append(keep, l)
 		}
 	}
@@ -188,7 +191,7 @@ func TestFilesSha256Controls(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(pinFindings(c)) == 0 {
-		t.Error("a manifest without the comments.py line passes")
+		t.Error("a manifest without the bootstrap.sh line passes")
 	}
 	if err := os.Remove(m); err != nil {
 		t.Fatal(err)
@@ -198,12 +201,13 @@ func TestFilesSha256Controls(t *testing.T) {
 	}
 }
 
-// #63 AC11: no test holds one of the three hashes whole: they are read from the manifest.
+// #63 AC11: no test holds a pinned hash whole (nor the two of the files that went): they are read
+// from the manifest.
 func TestNoTestHoldsAPinnedHash(t *testing.T) {
 	kit := kitDir(t)
 	whole := regexp.MustCompile(`(df35f38a|a6018959|daec9f71)[0-9a-f]{56}`)
 	var bad []string
-	for _, pat := range []string{"tests/*.sh", "internal/*/*_test.go", "cmd/*/*_test.go"} {
+	for _, pat := range []string{"tests/*.sh", "internal/*/*_test.go", "internal/*/*/*_test.go", "cmd/*/*_test.go"} {
 		files, _ := filepath.Glob(filepath.Join(kit, pat))
 		for _, f := range files {
 			if b, err := os.ReadFile(f); err == nil && whole.Match(b) {
