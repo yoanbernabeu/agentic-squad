@@ -44,8 +44,9 @@ fi
 installed=$(cat "$KIT/.kit-version" 2>/dev/null || echo "unknown")
 
 # 2. Compare, file by file.
-# bin/ holds the fetched binary, never a file of the kit's repo.
-files() { (cd "$1" && find . -type f ! -path './.git/*' ! -path './bin/*' ! -name .kit-version | sed 's|^\./||' | sort); }
+# bin/ holds the fetched binary, never a file of the kit's repo, and a __pycache__ folder (at any
+# depth) holds what Python compiled when the kit ran: neither is compared.
+files() { (cd "$1" && find . -type f ! -path './.git/*' ! -path './bin/*' ! -path '*/__pycache__/*' ! -name .kit-version | sed 's|^\./||' | sort); }
 files "$KIT" > "$TMP/old.txt"; files "$NEW" > "$TMP/new.txt"
 {
   comm -13 "$TMP/old.txt" "$TMP/new.txt" | sed 's/^/added   /'

@@ -311,7 +311,8 @@ func (d diffLine) String() string {
 }
 
 // kitFiles is the kit's files, as update.sh's `find` lists them: regular files (no link
-// followed), without .git/ and bin/ at the top and without any .kit-version, in byte order.
+// followed), without .git/ and bin/ at the top, any __pycache__ folder (what Python compiled when
+// the kit ran) and any .kit-version, in byte order.
 func kitFiles(dir string) []string {
 	var out []string
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -324,7 +325,7 @@ func kitFiles(dir string) []string {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == ".git" || rel == "bin" {
+			if rel == ".git" || rel == "bin" || d.Name() == "__pycache__" {
 				return fs.SkipDir
 			}
 			return nil
