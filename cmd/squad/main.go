@@ -1,6 +1,7 @@
 // Command squad is the agentic-squad kit's tooling, one binary.
 //
 //	squad forge <verb> -R <repo> [args]   the forge helper (the port of squad/forge.py)
+//	squad version                         the kit version the binary was built for
 //
 // The forge helper reads forge.json and keeps claim.lock and taken.json in its home: the folder
 // named by SQUAD_HOME, or else the folder holding the binary.
@@ -8,6 +9,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,7 +18,11 @@ import (
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 )
 
-const usage = "usage: squad forge <verb> -R <repo> [args]"
+// version is the kit release the binary was built from, set at build time by the release
+// workflow (-ldflags "-X main.version=vX.Y.Z"); "dev" for a local build.
+var version = "dev"
+
+const usage = "usage: squad forge <verb> -R <repo> [args]\n       squad version"
 
 func home() string {
 	if h := os.Getenv("SQUAD_HOME"); h != "" {
@@ -35,19 +41,28 @@ func home() string {
 	return filepath.Dir(exe)
 }
 
-func main() {
-	if len(os.Args) < 2 || os.Args[1] != "forge" {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+// run is the command: args without the program name, its exit code returned.
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		fmt.Fprintln(stdout, version)
+		return 0
+	}
+	if len(args) < 1 || args[0] != "forge" {
+		fmt.Fprintln(stderr, usage)
+		return 2
 	}
 	e := &forge.Env{
 		Home:   home(),
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
+		Stdin:  stdin,
+		Stdout: stdout,
+		Stderr: stderr,
 		Run:    forge.Exec{},
 		Now:    time.Now,
 		Sleep:  time.Sleep,
 	}
-	os.Exit(cli.Forge(e, os.Args[2:]))
+	return cli.Forge(e, args[1:])
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }

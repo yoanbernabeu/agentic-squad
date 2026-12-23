@@ -49,6 +49,15 @@ list, and keeps every other number in order and the file's mode.
 The `github-pages` environment only accepts the default branch. Allow tags:
 `gh api -X POST repos/<repo>/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`.
 
+## Force the forge helper onto Python
+With the `squad` binary in the squad's home (`<home>/bin/squad`), `forge.py` hands every call over
+to it. To run one call on `forge.py`'s own Python code, set `SQUAD_FORGE_PYTHON=1`:
+`SQUAD_FORGE_PYTHON=1 python3 <home>/forge.py <verb> -R <repo> ...`. For the whole squad, as
+`orca`: `rm <home>/bin/squad` takes effect at once, and `rm ~/agentic-squad/bin/squad` keeps it so
+(the next sync copies the kit's binary again, and removes the home's when the kit has none). Run
+`~/agentic-squad/install/squad-binary.sh` to get it back. `squad-binary.sh` refusing an archive
+that does not match `SHA256SUMS` installs nothing: do not work around it, open an issue.
+
 ## `render.sh` says `.factory/project.yaml` is missing
 The squad reads the profile from the **default branch**. Merge the profile PR, then run it again.
 
