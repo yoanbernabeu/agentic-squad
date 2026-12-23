@@ -18,7 +18,7 @@ SR_PATTERNS=(
   '[0-9]+(st|nd|rd|th) (round|attempt)'
   '\b[0-9]+ (serious )?(attempts?|rounds?|round trips?)\b'
   '\b(one|two|three|four|five|six|seven|eight|nine|ten) (serious )?(attempts?|rounds?|round trips?)\b'
-  'more than [0-9]+'
+  'more than [0-9]+ (serious )?(attempts?|rounds?|round trips?)'
 )
 # sr_no_count <file>...: no line of the files matches any AC4 pattern.
 sr_no_count() {

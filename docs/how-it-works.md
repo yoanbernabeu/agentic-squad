@@ -59,6 +59,20 @@ on GitHub, quoting it, and the line moves again. You can also decide on GitHub b
 
 A bot may ask for you on top of the policy. It may never skip a rule.
 
+## Large topics are split
+
+A topic that is a whole feature (size L: more than 5 success items, 3 or more independent parts,
+or the instructions of 4 or more bots) is not built as one piece. `po` proposes a split into 3
+to 5 ordered sub-topics, and you answer **one** question for the whole feature. On your Go, the
+forge helper (`forge.py issue-split`) creates the sub-topics from exactly the plan you approved,
+writes their `Part of #n` and `Depends on #n` lines itself, and sends them to spec; the original
+topic waits with `factory:split`. Each sub-topic then goes through the line on its own, with
+every rule of your policy but the product Go. Every piece but the last is merged **inactive**
+(no user entry point reaches it, no user documentation mentions it) and released without a
+version; the last piece turns the feature on and ships it in one release. The links are plain
+text in the issues, so this works the same on GitHub and on GitLab. See
+[po](bots/po.md#large-topics).
+
 ## Topics that depend on other topics
 
 You can file a whole series of topics at once. In a topic that must wait for others, write

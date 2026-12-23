@@ -7,6 +7,7 @@ always:
   - id: product-go-no-go
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
+    # A sub-topic that forge.py issue-split creates from a split plan the owner approved never enters intake: that one Go covers it. Nothing else skips this rule.
     # Opt-in: let the PO skip your Go on S/M topics you opened and labelled owner:topic yourself
     # (see docs/bots/po.md, "Your own topics"). Off when absent.
     # skip_for_owner_topics: true

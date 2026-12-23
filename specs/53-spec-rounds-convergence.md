@@ -124,8 +124,9 @@ criterion 12, which define the decision that the SOUL text of criteria 10 and 11
    - `[0-9]+(st|nd|rd|th) (round|attempt)`
    - `\b[0-9]+ (serious )?(attempts?|rounds?|round trips?)\b`
    - `\b(one|two|three|four|five|six|seven|eight|nine|ten) (serious )?(attempts?|rounds?|round trips?)\b`
-   - `more than [0-9]+`
+   - `more than [0-9]+ (serious )?(attempts?|rounds?|round trips?)`
    Then no line matches. (On `6afaf95` exactly three lines match: spec L35, review L21, dev L23.)
+   A `more than <n>` about something other than rounds or attempts (e.g. #67's verifiable items) is allowed.
 
 5. **Each threshold names its rule and the policy file.**
    Given the spec, review and dev SOULs,

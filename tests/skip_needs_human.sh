@@ -246,8 +246,10 @@ elif op == "ac22":
     for role in ROLES:
         assert section(shared(role), a, b) == want, f"{role}: the section changed"
 elif op == "ac25":
-    # v0.16.0's label names, plus #71's factory:human-owned right after factory:blocked.
-    want = list(frozen("labels")); want.insert(want.index("factory:blocked") + 1, HO)
+    # v0.16.0's label names, plus #67's factory:split right after factory:released and #71's
+    # factory:human-owned right after factory:blocked.
+    want = list(frozen("labels")); want.insert(want.index("factory:released") + 1, "factory:split")
+    want.insert(want.index("factory:blocked") + 1, HO)
     assert labels() == want, labels()
 elif op == "ac26":
     files = [out / "automations.yaml", out / "FLOW.md"] + sorted(out.glob("bots/*/SOUL.md"))
@@ -479,7 +481,7 @@ check "#61 AC24 — CHANGELOG.md: an entry under a '## ' heading links issues/61
 
 # --- AC25-AC26: nothing else changes -----------------------------------------------------------
 for b in $SN_BASES optin; do
-  check "#61 AC25 — $b: the rendered labels.yaml lists exactly v0.16.0's label names, plus #71's factory:human-owned right after factory:blocked$([ $b = optin ] && echo ' (owner:topic, the squad opted in)')" \
+  check "#61 AC25 — $b: the rendered labels.yaml lists exactly v0.16.0's label names, plus #67's factory:split right after factory:released and #71's factory:human-owned right after factory:blocked$([ $b = optin ] && echo ' (owner:topic, the squad opted in)')" \
     "sn ac25 '$(sn_out $b)' '$(sn_repo $b)' '$SN_FX/v0.16.0.json' $b"
 done
 check "#61 AC25 — owner:topic only when the squad opts in, as in v0.16.0" \
