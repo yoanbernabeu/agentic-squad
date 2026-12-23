@@ -11,5 +11,3 @@
 handover: forge.py runs 'bin/squad forge <same arguments>', its exit code passed through
 handover: the binary's home is forge.py's folder, whatever SQUAD_HOME said
 handover: on GitLab too
-# Derived: these pass only when every check before them passes, so the ones above make them fail.
-#60 AC16 — every check run before this file passed

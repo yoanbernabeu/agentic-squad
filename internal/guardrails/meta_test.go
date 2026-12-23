@@ -116,33 +116,85 @@ func TestGuardrailChecksUseNoNetworkAndNoGit(t *testing.T) {
 // pins is tests/fixtures/files.sha256: its three files, in order, and the start of each hash.
 var pins = [][2]string{{"install/bootstrap.sh", "df35f38a"}, {"squad/comments.py", "a6018959"}, {"tests/squads_apart.sh", "daec9f71"}}
 
-// #63 AC11: tests/fixtures/files.sha256 has 3 sha256sum lines, bootstrap.sh, comments.py and
-// squads_apart.sh in that order, with today's hashes, and each file still has its hash.
-func TestFilesSha256PinsTheThreeFiles(t *testing.T) {
-	kit := kitDir(t)
+// pinFindings is what does not hold in kit's tests/fixtures/files.sha256: 3 sha256sum lines,
+// bootstrap.sh, comments.py and squads_apart.sh in that order, with today's hashes, and each file
+// still has its hash.
+func pinFindings(kit string) []string {
 	b, err := os.ReadFile(filepath.Join(kit, "tests", "fixtures", "files.sha256"))
 	if err != nil {
-		t.Fatal(err)
+		return []string{fmt.Sprintf("tests/fixtures/files.sha256 cannot be read: %v", err)}
 	}
 	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 	if len(lines) != len(pins) {
-		t.Fatalf("tests/fixtures/files.sha256 has %d lines, expected %d", len(lines), len(pins))
+		return []string{fmt.Sprintf("tests/fixtures/files.sha256 has %d lines, expected %d", len(lines), len(pins))}
 	}
+	var bad []string
 	line := regexp.MustCompile(`^([0-9a-f]{64})  (.+)$`)
 	for i, l := range lines {
 		m := line.FindStringSubmatch(l)
 		if m == nil || m[2] != pins[i][0] || !strings.HasPrefix(m[1], pins[i][1]) {
-			t.Errorf("line %d of tests/fixtures/files.sha256 is %q, expected the hash %s... of %s", i+1, l, pins[i][1], pins[i][0])
+			bad = append(bad, fmt.Sprintf("line %d of tests/fixtures/files.sha256 is %q, expected the hash %s... of %s", i+1, l, pins[i][1], pins[i][0]))
 			continue
 		}
 		f, err := os.ReadFile(filepath.Join(kit, m[2]))
 		if err != nil {
-			t.Error(err)
+			bad = append(bad, err.Error())
 			continue
 		}
 		if sum := sha256.Sum256(f); hex.EncodeToString(sum[:]) != m[1] {
-			t.Errorf("%s differs from tests/fixtures/files.sha256 (read its diff in the PR; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)", m[2])
+			bad = append(bad, fmt.Sprintf("snapshot: %s differs from tests/fixtures/files.sha256 (read its diff in the PR; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)", m[2]))
 		}
+	}
+	return bad
+}
+
+// #63 AC11: tests/fixtures/files.sha256 pins the three files with today's hashes.
+func TestFilesSha256PinsTheThreeFiles(t *testing.T) {
+	if bad := pinFindings(kitDir(t)); len(bad) > 0 {
+		t.Error(strings.Join(bad, "\n"))
+	}
+}
+
+// #63 AC11: a changed pinned file is named with the refresh message; a missing line or a missing
+// manifest fails too.
+func TestFilesSha256Controls(t *testing.T) {
+	need(t, "bash", "sha256sum")
+	c := kitCopy(t, kitDir(t))
+	f := filepath.Join(c, "squad", "comments.py")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, append(b, "# x\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "snapshot: squad/comments.py differs from tests/fixtures/files.sha256 (read its diff in the PR; refresh by hand if intended, see tests/fixtures/SNAPSHOTS.md)"
+	if bad := pinFindings(c); len(bad) != 1 || bad[0] != want {
+		t.Errorf("a changed comments.py gives %q, expected %q", bad, want)
+	}
+	refresh(t, c) // the refresh puts the pin back in step
+	if bad := pinFindings(c); len(bad) != 1 || !strings.Contains(bad[0], "expected the hash a6018959... of squad/comments.py") {
+		t.Errorf("after a refresh, the changed hash of comments.py is not named: %q", bad)
+	}
+	m := filepath.Join(c, "tests", "fixtures", "files.sha256")
+	b, _ = os.ReadFile(m)
+	var keep []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if !strings.Contains(l, "comments.py") {
+			keep = append(keep, l)
+		}
+	}
+	if err := os.WriteFile(m, []byte(strings.Join(keep, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if len(pinFindings(c)) == 0 {
+		t.Error("a manifest without the comments.py line passes")
+	}
+	if err := os.Remove(m); err != nil {
+		t.Fatal(err)
+	}
+	if len(pinFindings(c)) == 0 {
+		t.Error("a missing manifest passes")
 	}
 }
 
