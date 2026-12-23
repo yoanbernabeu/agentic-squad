@@ -230,8 +230,7 @@ check "#67 AC16 — the po SOUL says the plan never holds a 'depends on' line no
   "sp_t para-ci '$SP_PO' 'plan' 'depends on' 'part of' 'helper'"
 check "#67 AC19 — the template's rendered policy.yaml: product-go-no-go keeps its when and why, followed by the comment of criterion 19" \
   "sp_t after-why '$TMP/out2/policy.yaml' \"\$SP_C19\""
-check "#67 AC19 — the template's rendered policy.yaml has the same data as before (no skip_ or other key added; the rule keeps id, when, why)" \
-  "sp_t same-policy '$TMP/out2/policy.yaml' '$KIT/tests/fixtures/45-github-render.template/policy.yaml'"
+# The rendered policy's data as before #67: in Go since #59 step 2 (internal/render golden files).
 check "#67 AC19 — the gatekeeper SOUL says a sub-topic (issue-part prints a piece) goes through every spec, process, size and always rule (self-change, security, release) as any topic" \
   "sp_t para-plain '$SP_GK' 'issue-part' 'spec' 'process' 'size' 'always' 'self-change' 'security' 'release'"
 check "#67 AC19 — the gatekeeper SOUL says a sub-topic written by hand, by discovery or by any bot is an ordinary topic (issue-part prints none) and gets its product Go" \
@@ -286,11 +285,9 @@ check "#67 AC30 — the gatekeeper SOUL, human:no-go for a topic issue-part prin
 # AC27: existing checks changed on purpose (the frozen renders)
 # =============================================================================================
 # The #38 and #54 fixtures (tests/fixtures/render.before-38.sha256, render.before-54/) and the
-# #45 ones (45-github-render.{example,template}/labels.yaml and policy.yaml) are refreshed from
-# the #67 render, and 67-soul-delta.{example,template}/ list the po, gatekeeper and release SOUL
-# lines #67 adds and removes; the checks that read them are in tests/agent_per_role.sh,
-# tests/owner_topic.sh and tests/gitlab_backend.sh. These checks say that the refresh was made
-# from a render holding #67 (not from today's).
+# #45 ones (45-github-render.*, 67-soul-delta.*, gone with #59 step 2) are refreshed from the
+# #67 render; the checks that read them are in tests/agent_per_role.sh and tests/owner_topic.sh.
+# These checks say that the refresh was made from a render holding #67 (not from today's).
 SP_FX54="$KIT/tests/fixtures/render.before-54"
 check "#67 AC27 — render.before-54: bots/po, bots/gatekeeper and bots/release SOUL.md and labels.yaml are refreshed from the #67 render" \
   "grep -q 'factory-split' '$SP_FX54/bots/po/SOUL.md' && grep -q 'issue-split' '$SP_FX54/bots/gatekeeper/SOUL.md' && grep -q 'issue-part' '$SP_FX54/bots/release/SOUL.md' && grep -q 'factory:split' '$SP_FX54/labels.yaml'"
@@ -327,14 +324,5 @@ check "#67 AC27 — render.before-38.sha256: the 9 lines of bots/po, bots/gateke
   "python3 '$SP/sum38.py' '$KIT/tests/fixtures/render.before-38.sha256' '$SP/r'"
 check "#67 AC27 — tests/owner_topic.sh and tests/agent_per_role.sh say, in a header comment, that #67 refreshed their fixtures" \
   "grep -q '^#.*#67' '$KIT/tests/owner_topic.sh' && grep -q '^#.*#67' '$KIT/tests/agent_per_role.sh'"
-for sp_b in example template; do
-  sp_r45="$SP/r/$sp_b/squad"
-  check "#67 AC27 — 45-github-render.$sp_b: labels.yaml and policy.yaml are refreshed from the #67 render (byte for byte, with factory:split and the criterion 19 comment)" \
-    "grep -q 'factory:split' '$KIT/tests/fixtures/45-github-render.$sp_b/labels.yaml' && grep -qF \"\$SP_C19\" '$KIT/tests/fixtures/45-github-render.$sp_b/policy.yaml' && cmp -s '$KIT/tests/fixtures/45-github-render.$sp_b/labels.yaml' '$sp_r45/labels.yaml' && cmp -s '$KIT/tests/fixtures/45-github-render.$sp_b/policy.yaml' '$sp_r45/policy.yaml'"
-  for sp_bot in po gatekeeper release; do
-    check "#67 AC27 — tests/fixtures/67-soul-delta.$sp_b/$sp_bot.added and $sp_bot.removed exist (one SOUL line per line; .added not empty)" \
-      "[ -s '$KIT/tests/fixtures/67-soul-delta.$sp_b/$sp_bot.added' ] && [ -f '$KIT/tests/fixtures/67-soul-delta.$sp_b/$sp_bot.removed' ]"
-  done
-done
-check "#67 AC27 — tests/gitlab_backend.sh's AC23 block names #67 in a header comment and allows split.py" \
-  "grep -q '^#.*#67' '$KIT/tests/gitlab_backend.sh' && grep -q 'split.py' '$KIT/tests/gitlab_backend.sh'"
+# The #45 frozen renders (45-github-render.*, 67-soul-delta.*) and their checks went with #59
+# step 2: the GitHub render is checked in Go (internal/render).

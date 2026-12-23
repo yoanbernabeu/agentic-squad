@@ -3,10 +3,6 @@
 # stays last). Uses KIT, TMP, check/ok/ko and the example rendered in $TMP/out. Spec:
 # specs/45-gitlab-backend.md. No network.
 # AC numbers below are the spec's criteria; every check name starts with "#45".
-#
-# Criterion 23 compares the render with the frozen copies tests/fixtures/45-github-render.example
-# and tests/fixtures/45-github-render.template, made from the code before this change (the #30
-# pattern, https://github.com/yoanbernabeu/agentic-squad/issues/30), never with git history.
 
 echo "GitLab backend for the forge helper (#45)"
 GL="$TMP/gl"; mkdir -p "$GL/run"
@@ -212,113 +208,6 @@ check "#45 AC22 — GitLab render: release and gatekeeper link topics as <url>/<
 check "#45 AC22 — GitLab render: language_rule and owner_language_rule say GitLab" "gl_n language"
 check "#45 AC22 — control: the GitHub render fails the GitLab wording check" "! python3 '$GL/neutral.py' '$TMP/out' github '$GL_BOARD' || ! python3 '$GL/neutral.py' '$TMP/out' assoc '$GL_BOARD'"
 
-# =============================================================================================
-# AC23: GitHub byte-identical to the frozen render (tests/fixtures/45-github-render.*)
-# =============================================================================================
-# #67 (specs/67-split-large-topics.md, criterion 27) changes this block on purpose: labels.yaml
-# and policy.yaml of both frozen trees are refreshed from the #67 render (the factory:split label,
-# the criterion 19 policy comment), so the "bytes" check stays byte for byte; the "files" check
-# allows split.py (a byte copy of squad/split.py, mode 0755) next to forge_gitlab.py; and the
-# po, gatekeeper and release SOUL checks also allow #67's own lines, listed in
-# tests/fixtures/67-soul-delta.<base>/<bot>.added and <bot>.removed (one SOUL line per line,
-# made from the diff between the #45 frozen SOUL and the #67 render). The frozen SOULs of #45
-# are not refreshed.
-GL_FX="$KIT/tests/fixtures"
-gl_render() { # case, example|template: as ai_render in tests/automation_interval.sh
-  local d="$GL/r23/$1"; rm -rf "$d"; mkdir -p "$d/ld"
-  case "$2" in template) cp -R "$KIT/templates/.factory" "$d/ld/" ;; *) cp -R "$KIT/examples/la-douloureuse/.factory" "$d/ld/" ;; esac
-  (cd "$d" && HOME="$d/home" python3 "$KIT/squad/render.py" --project ld --out squad \
-      --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad) > /dev/null 2>&1
-}
-cat > "$GL/cmp23.py" <<'PY'
-import difflib, os, sys
-frozen, new, what = sys.argv[1], sys.argv[2], sys.argv[3]
-delta = sys.argv[4] if len(sys.argv) > 4 else None   # tests/fixtures/67-soul-delta.<base> (#67)
-VERBS = ("comment-create", "issue-create", "cr-close", "run-list")
-def delta_lines(bot, ext):
-    t = open(os.path.join(delta, f"{bot}.{ext}"), encoding="utf-8").read()
-    if t.endswith("\n"):
-        t = t[:-1]
-    return t.split("\n") if t else []
-def tree(root):
-    r = set()
-    for d, _, fs in os.walk(root):
-        for f in fs:
-            r.add(os.path.relpath(os.path.join(d, f), root))
-    return r
-F, N = tree(frozen), tree(new) - {"project.yaml"}
-def lines(p):
-    return open(p, encoding="utf-8").read().split("\n")
-def expected(bot, flines):
-    """The frozen lines criterion 21 replaces, found by their text."""
-    rules = [lambda l: l.startswith("- Tools: the squad's forge helper,") and "actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today" in l]
-    if bot == "discovery":
-        rules.append(lambda l: l.startswith("4. For each confirmed group, open") and "opportunity issue labelled" in l)
-    if bot == "gatekeeper":
-        rules.append(lambda l: "comment the decision, remove" in l and "Close the linked PR too, with a comment." in l)
-    if bot == "release":
-        rules.append(lambda l: l.startswith("   If a deploy workflow runs, follow it") and "run-watch -R" in l and "then check that" in l)
-    want = []
-    for rule in rules:
-        m = [l for l in flines if rule(l)]
-        assert len(m) == 1, (bot, "the frozen SOUL must hold the line once", len(m))
-        want.append(m[0])
-    return sorted(want)
-if what == "files":
-    assert not F - N, ("missing from the render", sorted(F - N))
-    assert N - F <= {"forge_gitlab.py", "split.py"}, ("not in the frozen tree", sorted(N - F))
-    assert "forge_gitlab.py" in N
-elif what == "bytes":
-    for f in sorted(F):
-        if f == "forge.py" or (f.startswith("bots/") and f.endswith("/SOUL.md")):
-            continue
-        assert open(os.path.join(frozen, f), "rb").read() == open(os.path.join(new, f), "rb").read(), f
-    for f in sorted(N):
-        if f.endswith(".py"):
-            assert oct(os.stat(os.path.join(new, f)).st_mode & 0o777) == "0o755", f
-elif what == "foreman":
-    assert open(os.path.join(frozen, "bots/foreman/SOUL.md"), "rb").read() == open(os.path.join(new, "bots/foreman/SOUL.md"), "rb").read()
-elif what.startswith("soul:"):
-    bot = what.split(":", 1)[1]
-    fl, nl = lines(os.path.join(frozen, f"bots/{bot}/SOUL.md")), lines(os.path.join(new, f"bots/{bot}/SOUL.md"))
-    removed, added = [], []
-    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, fl, nl, autojunk=False).get_opcodes():
-        if op in ("replace", "delete"):
-            removed += fl[a1:a2]
-        if op in ("replace", "insert"):
-            added += nl[b1:b2]
-    if bot in ("po", "gatekeeper", "release"):   # #67 criterion 27 (c)
-        add67, rem67 = delta_lines(bot, "added"), delta_lines(bot, "removed")
-        assert sorted(removed) == sorted(expected(bot, fl) + rem67), ("removed", removed)
-        bad = [l for l in added if not any(v in l for v in VERBS) and l not in add67]
-        assert not bad, ("added lines naming none of the 4 verbs and not in the #67 delta", bad)
-        stale = [l for l in add67 if l not in added]
-        assert not stale, ("stale #67 .added lines", stale)
-    else:
-        assert sorted(removed) == expected(bot, fl), ("removed", removed)
-        bad = [l for l in added if not any(v in l for v in VERBS)]
-        assert not bad, ("added lines naming none of the 4 verbs", bad)
-else:
-    raise SystemExit(what)
-PY
-check "#45 AC23 — the frozen GitHub renders are committed under tests/fixtures (example and template, no project.yaml)" \
-  "[ -f '$GL_FX/45-github-render.example/bots/dev/SOUL.md' ] && [ -f '$GL_FX/45-github-render.template/forge.json' ] && [ ! -e '$GL_FX/45-github-render.example/project.yaml' ]"
-for base in example template; do
-  gl_render "$base" "$base"
-  fz="$GL_FX/45-github-render.$base"; nw="$GL/r23/$base/squad"
-  check "#45 AC23 — $base render: the same files as the frozen render, plus forge_gitlab.py and (#67) split.py only" "python3 '$GL/cmp23.py' '$fz' '$nw' files"
-  check "#67 AC27 — #45 AC23, $base render: split.py is a byte copy of squad/split.py, mode 0755" \
-    "cmp -s '$KIT/squad/split.py' '$nw/split.py' && [ \"\$(stat -c %a '$nw/split.py')\" = 755 ]"
-  check "#45 AC23 — $base render: every file but forge.py and the SOULs is byte-identical; the .py files have mode 0755" "python3 '$GL/cmp23.py' '$fz' '$nw' bytes"
-  check "#45 AC23 — $base render: the foreman's SOUL (no COMMON.md) does not differ" "python3 '$GL/cmp23.py' '$fz' '$nw' foreman"
-  for bot in dev discovery gatekeeper po release review spec spec-review tests; do
-    case "$bot" in
-      po | gatekeeper | release)
-        check "#45 AC23 — $base render, $bot SOUL: only the criterion 21 lines and #67's .removed lines removed, every added line names a new verb or is a #67 .added line, no stale .added line" \
-          "python3 '$GL/cmp23.py' '$fz' '$nw' soul:$bot '$GL_FX/67-soul-delta.$base'" ;;
-      *) check "#45 AC23 — $base render, $bot SOUL: only the criterion 21 lines removed, every added line names a new verb" "python3 '$GL/cmp23.py' '$fz' '$nw' soul:$bot" ;;
-    esac
-  done
-done
-check "#45 AC23 — squad/comments.py and squad/deps.py are byte-identical to the frozen copies" \
-  "cmp -s '$KIT/squad/comments.py' '$GL_FX/45-github-render.example/comments.py' && cmp -s '$KIT/squad/deps.py' '$GL_FX/45-github-render.example/deps.py'"
+# AC23: the GitHub render is byte for byte as before #45. Checked in Go since #59 step 2: the
+# golden files of internal/render (the default profile renders for GitHub) and the parity of the
+# Go render with render.py. squad/comments.py stays pinned by tests/fixtures/files.sha256.

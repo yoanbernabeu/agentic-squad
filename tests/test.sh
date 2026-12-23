@@ -11,6 +11,9 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # never takes its calls over. tests/squad_binary.sh tests the handover, and
 # scripts/forge-parity.sh runs the suite on the binary.
 export SQUAD_FORGE_PYTHON=1
+# Likewise render.py and render.sh run their own code: `squad render` is tested in Go, and
+# internal/cli tests the handover.
+export SQUAD_RENDER_PYTHON=1
 pass=0; fail=0
 # In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
@@ -38,57 +41,16 @@ for f in "$KIT"/install/*.sh "$KIT"/squad/*.sh "$KIT"/tests/*.sh; do
   check "bash -n $(basename "$f")" "bash -n '$f'"
 done
 
-echo "Render the example project"
+# The renders other sections read. What render does is checked in Go (internal/render, #59
+# step 2); these two stay as smoke checks of render.py, the fallback when there is no binary.
+echo "Render the example project and the blank template"
 mkdir -p "$TMP/ld"; cp -R "$KIT/examples/la-douloureuse/.factory" "$TMP/ld/"
 check "render succeeds" "python3 '$KIT/squad/render.py' --project '$TMP/ld' --out '$TMP/out' --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad"
-check "10 bots rendered" "[ \$(ls -d '$TMP'/out/bots/*/ | wc -l) -eq 10 ]"
-check "no placeholder left" "! grep -rn '{{' '$TMP/out'"
-check "bots write in French" "grep -q 'You write \*\*in French\*\*' '$TMP/out/bots/dev/SOUL.md'"
-check "COMMON appended to roles" "grep -q 'Rules shared by the whole squad' '$TMP/out/bots/review/SOUL.md'"
-check "foreman has no COMMON" "! grep -q 'Rules shared by the whole squad' '$TMP/out/bots/foreman/SOUL.md'"
-check "dev runs every project command" "grep -q 'pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build' '$TMP/out/bots/dev/SOUL.md'"
-check "project policy wins over the default" "grep -q localStorage '$TMP/out/policy.yaml'"
-check "every precheck targets the repo" "python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert all(\"-R yoanbernabeu/la-douloureuse \" in a[\"precheck\"] for a in d[\"automations\"])' '$TMP/out/automations.yaml'"
-check "automations parse (eleven, #35)" "python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert len(d[\"automations\"])==11' '$TMP/out/automations.yaml'"
-check "every automation's bot exists" "python3 -c 'import yaml,sys,os; d=yaml.safe_load(open(sys.argv[1])); assert all(os.path.isdir(os.path.join(sys.argv[2],a[\"bot\"])) for a in d[\"automations\"])' '$TMP/out/automations.yaml' '$TMP/out/bots'"
-
-echo "Render the blank template"
 mkdir -p "$TMP/tpl"; cp -R "$KIT/templates/.factory" "$TMP/tpl/"
 check "template renders" "python3 '$KIT/squad/render.py' --project '$TMP/tpl' --out '$TMP/out2'"
-check "default policy used" "grep -q 'stored user data' '$TMP/out2/policy.yaml'"
-check "optional build step skipped cleanly" "sed -i.bak 's/^  build: .*/  build: \"\"/' '$TMP/tpl/.factory/project.yaml' && python3 '$KIT/squad/render.py' --project '$TMP/tpl' --out '$TMP/out3' && grep -q 'npm ci && npm run lint && npm test\`' '$TMP/out3/bots/dev/SOUL.md'"
-
-echo "Bot prefix"
-mkdir -p "$TMP/pre"; cp -R "$KIT/examples/la-douloureuse/.factory" "$TMP/pre/"
-printf 'bot_prefix: ld\n' >> "$TMP/pre/.factory/project.yaml"
-check "prefixed render succeeds" "python3 '$KIT/squad/render.py' --project '$TMP/pre' --out '$TMP/outp' | grep -q 'foreman: ld-foreman'"
-check "every bot is prefixed" "[ \$(ls -d '$TMP'/outp/bots/ld-*/ | wc -l) -eq 10 ]"
-check "automations target prefixed bots" "python3 -c 'import yaml,sys,os; d=yaml.safe_load(open(sys.argv[1])); assert all(a[\"bot\"].startswith(\"ld-\") and os.path.isdir(os.path.join(sys.argv[2],a[\"bot\"])) for a in d[\"automations\"])' '$TMP/outp/automations.yaml' '$TMP/outp/bots'"
-check "foreman skips itself by its prefixed name" "grep -q 'except \`ld-foreman\`' '$TMP/outp/bots/ld-foreman/SOUL.md'"
-sed -i.bak 's/^bot_prefix: ld/bot_prefix: \"Bad Prefix\"/' "$TMP/pre/.factory/project.yaml"
-check "rejects an invalid prefix" "! python3 '$KIT/squad/render.py' --project '$TMP/pre' --out '$TMP/outq'"
-
-echo "Large diff threshold"
-check "default threshold is 1000" "grep -q 'exceeds 1000 lines' '$TMP/out2/policy.yaml'"
-mkdir -p "$TMP/thr"; cp -R "$KIT/examples/la-douloureuse/.factory" "$TMP/thr/"
-printf 'large_diff_lines: 1500\n' >> "$TMP/thr/.factory/project.yaml"
-check "custom threshold reaches the policy" "python3 '$KIT/squad/render.py' --project '$TMP/thr' --out '$TMP/outt' && grep -q 'exceeds 1500 lines' '$TMP/outt/policy.yaml'"
-check "no placeholder left in the policy" "! grep -q '{{' '$TMP/outt/policy.yaml'"
-sed -i.bak 's/^large_diff_lines: 1500/large_diff_lines: lots/' "$TMP/thr/.factory/project.yaml"
-check "rejects a non-number threshold" "! python3 '$KIT/squad/render.py' --project '$TMP/thr' --out '$TMP/outu'"
-
-echo "Render refuses a broken profile"
-mkdir -p "$TMP/bad/.factory"
-printf 'repo: not-a-repo\nproduct: X\nowner: A\nlanguage: English\nagent: claude\nmodel: m\ncommands: {test: t}\n' > "$TMP/bad/.factory/project.yaml"
-check "rejects a malformed repo" "! python3 '$KIT/squad/render.py' --project '$TMP/bad' --out '$TMP/o4'"
-printf 'repo: a/b\nproduct: X\nowner: A\nagent: claude\nmodel: m\ncommands: {test: t}\n' > "$TMP/bad/.factory/project.yaml"
-check "rejects a missing language" "! python3 '$KIT/squad/render.py' --project '$TMP/bad' --out '$TMP/o5'"
-printf 'repo: a/b\nproduct: X\nowner: A\nlanguage: English\nagent: claude\nmodel: m\n' > "$TMP/bad/.factory/project.yaml"
-check "rejects a missing test command" "! python3 '$KIT/squad/render.py' --project '$TMP/bad' --out '$TMP/o6'"
-check "no profile, clear error" "{ python3 '$KIT/squad/render.py' --project '$TMP/nothing' --out '$TMP/o7' 2>&1 || true; } | grep -q 'templates/.factory/project.yaml'"
 }
 
-# After tests/owner_language.sh and tests/bot_account.sh.
+# After tests/bot_account.sh.
 section_update() {
 echo "Update the kit"
 U="$TMP/upd"; mkdir -p "$U/home/.squad"
@@ -415,7 +377,7 @@ none_failed_before_section "AC20 — every check before this section still passe
 # tests/<name>.sh. tests/guardrails/mutations.sh (#63, it reads the checks of every section in
 # $TMP/checks.txt), then tests/update_from_main.sh (it reads every check run before it), then
 # tests/no_past_state.sh come after them, in this shell, last.
-T_SECTIONS="base owner_language bot_account update yq guard trailer_placement guard_merge comments
+T_SECTIONS="base bot_account update yq guard trailer_placement guard_merge comments
   close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
   lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install squad_binary guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
@@ -439,7 +401,7 @@ T_GROUPS=(
   "-base release_queue"
   "gitlab_install"
   "squad_binary"
-  "base owner_language bot_account update yq"
+  "base bot_account update yq"
   "-base guard trailer_placement guard_merge gitlab_guard"
 )
 # What tests/no_past_state.sh needs from the sections, run again here, muted: the renders and

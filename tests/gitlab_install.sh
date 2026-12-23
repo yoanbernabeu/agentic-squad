@@ -211,21 +211,9 @@ check "AC4 — every line of the frozen skill (but description:) is in the new s
 check "AC4 — the skill still says 'Keep a checklist (a todo list) of the 9 steps'" \
   "grep -qF 'Keep a checklist (a todo list) of the 9 steps' '$GI_SKILL'"
 
-# AC5: the renders of S1 and S2 (tests/fixtures/SNAPSHOTS.md), and forge.json.
-GI_R="$GI/r5"; mkdir -p "$GI_R/s1/p" "$GI_R/s2/ld" "$GI_R/s2/home"
-cp -R "$KIT/examples/la-douloureuse/.factory" "$GI_R/s1/p/"
-cp -R "$KIT/templates/.factory" "$GI_R/s2/ld/"
-# S2's template profile is the template without its roles block (see tests/fixtures/SNAPSHOTS.md).
-sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$GI_R/s2/ld/.factory/project.yaml"
-(cd "$GI_R/s1" && python3 "$KIT/squad/render.py" --project p --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1) || true
-(cd "$GI_R/s2" && HOME="$GI_R/s2/home" python3 "$KIT/squad/render.py" --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null 2>&1) || true
-GI_GHJSON='{"type": "github", "url": "https://github.com"}'
-check "AC5 — the example profile renders as before (render.before-54)" \
-  "python3 '$KIT/tests/snapshot_diff.py' dir '$GI_FX/render.before-54' '$GI_R/s1/@OUT@'"
-check "AC5 — the template profile renders as before (render.before-38.sha256, template)" \
-  "python3 '$KIT/tests/snapshot_diff.py' sha '$GI_FX/render.before-38.sha256' template '$GI_R/s2/squad'"
-check "AC5 — example: forge.json is {\"type\": \"github\", \"url\": \"https://github.com\"}" "gi json '$GI_R/s1/@OUT@/forge.json' '$GI_GHJSON'"
-check "AC5 — template: forge.json is {\"type\": \"github\", \"url\": \"https://github.com\"}" "gi json '$GI_R/s2/squad/forge.json' '$GI_GHJSON'"
+# AC5: the example and template render as before, for GitHub. The same snapshots are checked by
+# tests/owner_topic.sh (render.before-54) and tests/agent_per_role.sh (render.before-38.sha256),
+# and forge.json in Go since #59 step 2 (internal/render golden files).
 
 check "AC6 — templates/.factory/project.yaml loads (PyYAML) equal to its frozen copy: only comments change" \
   "gi yamleq '$GI_FX/project.template.before-76.yaml' '$GI_TPL'"
