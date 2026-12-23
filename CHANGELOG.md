@@ -3,6 +3,64 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.29.0] - 2026-12-23
+
+### Added
+- The `squad` binary now runs the squad's own commands, not only the forge helper: step 2 of the
+  Go port. ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+  - `squad render` does what `render.sh` and `render.py` do. A comparison with `render.py` on 93
+    profiles, valid and invalid, gave the same output files, byte for byte, and the same messages.
+    ([#90](https://github.com/yoanbernabeu/agentic-squad/pull/90))
+  - `squad apply`, `squad agents check|drift` and `squad update [check|apply]` do what `apply.sh`,
+    `agents.sh` and `update.sh` do (87 of 87 cases identical against the scripts).
+    ([#91](https://github.com/yoanbernabeu/agentic-squad/pull/91))
+  - `squad board-web install|refresh|status|remove` does what `board-web.sh` does. The board stays
+    read-only and listens on the server's Tailscale address only.
+    ([#92](https://github.com/yoanbernabeu/agentic-squad/pull/92))
+- Each script hands over to the binary: `render.sh`, `render.py`, `apply.sh`, `agents.sh`,
+  `update.sh` and `board-web.sh`, as `forge.py` already did. Your commands do not change.
+
+### Changed
+- `squad update apply` replaces the kit and its binary while that binary runs: the installed kit
+  is moved whole to `<kit>.bak-<date>` and the new one put in its place, so the running binary is
+  never written over. It downloads the release with its own HTTP client instead of `curl`, and
+  refuses an archive member that would land outside the new kit.
+  ([#91](https://github.com/yoanbernabeu/agentic-squad/pull/91))
+- The kit's own tests: the bash checks that the Go tests now cover, the frozen copies of past
+  renders and the two full replays of the suite are gone, so CI is much faster.
+  Nothing changes for your squad.
+  ([#89](https://github.com/yoanbernabeu/agentic-squad/pull/89),
+  [#90](https://github.com/yoanbernabeu/agentic-squad/pull/90),
+  [#91](https://github.com/yoanbernabeu/agentic-squad/pull/91),
+  [#92](https://github.com/yoanbernabeu/agentic-squad/pull/92),
+  [#93](https://github.com/yoanbernabeu/agentic-squad/pull/93))
+- This repo's own squad runs its po on the default model, so it writes to the owner in
+  `owner_language`. The templates are unchanged: new squads keep po on `claude-haiku-5-5`.
+  ([#88](https://github.com/yoanbernabeu/agentic-squad/pull/88))
+
+### Notes
+- #88 to #91 were already in v0.28.1, whose notes only named #86: they are announced here.
+- Upgrading from v0.28.x: run "update" then "sync", nothing else to do. Its `update.sh` fetches
+  the new binary.
+- Upgrading from v0.27.0 or older: run "update", then once
+  `~/agentic-squad/install/squad-binary.sh` as the server user, then sync.
+- Every script hands over to the binary when it is there and has the command, and runs its own
+  code when the binary is missing or too old (from a release that does not have that command).
+  To force the old code, set any of `SQUAD_FORGE_PYTHON=1`, `SQUAD_RENDER_PYTHON=1`,
+  `SQUAD_APPLY_SHELL=1`, `SQUAD_AGENTS_SHELL=1`, `SQUAD_UPDATE_SHELL=1` or
+  `SQUAD_BOARD_WEB_SHELL=1`.
+- Small differences, on purpose:
+  - A `project.yaml` that does not parse at all gives a one-line error,
+    `render: <file> does not parse: <reason>`, instead of a Python traceback (exit 1 both).
+  - `update` lists the files of each section in byte order. `update.sh` sorted them in the
+    server's locale; under `C` / `C.UTF-8` (Ubuntu's server default) that is the same order. Only
+    the order of lines inside a section can change, never which lines are listed.
+  - `board-web` words a few errors differently: a one-line message instead of a Python
+    traceback when `project.yaml` is not a mapping, its own line instead of bash's when
+    `systemctl` or `orca-board/` is missing, and no bash `integer expression expected` line when
+    Node.js prints no version number. Exit codes and files are the same.
+- The old code (`forge.py`, `render.py` and the scripts' own code) goes in a later release.
+
 ## [0.28.1] - 2026-12-23
 
 ### Fixed
