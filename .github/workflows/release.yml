@@ -1,0 +1,73 @@
+# The `squad` binary of a kit release (#59): on a pushed vX.Y.Z tag, build it for every platform
+# the kit supports and attach the archives and SHA256SUMS to the GitHub Release of that tag, which
+# install/squad-binary.sh fetches on the servers.
+#
+# The release role pushes the tag first, then creates the Release with its notes
+# (`forge.py release-create`): this workflow waits for that Release (up to 10 minutes) and only
+# adds files to it, never touching its title or notes. When none appears, it creates one with a
+# short placeholder note, to edit by hand. A Release created first (by hand, from a new tag)
+# starts it too. A run finding SHA256SUMS already attached does nothing: SHA256SUMS goes last, so
+# its presence means every archive is there.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  binaries:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Release tag and state
+        id: state
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::$TAG is not a vX.Y.Z tag: no binary"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx SHA256SUMS; then
+            echo "::notice::The Release $TAG already has its binaries"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.state.outputs.skip == 'false'
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-go@v7
+        if: steps.state.outputs.skip == 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        if: steps.state.outputs.skip == 'false'
+        run: scripts/release-build.sh "$TAG" dist
+      - name: Attach to the Release
+        if: steps.state.outputs.skip == 'false'
+        run: |
+          for _ in $(seq 1 20); do
+            gh release view "$TAG" -R "$REPO" --json tagName >/dev/null 2>&1 && break
+            echo "Waiting for the Release $TAG (the release role creates it after the tag)..."
+            sleep 30
+          done
+          if ! gh release view "$TAG" -R "$REPO" --json tagName >/dev/null 2>&1; then
+            # Created at the same moment by someone else: theirs stays, with its notes.
+            gh release create "$TAG" -R "$REPO" --verify-tag --title "$TAG" \
+              --notes "The \`squad\` binary of $TAG. Release notes to come." \
+              || gh release view "$TAG" -R "$REPO" --json tagName >/dev/null
+          fi
+          gh release upload "$TAG" -R "$REPO" --clobber dist/squad_"$TAG"_*.tar.gz
+          gh release upload "$TAG" -R "$REPO" --clobber dist/SHA256SUMS
