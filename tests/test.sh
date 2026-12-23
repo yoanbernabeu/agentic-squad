@@ -22,7 +22,7 @@ pass=0; fail=0
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
 # that a group runs again only for what it leaves behind.
 t_run="${TEST_GROUP_RUN:-}"; t_quiet=""; t_section_fail=0; t_cwd0="$PWD"
-# Each check line is also kept, without colour, in $TMP/checks.txt (#37 AC7 compares the lists).
+# Each check line is also kept, without colour, in $TMP/checks.txt (#63 and #60 AC16 read it).
 ok()  { [ -z "$t_quiet" ] || return 0; pass=$((pass + 1)); if [ -n "$t_run" ]; then printf '\036P%s\n' "$1"; else printf '  \033[32m✓\033[0m %s\n' "$1"; fi; printf '  ✓ %s\n' "$1" >> "$TMP/checks.txt"; }
 ko()  { [ -z "$t_quiet" ] || return 0; fail=$((fail + 1)); if [ -n "$t_run" ]; then printf '\036F%s\n' "$1"; else printf '  \033[31m✗\033[0m %s\n' "$1"; fi; printf '  ✗ %s\n' "$1" >> "$TMP/checks.txt"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else ko "$1"; fi; }
@@ -470,8 +470,6 @@ t_print() {
 
 t_parallel() {
   t_dir="$TMP/run"; mkdir "$t_dir"
-  # The nested run of tests/no_past_state.sh (#37 AC7) starts now, alongside this one.
-  if [ -z "${NPS_INNER:-}" ]; then NPS_EARLY=1; source "$KIT/tests/no_past_state.sh"; NPS_EARLY=""; fi
   # Every section in exactly one group, unmuted.
   t_have="$(printf '%s\n' "${T_GROUPS[@]}" | tr ' ' '\n' | grep -v '^-' | grep . | sort)"
   if [ "$t_have" != "$(printf '%s\n' $T_SECTIONS | sort)" ]; then
@@ -498,7 +496,7 @@ t_parallel() {
     t_section_fail=$fail
     t_print "$t_dir/$t_s.out"
     if [ ! -e "$t_dir/$t_s.done" ]; then
-      wait "$t_xargs" || true; [ -z "${NPS_PID:-}" ] || wait "$NPS_PID" || true
+      wait "$t_xargs" || true
       t_rc="$(cat "$t_dir/$t_i.rc" 2> /dev/null || echo 1)"; [ "$t_rc" != 0 ] || t_rc=1
       echo "tests/test.sh: the group \"${T_GROUPS[$((t_i - 1))]}\" stopped in $t_s, exit code $t_rc" >&2
       exit "$t_rc"

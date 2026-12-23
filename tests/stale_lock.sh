@@ -9,9 +9,8 @@
 # The render checks (criteria 1-4, 6, 23) are in Go since #59 step 2 (internal/render).
 # "The reference" of criterion 24 is a frozen copy of the render before this change,
 # committed under tests/fixtures/render.before-35/ (as #30 does), not the merge base the spec
-# names: no test reads the kit's history (#37 AC7 runs the suite with no history and no
-# origin/main). It was rendered once by squad/render.py before #35, from a working directory
-# holding the profile as ld/, with exactly
+# names: no test reads the kit's history (#37). It was rendered once by squad/render.py before
+# #35, from a working directory holding the profile as ld/, with exactly
 #   python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad
 # for the example (every file of --out), the template and the prefixed example (bot_prefix: ld;
 # automations.yaml and bots/ only), from main 5c6b27c, #35 aside. Its files match the

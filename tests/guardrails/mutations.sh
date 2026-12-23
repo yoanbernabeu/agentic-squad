@@ -2,10 +2,10 @@
 # tests/test.sh just after tests/guardrails.sh; uses KIT, TMP, check/ok/ko, $TMP/checks.txt.
 # Spec: specs/63-named-guardrail-checks.md. Every check name starts with "#63 ACn".
 #
-# Criteria 14-16 work only in kit copies in a temporary directory (one commit, no remote, as
-# tests/no_past_state.sh builds its copy); the refresh runs the `sh refresh` blocks of the copy's
-# tests/fixtures/SNAPSHOTS.md. GUARDRAILS_INNER=1 skips criteria 14-16. Nothing reads the kit's
-# history and nothing is written in the kit.
+# Criteria 14-15 work only in kit copies in a temporary directory (one commit, no remote); the
+# refresh runs the `sh refresh` blocks of the copy's tests/fixtures/SNAPSHOTS.md.
+# GUARDRAILS_INNER=1 skips criteria 14-15. Nothing reads the kit's history and nothing is written
+# in the kit. The whole-suite runs of criteria 14 and 16 went with #59 step 2.
 
 echo "Named guardrail checks, snapshots as a reviewed diff (#63)"
 GM="$TMP/gm"; mkdir -p "$GM"
@@ -264,7 +264,7 @@ check "#63 AC13 — S10: never refreshed, #53 AC10 old-wording policy, known dif
 check "#63 AC13 — the guardrail checks (tests/guardrails.sh, tests/guardrails/) are never refreshed and need the owner (rule guardrail-checks); #60, by hand until then" \
   "(for w in tests/guardrails.sh tests/guardrails/ 'never refreshed' owner guardrail-checks '#60' 'by hand'; do grep -qF -- \"\$w\" '$GM_SM' || exit 1; done)"
 
-# --- AC14-AC16: the proofs, in kit copies -----------------------------------------------------
+# --- AC14-AC15: the proofs, in kit copies -----------------------------------------------------
 if [ -z "${GUARDRAILS_INNER:-}" ]; then
   # gm_base: one kit copy (one commit, no remote), copied for each proof.
   GMB="$GM/base"; mkdir -p "$GMB"
@@ -277,29 +277,15 @@ if [ -z "${GUARDRAILS_INNER:-}" ]; then
     [ -s "$1.refresh.sh" ] && (cd "$1" && bash -e "$1.refresh.sh") > "$1.refresh.log" 2>&1
   }
 
-  # AC14 (criterion 16: a #37 nested run reuses the outer result when it exists)
-  if [ -n "${NPS_INNER:-}" ] && [ -n "${GUARDRAILS_AC14_RESULT:-}" ] && [ -f "$GUARDRAILS_AC14_RESULT" ]; then
-    read -r gm14_suite gm14_ctl < "$GUARDRAILS_AC14_RESULT"
-  else
-    C14="$GM/c14"; gm_copy "$C14"; gm14_suite=9; gm14_ctl=9
-    if python3 "$GM_MUT" "$C14" 0 > "$GM/c14.mut"; then
-      gm14_ctl=1
-      (cd / && bash "$C14/tests/guardrails.sh") > "$GM/c14.guard" 2>&1 && gm14_ctl=0
-      if gm_refresh "$C14"; then
-        gm14_suite=0
-        (cd "$C14" && NPS_INNER=1 GUARDRAILS_INNER=1 bash tests/test.sh) > "$GM/c14.suite" 2>&1 < /dev/null || gm14_suite=$?
-      fi
-    fi
-    echo "$gm14_suite $gm14_ctl" > "$GM/ac14.result"
-    # A parallel run starts the #37 nested run before this point, so it may get no result to
-    # reuse: it then keeps its own.
-    { [ -n "${NPS_INNER:-}" ] && [ -n "${GUARDRAILS_AC14_RESULT:-}" ]; } || export GUARDRAILS_AC14_RESULT="$GM/ac14.result"
+  # AC14: the reworded sentence passes tests/guardrails.sh. Its whole-suite run after a refresh
+  # (and AC16, which kept that result for the #37 nested run) went with #59 step 2.
+  C14="$GM/c14"; gm_copy "$C14"; gm14_ctl=9
+  if python3 "$GM_MUT" "$C14" 0 > "$GM/c14.mut"; then
+    gm14_ctl=1
+    (cd / && bash "$C14/tests/guardrails.sh") > "$GM/c14.guard" 2>&1 && gm14_ctl=0
   fi
-  check "#63 AC14 — a reworded non-guardrail sentence passes the whole suite after a refresh by hand" "[ '$gm14_suite' = 0 ]"
-  if [ "$gm14_suite" != 0 ] && [ -f "$GM/c14.suite" ]; then
-    echo "    nested suite exit $gm14_suite; its failing checks:"; gm_plain "$GM/c14.suite" | grep '^  ✗ ' | head -10 | sed 's/^/    /' || true
-  fi
-  check "#63 AC14 — control: before the refresh, no guardrail check sees the reworded sentence" "[ '$gm14_ctl' = 0 ]"
+  rm -rf "$C14"
+  check "#63 AC14 — a reworded non-guardrail sentence passes tests/guardrails.sh: no guardrail check sees it" "[ '$gm14_ctl' = 0 ]"
 
   # AC15
   for gm_k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
@@ -317,9 +303,6 @@ if [ -z "${GUARDRAILS_INNER:-}" ]; then
     "gm alone '$GM/c15-pos.out' '$GM/c15-pos.rc'"
   rm -rf "$C"
 
-  # AC16
-  check "#63 AC16 — the criterion-14 result is kept in the file GUARDRAILS_AC14_RESULT names, for the #37 nested run" \
-    "[ -n \"\${GUARDRAILS_AC14_RESULT:-}\" ] && [ -s \"\$GUARDRAILS_AC14_RESULT\" ]"
 fi
 
 # --- AC17-AC19: docs, changelog, scope --------------------------------------------------------
