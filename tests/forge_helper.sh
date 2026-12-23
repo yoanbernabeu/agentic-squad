@@ -1,6 +1,6 @@
 # Acceptance tests for #33: one forge helper (squad/forge.py) for every GitHub call of the squad.
 # Sourced by tests/test.sh after tests/squads_apart.sh. Uses KIT, TMP, check/ok/ko, the example
-# rendered in $TMP/out, the template rendered in $TMP/out2, the #16 helper $C/scan.py and the
+# rendered in $TMP/out, the template rendered in $TMP/out2, and the
 # #24 stubs and helpers ($SA, sa_home, sa_sh, sa_c, sa_rc, sa_out, sa_err).
 # Spec: specs/33-forge-helper.md. No network. Every check name starts with "#33".
 # The helper's own behaviour (AC1-AC6: grammar, gh argv, comments, usage, config, gh not found,
@@ -154,7 +154,7 @@ for i in $(seq 0 9); do
       "fg_rc p${i}yes 0 && ! fg_rc p${i}none 0 && ! fg_rc p${i}fail 0"
   else
     # #41 AC21: the eight locking prechecks take the topic with issue-take (no search, no pipe);
-    # their gh calls and verdicts are checked against #41's stateful fake gh (lock_before_start.sh).
+    # their calls and verdicts are in Go (the issue-take contract table, TestEveryLockingPrecheckTakesItsTopic).
     # #61 AC1 and #71 AC2, combined (decision on #61): the --without list is exactly
     # factory:blocked,factory:human-owned,factory:needs-human.
     check "#33 AC10 — $name: the precheck is #41's 'issue-take -R $FG_R --any ${fg_takes[$i]} --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71), no pipe" \
@@ -284,7 +284,8 @@ check "#33 AC11 — release: cr-merge --method rebase, release-create, run-watch
 check "#33 AC11 — review: cr-diff <pr> and cr-checks <pr>" "fs review"
 check "#33 AC11 — spec-review: cr-diff <n> and cr-view <n>" "fs spec-review"
 check "#33 AC11 — spec: the draft PR step (Closes #<n>) gives cr-create --base main ... --draft" "fs spec:main"
-check "#33 AC11 — the #16 AC18 scan still passes on every rendered SOUL" "python3 '$C/scan.py' '$TMP'/out/bots/*/SOUL.md"
+# The #16 AC18 scan (no rendered instruction reads comments another way) is in Go since #59 step 2:
+# internal/render TestRuleOnlyTrustedAuthorsAreReadInTheInstructions.
 # Another release branch, merge method and support label.
 FG_O2="$FG/out2"
 mkdir -p "$FG/p11"; cp -R "$KIT/examples/la-douloureuse/.factory" "$FG/p11/"
@@ -309,6 +310,82 @@ f0=$fail
 check "#33 AC12 — tests/squads_apart.sh is unchanged" \
   "python3 '$SNAP' file '$KIT' tests/squads_apart.sh"
 snap_after "$f0" python3 "$SNAP" file "$KIT" tests/squads_apart.sh
+
+# --- forge.py's usage header -----------------------------------------------------------------
+# The checks of the other topics on forge.py's docstring, gathered here when their suites moved to
+# Go (#59 step 2), names unchanged. `squad forge` has its own usage (TestEveryVerbIsListed); these
+# go with forge.py itself, in step 3.
+cat > "$FG/doc.py" <<'PY'
+import ast, re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+mod = ast.parse(src)
+doc = ast.get_docstring(mod) or ""
+flat = " ".join(doc.split())
+paras = re.split(r"\n\s*\n", doc)
+sents = re.split(r"(?<=[.!?])\s+", flat)
+HO = "factory:human-owned"
+what, a = sys.argv[2], sys.argv[3:]
+def sent(*words):
+    assert any(all(re.search(w, s, re.I) for w in words) for s in sents), f"no sentence with {words}"
+if what == "verb":
+    # verb VERB CODE...: listed in the usage lines; a paragraph names what it prints and its exit codes (#35)
+    verb = a[0]
+    assert re.search(rf"^\s+{re.escape(verb)}\s+-R <repo>", doc, re.M), "not in the verb list"
+    ps = [x for x in paras if verb in x and not re.search(rf"^\s+{re.escape(verb)}\s+-R", x, re.M)]
+    text = " ".join(" ".join(ps).split())
+    assert ps, "no paragraph about the verb"
+    for code in a[1:]:
+        assert re.search(rf"\b{code}\b", text), f"exit code {code} not named"
+    assert re.search(r"print", text, re.I), "does not say what it prints"
+elif what == "stale-gitlab":
+    assert any("GitLab" in x for x in paras if "issue-stale" in x)
+elif what == "take-verb":
+    assert "issue-take -R <repo> --any <labels> [--without <labels>] --lock <label>" in flat
+elif what == "take-does":
+    sent(r"issue-take\b(?!n)", r"oldest", r"\block")
+elif what == "take-four":
+    sent(r"issue-take\b(?!n)", r"\b4\b", r"no free issue")
+elif what == "taken-verb":
+    assert "issue-taken -R <repo> --any <labels> [--without <labels>] --lock <label>" in flat
+elif what == "ho-reserved":
+    ps = [" ".join(x.split()) for x in paras if HO in x]
+    assert ps, f"the docstring never names {HO}"
+    p = " ".join(ps)
+    for w in (r"(?i)reserved", r"(?i)owner", r"issue-labels", r"--add", r"--remove", r"--lock"):
+        assert re.search(w, p), w
+elif what == "ho-free":
+    assert [s for s in sents if HO in s and "issue-claim" in s and re.search(r"issue-take\b(?!n)", s) and "issue-taken" in s
+            and re.search(r"(?i)\bnever\b|\bnot\b", s) and re.search(r"(?i)\bfree\b", s) and "--without" in s]
+elif what == "ho-owner-topic":
+    assert ("The label `owner:topic` is reserved for the owner, who adds it by hand: issue-labels --add and "
+            "issue-claim --lock refuse it, in any letter case (a usage error). Removing it is not refused.") in flat
+elif what == "owner-usage":
+    d = src.split('"""')[1]
+    assert re.search(r"^ +issue-owner-topic +-R <repo> <n>", d, re.M) and re.search(r"owner:topic", d) and re.search(r"reserved", d, re.I)
+elif what == "lines":
+    for r in a:
+        assert re.search(r, doc, re.M), f"no line matches {r!r}"
+elif what == "release-queue":
+    assert re.search(r"^\s+release-queue\s+-R <repo> --steps <labels> --without <labels>\s*$", doc, re.M), "no usage line"
+    assert doc.count("release-queue") >= 2, "not described"
+else:
+    raise SystemExit(f"unknown {what}")
+PY
+fd() { python3 "$FG/doc.py" "$FH" "$@"; }
+check "AC2 — docstring lists 'issue-take -R <repo> --any <labels> [--without <labels>] --lock <label>'" "fd take-verb"
+check "AC2 — docstring says what issue-take does (takes the oldest free issue and locks it)" "fd take-does"
+check "AC2 — docstring: for issue-take, exit 4 means 'no free issue'" "fd take-four"
+check "AC12 — docstring lists 'issue-taken -R <repo> --any <labels> [--without <labels>] --lock <label>'" "fd taken-verb"
+check "#35 AC7 — forge.py's docstring lists issue-stale, says what it prints and names its exit codes 0, 4, 1 and 3" "fd verb issue-stale 0 4 1 3"
+check "#35 AC7 — forge.py's docstring says issue-stale exits 3 on a GitLab forge.json" "fd stale-gitlab"
+check "#35 AC31 — forge.py's docstring lists issue-locked-at, says what it prints and names its exit codes 0, 4, 1 and 3" "fd verb issue-locked-at 0 4 1 3"
+check "#54 AC15 — the usage header of squad/forge.py lists 'issue-owner-topic -R <repo> <n>' and says owner:topic is reserved" "fd owner-usage"
+check "#67 AC26 — the forge.py docstring lists split-check, issue-split and issue-part with their arguments" \
+  "fd lines '^ +split-check +-R <repo> <parent> <comment-id>' '^ +issue-split +-R <repo> <parent>' '^ +issue-part +-R <repo> <n>'"
+check "#71 AC10 — forge.py's usage header: factory:human-owned is reserved for the owner; issue-labels --add and --remove and the --lock of the lock verbs refuse it" "fd ho-reserved"
+check "#71 AC10 — forge.py's usage header: issue-claim, issue-take and issue-taken never treat an issue carrying factory:human-owned as free, whatever --without says" "fd ho-free"
+check "#71 AC10 — forge.py's usage header: the owner:topic paragraph is unchanged" "fd ho-owner-topic"
+check "#77 AC3 — forge.py usage header lists 'release-queue  -R <repo> --steps <labels> --without <labels>' and describes it" "fd release-queue"
 
 # --- AC13: everything else passes -------------------------------------------------------------
 none_failed "#33 AC13 — every check of tests/test.sh before this one passes"

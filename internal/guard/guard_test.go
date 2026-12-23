@@ -4,6 +4,8 @@
 package guard
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -362,4 +364,31 @@ func TestRuleMergeGuardChecksOnlyWhatAMergeResolves(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The merge guard, the policies and the label list a squad's safety rests on are pinned (#77
+// AC21): testdata/pinned.sha256 holds their sha256 (sha256sum's format, paths from the kit's
+// root). A change to one of them is a decision for the owner: refresh the line by hand, in the PR
+// that makes it.
+func TestRuleMergeGuardAndThePoliciesArePinned(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "pinned.sha256"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	for _, want := range []string{".github/workflows/factory-guard.yml", "templates/.github/workflows/factory-guard.yml", ".factory/policy.yaml",
+		"templates/.factory/policy.yaml", "squad/labels.yaml"} {
+		if !strings.Contains(string(b), "  "+want+"\n") {
+			t.Errorf("%s is not pinned", want)
+		}
+	}
+	for _, l := range lines {
+		sum, path, ok := strings.Cut(l, "  ")
+		if !ok || len(sum) != 64 {
+			t.Fatalf("not a sha256sum line: %q", l)
+		}
+		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(kitFile(t, path)))); got != sum {
+			t.Errorf("%s changed (sha256 %s, pinned %s)", path, got, sum)
+		}
+	}
 }

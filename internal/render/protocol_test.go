@@ -599,3 +599,54 @@ func shBlocks(text string) []string {
 	}
 	return out
 }
+
+var fixedCount = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (round|attempt)`),
+	regexp.MustCompile(`(?i)[0-9]+(st|nd|rd|th) (round|attempt)`),
+	regexp.MustCompile(`(?i)\b[0-9]+ (serious )?(attempts?|rounds?|round trips?)\b`),
+	regexp.MustCompile(`(?i)\b(one|two|three|four|five|six|seven|eight|nine|ten) (serious )?(attempts?|rounds?|round trips?)\b`),
+}
+
+// Round and attempt thresholds are the policy's (#53 AC4-AC6): no SOUL holds a fixed count, the
+// rules that use one name the policy, and changing the numbers changes policy.yaml only.
+func TestPolicyThresholdsAreReadFromThePolicy(t *testing.T) {
+	kit := kitDir(t)
+	profile := read(t, kit, "templates", ".factory", "project.yaml")
+	policy := read(t, kit, "templates", ".factory", "policy.yaml")
+	base := renderText(t, profile, policy)
+	for _, b := range []string{"spec", "spec-review", "review", "dev", "tests", "po", "gatekeeper", "release", "discovery"} {
+		s := read(t, base, "bots", b, "SOUL.md")
+		for _, re := range fixedCount {
+			if m := re.FindString(s); m != "" {
+				t.Errorf("%s holds a fixed count: %q", b, m)
+			}
+		}
+	}
+	for b, rule := range map[string]string{"spec": "spec-rounds", "review": "review-rounds", "dev": "dev-attempts"} {
+		found := false
+		for _, l := range strings.Split(read(t, base, "bots", b, "SOUL.md"), "\n") {
+			if strings.Contains(l, "`"+rule+"`") && strings.Contains(l, goldenHome+"/policy.yaml") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no line names `%s` and the policy", b, rule)
+		}
+	}
+	changed := strings.NewReplacer("more than 5 round trips between spec and spec-review", "more than 7 round trips between spec and spec-review",
+		"more than 2 round trips between review and dev", "more than 4 round trips between review and dev", "after 5 attempts", "after 6 attempts").Replace(policy)
+	if changed == policy {
+		t.Fatal("the template policy has none of the numbers")
+	}
+	other := renderText(t, profile, changed)
+	for _, b := range []string{"spec", "spec-review", "review", "dev"} {
+		if read(t, base, "bots", b, "SOUL.md") != read(t, other, "bots", b, "SOUL.md") {
+			t.Errorf("%s: the SOUL changes with the policy's numbers", b)
+		}
+	}
+	for _, w := range []string{"more than 7 round trips between spec and spec-review", "more than 4 round trips between review and dev", "after 6 attempts"} {
+		if !strings.Contains(read(t, other, "policy.yaml"), w) {
+			t.Errorf("the rendered policy lacks %q", w)
+		}
+	}
+}
