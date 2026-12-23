@@ -64,7 +64,7 @@ go test ./internal/forge/forgetest -run TestRecordContract -record -timeout 30m
 The forge helper's own behaviour (its verbs, usage and config errors, the claim lock, the queue,
 trust, both forges) is tested in Go only: the contract tables, the rules tests of
 `internal/cli` and `cmd/squad` (gh's stdin and streamed output). The bash suite keeps what runs
-around it: the render, the instructions, the rendered prechecks, `apply.sh`, the docs, and one
+around it: the render, the instructions, the rendered prechecks, the docs, and one
 smoke check per forge that `SQUAD_FORGE_PYTHON=1` still runs `forge.py`'s own code
 (`tests/squad_binary.sh`).
 
@@ -85,9 +85,23 @@ write them again and review the diff:
 
 ```sh
 go test ./internal/render -update
-``` `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1`, so a binary you built in
+```
+
+`squad apply`, `squad agents check|drift` and `squad update [check|apply]` are the ports of
+`apply.sh`, `agents.sh` and `update.sh` (`internal/cli`): same outputs, exit codes and files.
+Each script hands its whole work over to `<kit>/bin/squad <command> --kit <kit> -- <its
+arguments>` when that binary has the command; otherwise, and with `SQUAD_APPLY_SHELL=1`,
+`SQUAD_AGENTS_SHELL=1` or `SQUAD_UPDATE_SHELL=1`, it runs its own code. An update reaches the new
+kit only through its `squad/render.py` (the check) and `install/squad-binary.sh` (its binary),
+as every older kit's `update.sh` does: a later kit must keep both. The running binary is never
+written: the installed kit, binary included, is moved aside whole as the backup. Their tests run
+on fakes (Orca, the forge, the release, GitHub's HTTP): `internal/cli/{apply,agents,update}_test.go`,
+and `handover_test.go` for the handover and an update from an older kit to this one, then from
+this one to a later one.
+
+`tests/test.sh` sets `SQUAD_FORGE_PYTHON=1` (and the variables above), so a binary you built in
 `bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the
-update with fake release files.
+update's checksum refusal with fake release files.
 
 A pushed `vX.Y.Z` tag runs `.github/workflows/release.yml`: `scripts/release-build.sh` builds
 `squad_<vX.Y.Z>_<os>_<arch>.tar.gz` for linux and darwin, amd64 and arm64 (CGO off, the version

@@ -6,7 +6,8 @@
 # The helper's own behaviour (AC1-AC6: grammar, gh argv, comments, usage, config, gh not found,
 # stdin and streaming) is in the Go tests since #59 step 1b: the contract tables of
 # internal/forge/forgetest and cmd/squad/passthrough_test.go. What stays is the render, the
-# instructions, the prechecks and apply.sh (AC7-AC13), and the comments.py snapshot.
+# instructions, the prechecks (AC7-AC13; what apply.sh does is in internal/cli since #59 step 2),
+# and the comments.py snapshot.
 
 echo "One forge helper (#33)"
 FG="$TMP/fg"; mkdir -p "$FG/bin" "$FG/run"
@@ -302,35 +303,8 @@ check "#33 AC11 — release.merge squash: release gives cr-merge --method squash
 check "#33 AC11 — support_label feedback: po gives issue-search --label feedback --search <words>, and no '--label support '" "fs2 po:feedback && fs2 'no:po:--label support '"
 
 # --- AC12: apply.sh creates the labels through the helper -------------------------------------
-H12="$(sa_home)"; sa_sh fg12r "$H12" render.sh "$(sa_c plain)"
-for r in $SA_ROLES; do mkdir -p "$H12.bots/$r"; done
-: > "$H12.log"; sa_sh fg12 "$H12" apply.sh
-python3 - "$H12/.squad" "$FG/run/fg12.wantlog" "$FG/run/fg12.wantout" <<'PY' 2>/dev/null || true
-import os, sys, yaml
-home, log, out = sys.argv[1:]
-repo = yaml.safe_load(open(os.path.join(home, "project.yaml")))["repo"]
-labels = yaml.safe_load(open(os.path.join(home, "labels.yaml")))["labels"]
-with open(log, "w") as f:
-    for l in labels:
-        f.write("\t".join(["gh", "label", "create", l["name"], "-R", repo, "--color", l["color"],
-                           "--description", l["description"], "--force"]) + "\n")
-with open(out, "w") as f:
-    for n in sorted(os.listdir(os.path.join(home, "bots"))):
-        f.write(f"✅ SOUL installed: {n}\n")
-    for l in labels:
-        f.write(f"🏷️  label: {l['name']}\n")
-    f.write(f"Squad applied to {repo}.\n")
-PY
-check "#33 AC12 — apply.sh: the gh log holds one 'gh label create <name> -R <repo> --color --description --force' per label, in order, nothing else" \
-  "[ \$(sa_rc fg12r) = 0 ] && [ -s '$FG/run/fg12.wantlog' ] && cmp -s '$FG/run/fg12.wantlog' <(grep '^gh' '$H12.log')"
-check "#33 AC12 — apply.sh prints and exits as today" "[ \$(sa_rc fg12) = 0 ] && cmp -s '$(sa_out fg12)' '$FG/run/fg12.wantout'"
-H12b="$(sa_home)"; sa_sh fg12br "$H12b" render.sh "$(sa_c plain)"
-for r in $SA_ROLES; do mkdir -p "$H12b.bots/$r"; done
-rm -f "$H12b/.squad/forge.py"; : > "$H12b.log"; sa_sh fg12b "$H12b" apply.sh
-check "#33 AC12 — forge.py removed: apply.sh exits 1, installs no SOUL.md, makes no gh call" \
-  "[ \$(sa_rc fg12br) = 0 ] && [ \$(sa_rc fg12b) = 1 ] && [ -z \"\$(find '$H12b.bots' -name SOUL.md)\" ] && ! grep -q '^gh' '$H12b.log'"
-check "#33 AC12 — forge.py removed: an 'apply.sh: ' line on stderr names forge.py and render.sh" \
-  "grep '^apply.sh: ' '$(sa_err fg12b)' | grep 'forge.py' | grep -q 'render.sh'"
+# What apply does (one label-create per label, in order, through the home's forge helper; exit 1
+# with no forge.py) is checked in Go: internal/cli apply_test.go (#59 step 2).
 f0=$fail
 check "#33 AC12 — tests/squads_apart.sh is unchanged" \
   "python3 '$SNAP' file '$KIT' tests/squads_apart.sh"

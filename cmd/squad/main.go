@@ -3,6 +3,9 @@
 //	squad forge <verb> -R <repo> [args]   the forge helper (the port of squad/forge.py)
 //	squad render [<repo-clone>]           render the squad into its home (squad/render.sh)
 //	squad render --project <clone> ...    render.py's modes: --out, --print-home, --claim, --print-agents
+//	squad apply                           install the rendered squad (squad/apply.sh)
+//	squad agents check|drift              check the agents the profile names (squad/agents.sh)
+//	squad update [check|apply]            update the kit (squad/update.sh)
 //	squad version                         the kit version the binary was built for
 //
 // The forge helper reads forge.json and keeps claim.lock and taken.json in its home: the folder
@@ -155,6 +158,41 @@ With --project: render.py's modes, on that clone, nothing pulled.`,
 	f.StringVar(&a.CloneAs, "clone", "", "clone path, as the bots will see it (default: --project, resolved)")
 	f.StringVar(&a.Source, "source", "", "the kit to render from (default: the kit holding this binary)")
 	root.AddCommand(render)
+
+	// apply, agents and update: the scripts' own arguments, as they are (each checks them as its
+	// script did), after --kit, the kit the script belongs to.
+	script := func(use, short, long string, runScript func(s *cli.Sys, kit string, args []string) int) {
+		var kit string
+		c := &cobra.Command{
+			Use:   use,
+			Short: short,
+			Long:  long,
+			Args:  cobra.ArbitraryArgs,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				if kit == "" {
+					kit = kitDir()
+				}
+				return code(runScript(cli.OS(stdout, stderr), kit, args))
+			},
+		}
+		c.Flags().StringVar(&kit, "kit", "", "the installed kit (default: the kit holding this binary)")
+		root.AddCommand(c)
+	}
+	script("apply", "Install the rendered squad: SOULs, labels, prefixed automations (the port of squad/apply.sh)",
+		`Install the squad rendered in SQUAD_HOME (default ~/.squad): every existing bot gets its
+SOUL.md, the repo gets its labels; a prefixed squad's automations get their prefixed names
+first. Exit 2 when bots are still to create, 4 when Orca cannot be read.`,
+		func(s *cli.Sys, kit string, args []string) int { return cli.Apply(s, kit) })
+	script("agents check|drift", "Check the agents the squad's profile names (the port of squad/agents.sh)",
+		`check: every agent the profile gives a bot or a worker is installed and signed in.
+drift: every existing bot of the squad runs the agent the profile gives it.
+Reads only. Exit 1 an agent missing or signed out, 2 usage, 4 Orca could not be read.`,
+		cli.Agents)
+	script("update [check|apply]", "Update the kit from its source repo (the port of squad/update.sh)",
+		`check: compare the installed kit with the latest version; changes nothing.
+apply: replace the installed kit with it, keeping a backup next to it, and fetch its binary.
+Exit 3 (BLOCKED) when the new kit cannot render a squad of this server.`,
+		cli.Update)
 	return root
 }
 
