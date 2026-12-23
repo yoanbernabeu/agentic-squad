@@ -9,16 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  kit:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: Dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml
-      - name: The kit's tests
-        run: bash tests/test.sh
-
-  # The `squad` binary (#59): vet, format and its own tests.
+  # The kit's tests, all in Go since #59 step 3: vet, format, the tests (the binary, the render,
+  # the guardrails, factory-guard, the shell the kit keeps), then the upgrade proofs on the real
+  # released kits, and a check that no test wrote in the checkout.
   go:
     runs-on: ubuntu-24.04
     steps:
@@ -26,26 +19,26 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # Every tool a test runs, installed here: a missing one fails its tests, never skips them.
+      # yq is install/bootstrap.sh's pin, checked by its sha256.
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bash git tar coreutils curl python3 python3-yaml
+          curl -fsSL -o "$RUNNER_TEMP/yq" https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_amd64
+          echo "6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9  $RUNNER_TEMP/yq" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/yq" /usr/local/bin/yq
+          yq --version
       - name: Vet
         run: go vet ./...
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - name: The Go tests
+      - name: The tests
         run: go test ./...
-
-  # `squad forge` against the kit's bash suite, every forge.py call going to the binary: the
-  # checks that fail must be exactly those of scripts/forge-parity.expected (#59, step 1).
-  parity:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml
-      - name: The kit's tests against squad forge
-        run: scripts/forge-parity.sh
+      - name: The upgrade proofs (the released kits, downloaded)
+        run: go test -tags upgrade ./internal/upgrade
+      - name: No test wrote in the checkout
+        run: test -z "$(git status --porcelain --ignored)" || { git status --porcelain --ignored; exit 1; }
 
   site:
     runs-on: ubuntu-24.04

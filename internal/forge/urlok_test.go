@@ -14,7 +14,7 @@ import (
 // gitlab_url_ok before #59 step 1b).
 func TestRuleGlabLoginURLCheckIsTheBinarys(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("no bash")
+		t.Fatal("bash is needed")
 	}
 	script, err := os.ReadFile("../../install/glab-login.sh")
 	if err != nil {
