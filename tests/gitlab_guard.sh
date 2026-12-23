@@ -13,7 +13,7 @@ echo "factory-guard on GitLab CI (#46)"
 GG="$TMP/gg"; mkdir -p "$GG"
 GG_GL="$KIT/templates/.gitlab/factory-guard.gitlab-ci.yml"
 GG_GH="$KIT/templates/.github/workflows/factory-guard.yml"
-GG_GH_SHA=acc3a9a0a496a0e6a4e90ae00307f52ee28b3f7301e5af8f8060714f6195a8be   # criterion 15
+GG_GH_SHA=bbfdf8aad40e74a624d9fb81d1888802ee624008e2f57fa42600a41d37b60b8d   # criterion 15
 GG_BR=main
 GG_F=factory/1-a
 GG_REAL_GIT=$(command -v git)

@@ -239,7 +239,6 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 		"agent":               p.get("agent"),
 		"model":               p.get("model"),
 		"specs":               orStr(paths.Get("specs"), "specs/"),
-		"tests":               orStr(paths.Get("tests"), "tests/"),
 		"protected":           strings.Join(prot, ", "),
 		"cmd_install":         orStr(cmds.Get("install"), "(none)"),
 		"cmd_check":           orStr(cmds.Get("check"), "(none)"),
@@ -261,6 +260,9 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 		"large_diff_lines":    lines,
 		"lock_timeout_hours":  hours,
 		"bot_name_prefix":     namePrefix,
+	}
+	for k, x := range testsValues(paths) {
+		v[k] = x
 	}
 	for k, x := range p.triggers() {
 		v[k] = x

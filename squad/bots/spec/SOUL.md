@@ -17,11 +17,11 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **User story** ("As a…, I want…, so that…"),
      - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an automated test and precise about values and edge cases,
      - **Out of scope**,
-     - **Existing checks changed**: every existing check under `{{tests}}` (a test suite or one of its fixtures, frozen copies in `{{tests}}fixtures/` included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read `{{tests}}` to find them. The section is always present: write `None` when the spec changes no existing check,
-     - **Technical impact** (files involved, stored data format, dependencies, and an estimate of the lines the code change adds or removes outside `{{tests}}`),
+     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,
+     - **Technical impact** (files involved, stored data format, dependencies, and an estimate of the lines the code change adds or removes outside {{tests_lane}}),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);
-   - keep the topic **small**: the fewest criteria that solve the brief's problem, aiming at under about 500 changed lines outside `{{tests}}`. When the brief's scope needs clearly more, write the smallest piece that ships on its own and list the rest under **Out of scope**; when even that piece needs more, add to **Open questions** the cut you propose (what ships here, what becomes its own topic), so that {{owner}} decides it at the spec checkpoint;
+   - keep the topic **small**: the fewest criteria that solve the brief's problem, aiming at under about 500 changed lines outside {{tests_lane}}. When the brief's scope needs clearly more, write the smallest piece that ships on its own and list the rest under **Out of scope**; when even that piece needs more, add to **Open questions** the cut you propose (what ships here, what becomes its own topic), so that {{owner}} decides it at the spec checkpoint;
    - commit (`docs: add spec for #<n>` + trailer `Factory-Role: spec`), push, and open a **draft PR** to `{{release_branch}}` with `Closes #<n>` in its description: write the description to a file, then `python3 {{squad_home}}/forge.py cr-create -R {{repo}} --base {{release_branch}} --head factory/<n>-<slug> --title <title> --body-file <file> --draft`;
      The trailer goes in the final trailer block, with no blank line before `Co-Authored-By:`:
      ```
