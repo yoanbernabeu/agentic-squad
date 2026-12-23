@@ -3,6 +3,14 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Fixed
+- `install/squad-binary.sh` is executable, so the documented command runs as written. If you got
+  `Permission denied` from it after updating to v0.28.0, update the kit, run
+  `~/agentic-squad/install/squad-binary.sh` again as the server user, then sync.
+  ([#86](https://github.com/yoanbernabeu/agentic-squad/issues/86))
+
 ## [0.28.0] - 2026-12-23
 
 ### Added
