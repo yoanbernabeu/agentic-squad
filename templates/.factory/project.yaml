@@ -18,7 +18,7 @@ owner_language: ""                # optional: the language of the bots' messages
 timezone: Europe/Paris            # for the automation schedules
 bot_prefix: ""                    # optional: running several squads on one server? "shop" names the bots
                                   # shop-foreman, shop-po, shop-dev... Lowercase letters, digits, dashes.
-large_diff_lines: 1000            # a PR bigger than this (generated files and lockfiles aside) waits for you
+large_diff_lines: 1000            # a PR bigger than this (the tests folder, generated files and lockfiles aside) waits for you
 # Optional: a topic locked (factory:in-progress) for longer than this, in whole hours (1 to 168), is
 # brought to you once by the gatekeeper's "Stale locks" automation. 0 turns the check off.
 lock_timeout_hours: 6             # whole hours; 0 turns the check off
