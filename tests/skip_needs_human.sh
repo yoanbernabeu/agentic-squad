@@ -334,11 +334,9 @@ for b in $SN_BASES; do
     "sn ac5 '$o' '$r'"
 done
 for b in $SN_BASES; do
-  # #61 AC3: the Relay precheck is #41's, with #71's ',factory:human-owned' (combined texts).
-  if [ $b = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
+  # #61 AC3 compared automations.yaml with the frozen v0.9.0 renders: they went with #59 step 2,
+  # the render is checked in Go (internal/render, golden files); the eight prechecks are #61 AC1's.
   ai_render "sn-ac3-$b" "$b"
-  check "#61 AC3 — $b: against the v0.9.0 fixture, only the Relay and Triage prechecks (#71's ',factory:human-owned') and the eight prechecks of AC1 differ, the eight each ending in '$SN_NH --lock factory:in-progress'" \
-    "ai_ok sn-ac3-$b && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$b.yaml' '$AI/r/sn-ac3-$b/squad/automations.yaml' \"\$want\" && grep -c -- '$SN_NH --lock factory:in-progress\$' '$AI/r/sn-ac3-$b/squad/automations.yaml' | grep -qx 8"
   check "#61 AC3 — $b: the ten triggers are unchanged, plus #35's eleventh '*/10 * * * *' for the gatekeeper's Stale locks" \
     "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG,*/10 * * * *' && python3 -c 'import yaml,sys; a=yaml.safe_load(open(sys.argv[1]))[\"automations\"]; assert len(a)==11 and a[10][\"name\"].endswith(\"Stale locks\") and a[10][\"bot\"].endswith(\"gatekeeper\")' '$AI/r/sn-ac3-$b/squad/automations.yaml'"
 done

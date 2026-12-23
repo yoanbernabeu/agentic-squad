@@ -707,8 +707,8 @@ check "#77 AC20 — docs/bots/dev.md keeps the #60 AC15 phrases (merges main in 
 # =============================================================================================
 # AC21: what does not change
 # =============================================================================================
-check "#77 AC21 — squad/labels.yaml gains no label: the rendered labels.yaml is the frozen one of render.before-54" \
-  "cmp -s '$RQ_OUT/labels.yaml' '$KIT/tests/fixtures/render.before-54/labels.yaml'"
+# "squad/labels.yaml gains no label" compared with the frozen render.before-54: it went with #59
+# step 2, labels.yaml is a Go golden file (internal/render).
 # The two templates/.factory/ lines of untouched.sha256 were refreshed by a later change (a model per
 # role and fewer escalations by default), and so were templates/.factory/project.yaml and the two
 # .factory/ lines (default model claude-opus-5-6, this repo on the new defaults): #77 itself still

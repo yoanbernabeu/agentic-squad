@@ -211,9 +211,8 @@ check "AC4 — every line of the frozen skill (but description:) is in the new s
 check "AC4 — the skill still says 'Keep a checklist (a todo list) of the 9 steps'" \
   "grep -qF 'Keep a checklist (a todo list) of the 9 steps' '$GI_SKILL'"
 
-# AC5: the example and template render as before, for GitHub. The same snapshots are checked by
-# tests/owner_topic.sh (render.before-54) and tests/agent_per_role.sh (render.before-38.sha256),
-# and forge.json in Go since #59 step 2 (internal/render golden files).
+# AC5: the example and template render as before, for GitHub: the render and forge.json are
+# checked in Go since #59 step 2 (internal/render golden files).
 
 check "AC6 — templates/.factory/project.yaml loads (PyYAML) equal to its frozen copy: only comments change" \
   "gi yamleq '$GI_FX/project.template.before-76.yaml' '$GI_TPL'"

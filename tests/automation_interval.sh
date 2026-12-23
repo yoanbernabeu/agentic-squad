@@ -5,7 +5,6 @@
 
 echo "Automation interval and issue claim (#40)"
 AI="$TMP/ai"; mkdir -p "$AI/run" "$AI/r"
-AI_FX="$KIT/tests/fixtures"
 AI_CLONE=/home/orca/projects/la-douloureuse
 AI_KITP=/home/orca/agentic-squad
 AI_R=yoanbernabeu/la-douloureuse
@@ -116,31 +115,11 @@ else:
 PY
 
 # --- AC1: absent key, v0.9.0 triggers, one known difference ----------------------------------
+# AC1 compared each profile's automations.yaml with the frozen v0.9.0 renders
+# (tests/fixtures/automations.v0.9.0.*): they went with #59 step 2, the render is checked in Go
+# (internal/render, golden files). v0.9.0's ten triggers stay below for tests/skip_needs_human.sh.
 AI_V09_TRIG="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
-AI_RELAY_LD="  precheck: python3 squad/forge.py issue-count -R yoanbernabeu/la-douloureuse --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'"
-AI_RELAY_TPL="${AI_RELAY_LD/yoanbernabeu\/la-douloureuse/your-org/your-repo}"
-check "AC1 — the three v0.9.0 fixtures are committed under tests/fixtures" \
-  "[ -s '$AI_FX/automations.v0.9.0.example.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.template.yaml' ] && [ -s '$AI_FX/automations.v0.9.0.prefixed.yaml' ]"
-check "AC1 — the fixtures hold v0.9.0's ten triggers (*/10 Triage, */2 Relay, */3 the others)" \
-  "for b in example template prefixed; do python3 '$AI/cmp.py' triggers '$AI_FX/automations.v0.9.0.'\$b'.yaml' '$AI_V09_TRIG' || exit 1; done"
-# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
-SNAP="$KIT/tests/snapshot_diff.py"
-snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
-# The other empty forms of the key (null, {}, every_minutes: null), the eleventh automation and
-# the triggers of the render are checked in Go since #59 step 2 (internal/render).
-AI_FORMS=("absent|")
-for base in example template prefixed; do
-  if [ $base = template ]; then want="$AI_RELAY_TPL"; else want="$AI_RELAY_LD"; fi
-  k=0
-  for form in "${AI_FORMS[@]}"; do
-    k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
-    ai_render "ac1-$base-$k" "$base" "$extra"
-    f0=$fail
-    check "AC1 — $base, key $label: automations.yaml equals the v0.9.0 render but the Relay precheck, which gains --without factory:in-progress,factory:human-owned (#40, #71), the Triage precheck, whose --without gains factory:human-owned (#71), and the eight locking prechecks, which become issue-take (#41) with --without factory:blocked,factory:human-owned,factory:needs-human (#61 AC1, AC3, #71 AC2), up to the eleventh automation (#35)" \
-      "ai_ok ac1-$base-$k && AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\""
-    snap_after "$f0" eval "AI_WO=factory:blocked,factory:human-owned,factory:needs-human python3 '$AI/cmp.py' v090 '$AI_FX/automations.v0.9.0.$base.yaml' '$AI/r/ac1-$base-$k/squad/automations.yaml' \"\$want\" '$AI/v090.want' >/dev/null 2>&1; python3 '$SNAP' text automations.v0.9.0.$base.yaml '$AI/v090.want' '$AI/r/ac1-$base-$k/squad/automations.yaml'"
-  done
-done
+ai_render ac1-template-1 template
 
 # --- AC2-AC6: the render ----------------------------------------------------------------------
 # every_minutes's triggers (AC2, AC6), its values and shape and their errors in every render.py

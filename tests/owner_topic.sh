@@ -4,22 +4,13 @@
 # tests/forge_helper.sh. Uses KIT, TMP and check/ok/ko.
 # Spec: specs/54-owner-topic-auto-go.md. No network. Every check name starts with "#54 ACn".
 #
-# "As today" (criterion 1) is read from a frozen copy of today's render, committed under
-# tests/fixtures/render.before-54/ (as #30 does): the example profile rendered with
-# --clone /clone --kit /kit, the --out path written @OUT@. No test reads the kit's history.
-# #62 changes the spec, spec-review, tests and gatekeeper SOULs on purpose (it declares changed
-# checks), so those four files of the fixture were refreshed once from the render of #62, as
-# produced, with the same profile and arguments; every other file of the fixture is unchanged.
-# #61 changes the role SOULs, automations.yaml and FLOW.md on purpose (every input-label
-# precheck also skips factory:needs-human), so the copy was refreshed once from the
-# squad/render.py of #61, as produced.
-# #67 changes the po, gatekeeper and release SOULs and labels.yaml on purpose (the split of
-# large topics, held by #67 AC27): bots/{po,gatekeeper,release}/SOUL.md and labels.yaml of
-# render.before-54/ are refreshed once from the squad/render.py of #67, as produced.
+# "As today" (criterion 1) is the render with the policy as shipped (no key): every "off" case is
+# compared with it. The frozen copy of that render (tests/fixtures/render.before-54/) went with
+# #59 step 2: the render itself is checked in Go (internal/render, golden files). No test reads
+# the kit's history.
 
 echo "Owner topics skip the Go (#54)"
 OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
-OT_FX54="$KIT/tests/fixtures/render.before-54"
 OT_EX="$KIT/examples/la-douloureuse/.factory"
 OT_REPO=yoanbernabeu/la-douloureuse
 OT_OWNER=Yoan
@@ -27,9 +18,6 @@ OT_FILES="labels.yaml automations.yaml FLOW.md"
 OT_STEP5='Ask for the decision (rule `product-go-no-go`): a "Needs a human" comment with `<!-- factory:next=factory:ready-for-spec -->`, then remove `factory:intake` and `factory:in-progress` and add `factory:needs-human`.'
 OT_LABEL='{ name: "owner:topic", color: "0052cc", description: "Added by the owner, by hand: my own topic (po may skip the Go)" }'
 OT_DESC='Added by the owner, by hand: my own topic (po may skip the Go)'
-# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
-SNAP="$KIT/tests/snapshot_diff.py"
-snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
 
 # --- Policies and renders ---------------------------------------------------------------------
 # ot_pol.py <src policy> <dst policy> <mode> [values...]: the example policy edited per case.
@@ -177,15 +165,17 @@ ot_lbl() { case "$1" in
   empty) echo "empty policy.yaml" ;; noalways) echo "no always section" ;;
   norule) echo "no product-go-no-go rule" ;; alwaysstr) echo 'always: "none"' ;;
   extrastr) echo "always with an extra string item" ;; esac; }
-check "#54 AC1 — the frozen copy of today's render is committed under tests/fixtures/render.before-54" \
-  "[ -s '$OT_FX54/bots/po/SOUL.md' ] && [ -s '$OT_FX54/labels.yaml' ] && [ -s '$OT_FX54/automations.yaml' ] && [ -s '$OT_FX54/FLOW.md' ] && [ \$(ls -d '$OT_FX54'/bots/*/ | wc -l) -eq 10 ]"
+# ot_asis CASE: CASE's bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to the
+# render with no key (off-noKey), out paths written @OUT@.
+ot_asis() {
+  [ "$(cd "$OT/r/off-noKey/bots" && ls)" = "$(cd "$OT/r/$1/bots" && ls)" ] &&
+    python3 "$OT/ot.py" same "$OT/r/off-noKey" "$OT/r/$1" $(cd "$OT/r/off-noKey" && ls bots/*/SOUL.md) $OT_FILES
+}
 for c in $OT_OFF; do
   n="${c%%:*}"
   check "#54 AC1 — off ($(ot_lbl "$n")): render exits 0, no Traceback" "ot_rok off-$n"
-  f0=$fail
-  check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render" \
-    "python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/off-$n'"
-  snap_after "$f0" python3 "$SNAP" dir "$OT_FX54" "$OT/r/off-$n"
+  if [ "$n" != noKey ]; then check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render (no key)" \
+    "ot_rok off-noKey && ot_asis off-$n"; fi
   check "#54 AC1 — off ($(ot_lbl "$n")): no rendered instruction or config holds owner:topic, issue-owner-topic or skip_for_owner_topics" \
     "python3 '$OT/ot.py' none-holds '$OT/r/off-$n' owner:topic issue-owner-topic skip_for_owner_topics"
   check "#54 AC1 — off ($(ot_lbl "$n")): no rendered SOUL holds {{" "! grep -rq '{{' '$OT/r/off-$n/bots'"
@@ -238,10 +228,8 @@ ot_render yes key yes
 check "#54 AC3 — skip_for_owner_topics: yes (unquoted) behaves as true: byte-identical to the on render" \
   "ot_rok yes && python3 '$OT/ot.py' same '$ON' '$OT/r/yes' \$(cd '$ON' && ls bots/*/SOUL.md) $OT_FILES && ! python3 '$OT/ot.py' same '$OFF' '$OT/r/yes' bots/po/SOUL.md"
 ot_render offw key off
-f0=$fail
-check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render" \
-  "ot_rok offw && python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/offw'"
-snap_after "$f0" python3 "$SNAP" dir "$OT_FX54" "$OT/r/offw"
+check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render (no key)" \
+  "ot_rok offw && ot_asis offw"
 
 # --- The fake gh ------------------------------------------------------------------------------
 # Logs its argv in $OT_LOG (one argument per line, then `---END---`). The fixture is chosen by the

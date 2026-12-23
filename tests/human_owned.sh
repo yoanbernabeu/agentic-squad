@@ -6,7 +6,7 @@
 #
 # "Before this change" (criterion 1) is read from a frozen copy of today's render, committed
 # under tests/fixtures/human-owned/ (the example profile rendered with --clone /clone --kit /kit,
-# the --out path written @OUT@, as tests/fixtures/render.before-54/). No test reads the kit's history.
+# the --out path written @OUT@). No test reads the kit's history.
 # #67 adds the factory:split label on purpose (#67 AC27): labels.squad.before-71.yaml and
 # labels.render.before-71.yaml are refreshed once from the #67 squad/labels.yaml and render, minus
 # the factory:human-owned line, as produced.
@@ -14,7 +14,6 @@
 echo "The owner takes a topic over (#71)"
 HO_D="$TMP/ho"; mkdir -p "$HO_D"
 HO_FX="$KIT/tests/fixtures/human-owned"
-HO_FX54="$KIT/tests/fixtures/render.before-54"
 HO_OUT="$HO_D/out"
 HO_REPO=yoanbernabeu/la-douloureuse
 HO_OWNER=Yoan
@@ -357,7 +356,8 @@ check "#71 AC20 — discovery step 5: its other cases are unchanged (the hand-ov
 check "#71 AC21 — no forge.py issue-labels command and no --add, --remove or --lock value in the rendered SOULs, automations.yaml and FLOW.md names factory:human-owned" "ho_t no-label-cmd"
 check "#71 AC21 — control: the render names factory:human-owned somewhere (in --without lists and prose)" "grep -rqF -- '$HO' '$HO_OUT/automations.yaml' '$HO_OUT/bots'"
 check "#71 AC22 — every precheck calls only forge.py issue-next, issue-count or issue-take (no cr-* verb, no gh pr)" "ho_t issues-only"
-check "#71 AC23 — the rendered foreman SOUL is byte-identical to tests/fixtures/render.before-54/bots/foreman/SOUL.md" "ho_t foreman '$HO_FX54/bots/foreman/SOUL.md'"
+# #71 AC23 (the foreman SOUL byte-identical to the frozen render.before-54 one) went with #59 step 2:
+# the foreman's SOUL is a Go golden file (internal/render).
 
 # --- AC24-AC26: flow and docs -----------------------------------------------------------------
 check "#71 AC24 — FLOW.md, 'The rules of the game': rule 7, after rule 6, 'The owner may take a topic out of the squad' with factory:human-owned, as the spec words it" "ho_t flow"

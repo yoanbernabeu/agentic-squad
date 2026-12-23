@@ -575,8 +575,8 @@ done
 
 # --- AC16 ---------------------------------------------------------------------------------------
 check "#60 AC16 — every check run before this file passed" "[ -s '$UF/before.txt' ] && ! grep -q '^  ✗' '$UF/before.txt'"
-check "#60 AC16 — no new label: the rendered labels.yaml is the frozen one of tests/fixtures/render.before-54" \
-  "cmp -s '$UF_OUT/labels.yaml' '$KIT/tests/fixtures/render.before-54/labels.yaml'"
+# "No new label" compared with the frozen render.before-54: it went with #59 step 2, labels.yaml
+# is a Go golden file (internal/render).
 # release-queue comes from #77 (its criterion 3 adds it on purpose), issue-part, issue-split and split-check
 # from #67: the update of #60 itself needs no verb.
 UF_VERBS='comment-create comments cr-checks cr-close cr-create cr-diff cr-merge cr-ready cr-view issue-body issue-claim issue-close issue-count issue-create issue-deps issue-labels issue-list issue-locked-at issue-next issue-owner-topic issue-part issue-search issue-split issue-stale issue-take issue-taken issue-view label-create release-create release-queue run-list run-watch split-check'

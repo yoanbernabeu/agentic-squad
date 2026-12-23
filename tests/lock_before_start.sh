@@ -157,31 +157,14 @@ for t in "${LB_TAKERS[@]}"; do
   lb_case "$c-fail"; lb_issue "$c-fail" 4 OPEN "$last"; lb_set "$c-fail" listrc 1; lb_pre "$c-fail" r "$name"
   check "AC21 — $name: non-zero when gh fails, no issue edit" "! lb_rc $c-fail r 0 && [ \"\$(lb_edits $c-fail)\" = 0 ]"
 done
-LB_V09="$KIT/tests/fixtures/automations.v0.9.0.example.yaml"
-# #71 AC2: the frozen v0.9.0 one, rendered home, with factory:human-owned added to its --without list.
-lb_triage_want() { local p; p="$(yq -r '.automations[] | select(.name == "Triage feedback") | .precheck' "$LB_V09")"; p="${p/python3 squad\/forge.py/$LB_F}"; echo "${p/,factory:blocked | grep -q ./,factory:blocked,$HOW | grep -q .}"; }
-check "AC21 — Triage feedback keeps its precheck byte for byte (the frozen v0.9.0 one, rendered home), but ',factory:human-owned' at the end of its --without list (#71)" \
-  "[ -n \"\$(lb_triage_want)\" ] && [ \"\$(lb_precheck 'Triage feedback')\" = \"\$(lb_triage_want)\" ]"
+# The Triage feedback precheck against the frozen v0.9.0 render (tests/fixtures/automations.v0.9.0.*)
+# went with #59 step 2: the render is checked in Go (internal/render, golden files), and its
+# precheck by #61 AC2 (tests/skip_needs_human.sh).
 check "AC21 — Relay human decisions keeps its precheck byte for byte (#40's), but ',factory:human-owned' after factory:in-progress (#71)" \
   "[ \"\$(lb_precheck 'Relay human decisions')\" = \"$LB_F issue-count -R $LB_R --with factory:needs-human --any human:go,human:no-go --without $IP,$HOW | grep -qv '^0\\\$'\" ]"
-cat > "$LB/same.py" <<'PY'
-import sys, yaml
-a = yaml.safe_load(open(sys.argv[1]))["automations"]
-b = yaml.safe_load(open(sys.argv[2]))["automations"]
-# #35 AC4: an eleventh automation, "Stale locks", comes last; the first ten are checked as before.
-assert len(a) == 10 and len(b) == 11, (len(a), len(b))
-for x, y in zip(a, b[:10]):
-    for k in ("bot", "name", "prompt", "trigger"):
-        assert x[k] == y[k], (k, x[k], y[k])
-assert (b[10]["bot"], b[10]["name"]) == ("gatekeeper", "Stale locks"), b[10]
-PY
-# #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
-SNAP="$KIT/tests/snapshot_diff.py"
-snap_after() { [ "$fail" = "$1" ] || { shift; "$@" || true; }; }
-f0=$fail
-check "AC21 — the first ten automations keep their bots, names, prompts, triggers and order (frozen v0.9.0 example), the eleventh is gatekeeper's Stale locks (#35)" \
-  "python3 '$LB/same.py' '$LB_V09' '$LB_OUT/automations.yaml'"
-snap_after "$f0" python3 "$SNAP" fields automations.v0.9.0.example.yaml "$LB_V09" "$LB_OUT/automations.yaml" bot name prompt trigger
+# "The first ten automations keep their bots, names, prompts, triggers and order" (frozen v0.9.0
+# example) went with #59 step 2 too: the golden automations.yaml holds them, and the eleventh,
+# Stale locks, is checked by #61 AC3 (tests/skip_needs_human.sh).
 check "AC21 — exactly nine prechecks still name factory:blocked" \
   "[ \"\$(yq -r '.automations[].precheck' '$LB_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
 
