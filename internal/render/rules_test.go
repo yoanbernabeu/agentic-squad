@@ -419,6 +419,8 @@ func TestRenderReplacesBotsAndKeepsTheRest(t *testing.T) {
 	out, _ := renderInto(t, project(t, "default"))
 	_ = os.MkdirAll(filepath.Join(out, "bots", "old-bot"), 0o755)
 	_ = os.WriteFile(filepath.Join(out, "claim.lock"), []byte("x"), 0o600)
+	_ = os.MkdirAll(filepath.Join(out, "board-web"), 0o755)
+	_ = os.WriteFile(filepath.Join(out, "board-web", "port"), []byte("8790\n"), 0o644)
 	p, _ := Load(filepath.Join(project(t, "default"), ".factory", "project.yaml"), kit)
 	if _, err := kit.Render(p, Options{Project: project(t, "default"), Out: out, Kit: "/k"}); err != nil {
 		t.Fatal(err)
@@ -428,6 +430,10 @@ func TestRenderReplacesBotsAndKeepsTheRest(t *testing.T) {
 	}
 	if read(t, out, "claim.lock") != "x" {
 		t.Errorf("claim.lock changed")
+	}
+	// The web board (squad board-web) lives in the home too: a new render keeps it.
+	if read(t, out, "board-web/port") != "8790\n" {
+		t.Errorf("the web board did not survive the render")
 	}
 }
 

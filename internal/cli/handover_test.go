@@ -49,8 +49,8 @@ func sh(t *testing.T, env []string, script string, args ...string) (int, string)
 	return 0, string(out)
 }
 
-// apply.sh, agents.sh and update.sh hand their whole work over to <kit>/bin/squad (their own
-// arguments after --kit <kit> --), when it has the command; they run their own code with
+// apply.sh, agents.sh, update.sh and board-web.sh hand their whole work over to <kit>/bin/squad
+// (their own arguments after --kit <kit> --), when it has the command; they run their own code with
 // SQUAD_<X>_SHELL=1, and with a binary from before the command (its --help fails).
 func TestScriptsHandOverToTheBinary(t *testing.T) {
 	if testing.Short() {
@@ -75,6 +75,7 @@ func TestScriptsHandOverToTheBinary(t *testing.T) {
 		{"apply.sh", "apply", "SQUAD_APPLY_SHELL", []string{"x"}, 1, "apply.sh: nothing rendered in " + home + "/none, run render.sh first\n"},
 		{"agents.sh", "agents", "SQUAD_AGENTS_SHELL", []string{"--help"}, 2, "usage: agents.sh check|drift\n"},
 		{"update.sh", "update", "SQUAD_UPDATE_SHELL", []string{"check"}, 0, "Kit source: yoanbernabeu/agentic-squad · installed: unknown · latest: local\nUP TO DATE: nothing to update.\n"},
+		{"board-web.sh", "board-web", "SQUAD_BOARD_WEB_SHELL", []string{"status"}, 1, "board-web.sh: no squad rendered in " + home + "/none, run render.sh first\n"},
 	} {
 		script := filepath.Join(kit, "squad", c.script)
 		rc, out := sh(t, env, script, c.args...)
@@ -91,7 +92,7 @@ func TestScriptsHandOverToTheBinary(t *testing.T) {
 	}
 	// A binary without these commands (a release from before this port): the scripts' own code.
 	mustWrite(t, kit+"/bin/squad", "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '"+logf+"'\nexit 2\n", 0o755)
-	for _, s := range []string{"apply.sh", "agents.sh", "update.sh"} {
+	for _, s := range []string{"apply.sh", "agents.sh", "update.sh", "board-web.sh"} {
 		_, _ = sh(t, env, filepath.Join(kit, "squad", s), "check")
 		if got := strings.Fields(logged()); len(got) != 2 || got[1] != "--help" {
 			t.Errorf("%s ran an old binary with %q", s, got)

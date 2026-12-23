@@ -13,7 +13,7 @@ import (
 
 // Sys is what `squad apply`, `squad agents` and `squad update` reach outside the process: the
 // environment, the programs they start (orca-ide, gh or glab through the forge helper, python3,
-// bash, diff, board-web.sh), the clock and HTTP. The tests give fakes; OS gives the real ones.
+// bash, diff, board-web.sh, node, npx, systemctl, tailscale), the clock and HTTP. The tests give fakes; OS gives the real ones.
 type Sys struct {
 	Getenv func(string) string
 	Run    forge.Runner
@@ -23,6 +23,12 @@ type Sys struct {
 	HTTP   *http.Client
 	// API and Codeload are GitHub's API and archive hosts (update's download).
 	API, Codeload string
+	// Setenv sets a variable for the programs started next (board-web's XDG_RUNTIME_DIR); nil
+	// sets nothing.
+	Setenv func(key, value string) error
+	// RunIn runs argv in a folder, its output to Stdout and Stderr (board-web's build); nil runs
+	// the real program.
+	RunIn func(dir string, argv []string) (int, error)
 }
 
 // OS is the real world.
@@ -36,6 +42,7 @@ func OS(stdout, stderr io.Writer) *Sys {
 		HTTP:     &http.Client{Timeout: 10 * time.Minute},
 		API:      "https://api.github.com",
 		Codeload: "https://codeload.github.com",
+		Setenv:   os.Setenv,
 	}
 }
 
