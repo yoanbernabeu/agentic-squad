@@ -33,7 +33,7 @@ process:
   - id: spec-rounds
     when: "spec-review stops converging (a point raised in an earlier round comes back, or a round asks for more changes than the previous one), or more than 5 round trips between spec and spec-review"
   - id: dev-attempts
-    when: "dev cannot make the tests pass after 3 attempts"
+    when: "dev cannot make the tests pass after 5 attempts"
   - id: review-rounds
     when: "more than 2 round trips between review and dev"
   - id: guard-violation
@@ -44,7 +44,7 @@ process:
 
 size:
   - id: large-diff
-    when: "the PR diff exceeds {{large_diff_lines}} lines, excluding generated files and lockfiles"
+    when: "the PR diff exceeds {{large_diff_lines}} lines, excluding {{tests}} (its fixtures included), generated files and lockfiles"
 
 # Where the human decides: in Orca (the escalating bot's "Needs you"). The bot then relays the
 # decision on GitHub with a comment quoting the answer. Or directly on GitHub, by adding
