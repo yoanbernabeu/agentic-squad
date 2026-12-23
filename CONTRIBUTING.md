@@ -63,8 +63,8 @@ go test ./internal/forge/forgetest -run TestRecordContract -record -timeout 30m
 
 #### The binary on the servers
 
-`forge.py` hands every call over to `bin/squad` next to it (`os.execve`, its home set to that
-folder) when that file is there and starts; otherwise, and with `SQUAD_FORGE_PYTHON=1`, it runs
+`forge.py` hands every call over to `bin/squad` next to it (an argv list, its exit code passed
+through, its home set to that folder) when that file is there and starts; otherwise, and with `SQUAD_FORGE_PYTHON=1`, it runs
 its own code. render.py copies `<kit>/bin/squad` into each squad's home (and removes the home's
 when the kit has none). `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1`, so a binary you built in
 `bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the

@@ -1335,18 +1335,20 @@ BINARY = os.path.join(HERE, "bin", "squad")
 
 
 def handover(argv):
-    """Run `bin/squad forge <argv>` in place of this process when the binary is there (#59).
+    """Run `bin/squad forge <argv>` for this call when the binary is there (#59): its exit code.
 
-    Returns, and the Python code runs, when SQUAD_FORGE_PYTHON=1 is set, when there is no binary,
-    or when it cannot be started (not executable, built for another platform). Its home is this
-    file's folder, as for this code (forge.json, claim.lock, taken.json)."""
+    None, and the Python code runs, when SQUAD_FORGE_PYTHON=1 is set, when there is no binary,
+    or when it cannot be started (not executable, built for another platform). An argv list, no
+    shell; its stdin, stdout and stderr are this process's own, and its home is this file's
+    folder, as for this code (forge.json, claim.lock, taken.json)."""
     if os.environ.get("SQUAD_FORGE_PYTHON") == "1" or not os.path.isfile(BINARY):
-        return
-    env = dict(os.environ, SQUAD_HOME=HERE)
+        return None
     try:
-        os.execve(BINARY, [BINARY, "forge", *argv], env)
+        proc = subprocess.run([BINARY, "forge", *argv], env=dict(os.environ, SQUAD_HOME=HERE), check=False)
     except OSError:
-        return
+        return None
+    rc = proc.returncode
+    return 128 - rc if rc < 0 else rc
 
 
 def main(argv):
@@ -1400,5 +1402,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    handover(sys.argv[1:])
-    sys.exit(main(sys.argv[1:]))
+    rc = handover(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]) if rc is None else rc)
