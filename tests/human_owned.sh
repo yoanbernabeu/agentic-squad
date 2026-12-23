@@ -4,17 +4,11 @@
 # Spec: specs/71-owner-takes-over-topic.md. Every check name starts with "#71 ACn".
 # No network.
 #
-# "Before this change" (criterion 1) is read from a frozen copy of today's render, committed
-# under tests/fixtures/human-owned/ (the example profile rendered with --clone /clone --kit /kit,
-# the --out path written @OUT@, as tests/fixtures/render.before-54/). No test reads the kit's history.
-# #67 adds the factory:split label on purpose (#67 AC27): labels.squad.before-71.yaml and
-# labels.render.before-71.yaml are refreshed once from the #67 squad/labels.yaml and render, minus
-# the factory:human-owned line, as produced.
+# In Go since #59 step 2 (internal/render): the label, the prechecks, and what changed against
+# frozen copies of earlier renders (gone, past states). What stays: the rendered SOUL rules.
 
 echo "The owner takes a topic over (#71)"
 HO_D="$TMP/ho"; mkdir -p "$HO_D"
-HO_FX="$KIT/tests/fixtures/human-owned"
-HO_FX54="$KIT/tests/fixtures/render.before-54"
 HO_OUT="$HO_D/out"
 HO_REPO=yoanbernabeu/la-douloureuse
 HO_OWNER=Yoan
@@ -80,24 +74,7 @@ def must(text, *pats, who=""):
     for p in pats:
         assert re.search(p, text), f"{who}: missing {p!r}: {text[:400]}"
 
-if what == "label":
-    # label FILE FROZEN: the HO entry once, right after the factory:blocked line; every other line as before.
-    f, frozen = pathlib.Path(args[0]), pathlib.Path(args[1])
-    want = '- { name: "factory:human-owned", color: "1d1d1d", description: "Taken over by the owner: no bot touches it again" }'
-    lines = f.read_text(encoding="utf-8").split("\n")
-    hits = [k for k, l in enumerate(lines) if HO in l]
-    assert len(hits) == 1, f"{HO} on lines {hits}"
-    assert norm(lines[hits[0]]) == want, lines[hits[0]]
-    assert 'name: "factory:blocked"' in lines[hits[0] - 1], "not right after the factory:blocked entry"
-    m = re.search(r'name: ("[^"]+",)(\s*)color:', lines[hits[0] - 1])
-    m2 = re.search(r'name: ("[^"]+",)(\s*)color:', lines[hits[0]])
-    assert m2 and len(m.group(1)) + len(m.group(2)) == len(m2.group(1)) + len(m2.group(2)), "color: not aligned as the other entries"
-    assert lines[hits[0]].startswith(lines[hits[0] - 1][:len(lines[hits[0] - 1]) - len(lines[hits[0] - 1].lstrip())] + "- "), "not indented as the other entries"
-    rest = lines[:hits[0]] + lines[hits[0] + 1:]
-    assert rest == frozen.read_text(encoding="utf-8").split("\n"), "another entry changed"
-    d = "Taken over by the owner: no bot touches it again"
-    assert len(d) <= 100
-elif what == "doc-reserved":
+if what == "doc-reserved":
     doc = ast.get_docstring(ast.parse((kit / "squad" / "forge.py").read_text(encoding="utf-8")))
     paras = [norm(p) for p in re.split(r"\n\s*\n", doc) if HO in p]
     assert paras, f"the docstring never names {HO}"
@@ -223,21 +200,6 @@ elif what == "no-label-cmd":
             assert HO.casefold() not in m.group(0).casefold(), f"{f}: {m.group(0)}"
         for m in re.finditer(r"--(add|remove|lock)[ =]([^\s`'\"]+)", t):
             assert HO.casefold() not in m.group(2).casefold(), f"{f}: --{m.group(1)} {m.group(2)}"
-elif what == "issues-only":
-    import yaml
-    for a in yaml.safe_load((out / "automations.yaml").read_text(encoding="utf-8"))["automations"]:
-        p = a["precheck"]
-        verbs = re.findall(r"forge\.py (\S+)", p)
-        if a["name"] == "Stale locks" and a["bot"].endswith("gatekeeper"):
-            # #35 (stale locks): its gatekeeper precheck reads with issue-stale, on purpose.
-            assert verbs == ["issue-stale"], (a["name"], verbs)
-        else:
-            assert verbs and all(v in ("issue-next", "issue-count", "issue-take") for v in verbs), (a["name"], verbs)
-        assert not re.search(r"\bcr-|\bgh pr\b|\bgh\b", p.replace("forge.py", "")), (a["name"], p)
-elif what == "foreman":
-    fx = pathlib.Path(args[0]).read_text(encoding="utf-8")
-    got = soul("foreman").replace(str(out), "@OUT@")
-    assert got == fx, "the foreman's SOUL differs from the frozen copy"
 elif what == "flow":
     t = (out / "FLOW.md").read_text(encoding="utf-8")
     m6 = re.search(r"(?m)^6\. ", t); m7 = re.search(r"(?ms)^7\. (.*?)(?=^\d+\. |^\s*$|^#|\Z)", t)
@@ -288,27 +250,11 @@ ho_t() { python3 "$HO_D/t.py" "$1" "$HO_OUT" "$HO_REPO" "$HO_OWNER" "$KIT" "${@:
 check "#71 AC1 — the example profile renders (--clone /clone --kit /kit) with no Traceback, for the checks below" "[ -s '$HO_OUT/automations.yaml' ] && ! grep -q Traceback '$HO_D/render.out'"
 
 # --- AC1: the label ---------------------------------------------------------------------------
-check "#71 AC1 — squad/labels.yaml: factory:human-owned declared once (1d1d1d, 'Taken over by the owner: no bot touches it again'), on the line right after factory:blocked, aligned as the other entries; every other line as in the frozen copy" \
-  "ho_t label '$KIT/squad/labels.yaml' '$HO_FX/labels.squad.before-71.yaml'"
-check "#71 AC1 — the rendered labels.yaml: the same entry, once, right after factory:blocked; every other line as in the frozen copy of today's render" \
-  "ho_t label '$HO_OUT/labels.yaml' '$HO_FX/labels.render.before-71.yaml'"
-check "#71 AC1 — the rendered labels.yaml parses with the entry {name, color, description} and its description is at most 100 characters" \
-  "python3 -c 'import yaml,sys; l=yaml.safe_load(open(sys.argv[1]))[\"labels\"]; e={\"name\": \"factory:human-owned\", \"color\": \"1d1d1d\", \"description\": \"Taken over by the owner: no bot touches it again\"}; assert e in l and len(e[\"description\"]) <= 100' '$HO_OUT/labels.yaml'"
 
-# --- AC2, AC3: the prechecks ------------------------------------------------------------------
-HO_TAKERS=("Qualify new topics|factory:intake" "Write or fix specs|factory:spec-changes,factory:ready-for-spec"
-  "Review specs|factory:spec-review" "Checkpoints|factory:gate" "Write acceptance tests|factory:ready-for-tests"
-  "Implement|$RFD" "Code review|factory:in-review" "Ship|factory:ready-to-release")
-check "#71 AC2 — Triage feedback (discovery): the precheck is exactly 'python3 <home>/forge.py issue-next -R <repo> --with $HO_SUP --without $HO_SUP:triaged,factory:blocked,factory:human-owned | grep -q .'" \
-  "[ \"\$(ho_precheck 'Triage feedback')\" = \"$HO_F issue-next -R $HO_REPO --with $HO_SUP --without $HO_SUP:triaged,$BL,$HO | grep -q .\" ]"
-for t in "${HO_TAKERS[@]}"; do
-  name="${t%%|*}"; labs="${t#*|}"
-  # #71 AC2 with #61 AC1, combined (decision on #61): factory:needs-human closes the list.
-  check "#71 AC2 — $name: the precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61)" \
-    "[ \"\$(ho_precheck '$name')\" = '$HO_F issue-take -R $HO_REPO --any $labs --without $BL,$HO,factory:needs-human --lock $IP' ]"
-done
-check "#71 AC3 — Relay human decisions: the precheck is exactly 'python3 <home>/forge.py issue-count -R <repo> --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'' (no factory:blocked)" \
-  "[ \"\$(ho_precheck 'Relay human decisions')\" = \"$HO_F issue-count -R $HO_REPO --with factory:needs-human --any human:go,human:no-go --without $IP,$HO | grep -qv '^0\\\$'\" ]"
+# --- AC1-AC3, AC22, AC23 ---------------------------------------------------------------------
+# In Go since #59 step 2 (internal/render): the label (TestHumanOwnedLabelFollowsBlocked, the
+# golden labels.yaml), the prechecks and what they call (TestEveryLockingPrecheckTakesItsTopic).
+# The comparisons with frozen copies of earlier renders (labels, the foreman's SOUL) are gone.
 
 # --- AC4: nothing else in the automations changes ---------------------------------------------
 # The frozen automations.before-71.yaml and its checks went with #59 step 2: the whole rendered
@@ -356,8 +302,6 @@ check "#71 AC20 — discovery step 5: when the duplicated opportunity #<t> carri
 check "#71 AC20 — discovery step 5: its other cases are unchanged (the hand-over, the body read and the one-line link)" "ho_t discovery-kept '$HO_SUP'"
 check "#71 AC21 — no forge.py issue-labels command and no --add, --remove or --lock value in the rendered SOULs, automations.yaml and FLOW.md names factory:human-owned" "ho_t no-label-cmd"
 check "#71 AC21 — control: the render names factory:human-owned somewhere (in --without lists and prose)" "grep -rqF -- '$HO' '$HO_OUT/automations.yaml' '$HO_OUT/bots'"
-check "#71 AC22 — every precheck calls only forge.py issue-next, issue-count or issue-take (no cr-* verb, no gh pr)" "ho_t issues-only"
-check "#71 AC23 — the rendered foreman SOUL is byte-identical to tests/fixtures/render.before-54/bots/foreman/SOUL.md" "ho_t foreman '$HO_FX54/bots/foreman/SOUL.md'"
 
 # --- AC24-AC26: flow and docs -----------------------------------------------------------------
 check "#71 AC24 — FLOW.md, 'The rules of the game': rule 7, after rule 6, 'The owner may take a topic out of the squad' with factory:human-owned, as the spec words it" "ho_t flow"

@@ -168,6 +168,130 @@ func TestLockTimeoutGoesToStaleLocks(t *testing.T) {
 	}
 }
 
+// The lock is taken before the bot starts (#41, #61, #71): every locking automation's precheck
+// is issue-take of its own input labels, never of a blocked, human-owned or needs-human topic,
+// with no pipe (its exit code is the precheck's). Triage feedback and the relay skip the same
+// topics; exactly nine prechecks name factory:blocked, ten factory:needs-human.
+func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
+	autos, names := automationsOf(t, renderText(t, minimal, ""))
+	f := "python3 " + goldenHome + "/forge.py "
+	for name, labels := range map[string]string{
+		"Qualify new topics": "factory:intake", "Write or fix specs": "factory:spec-changes,factory:ready-for-spec",
+		"Review specs": "factory:spec-review", "Checkpoints": "factory:gate", "Write acceptance tests": "factory:ready-for-tests",
+		"Implement": "factory:ready-for-dev", "Code review": "factory:in-review", "Ship": "factory:ready-to-release",
+	} {
+		want := f + "issue-take -R acme/shop --any " + labels + " --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress"
+		if a, ok := autos[name]; !ok || a.Get("precheck") != want {
+			t.Errorf("%s: precheck %v\nwant %s", name, autos[name], want)
+		}
+	}
+	for name, want := range map[string]string{
+		"Triage feedback":       f + "issue-next -R acme/shop --with support --without support:triaged,factory:blocked,factory:human-owned | grep -q .",
+		"Relay human decisions": f + "issue-count -R acme/shop --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0$'",
+	} {
+		if autos[name] == nil || autos[name].Get("precheck") != want {
+			t.Errorf("%s: precheck %v\nwant %s", name, autos[name], want)
+		}
+	}
+	// Nine prechecks skip factory:blocked (the eight and Triage); ten name factory:needs-human
+	// (the eight, the relay and Stale locks), the relay alone after --with (#61 AC4).
+	blocked, waiting := 0, 0
+	for _, n := range names {
+		pre := autos[n].Get("precheck").(string)
+		if strings.Contains(pre, "factory:blocked") {
+			blocked++
+		}
+		if strings.Contains(pre, "factory:needs-human") {
+			waiting++
+		}
+		if strings.Contains(pre, "--with factory:needs-human") != (n == "Relay human decisions") {
+			t.Errorf("%s: --with factory:needs-human in %s", n, pre)
+		}
+	}
+	if blocked != 9 || waiting != 10 {
+		t.Errorf("%d prechecks name factory:blocked, want 9; %d factory:needs-human, want 10", blocked, waiting)
+	}
+	// A precheck reads issues only (#71 AC22): issue-next, issue-count or issue-take, and
+	// issue-stale for Stale locks; never a cr-* verb or gh.
+	verb := regexp.MustCompile(`forge\.py (\S+)`)
+	for _, n := range names {
+		pre := autos[n].Get("precheck").(string)
+		for _, m := range verb.FindAllStringSubmatch(pre, -1) {
+			if ok := m[1] == "issue-next" || m[1] == "issue-count" || m[1] == "issue-take" || (n == "Stale locks" && m[1] == "issue-stale"); !ok {
+				t.Errorf("%s: its precheck calls %s", n, m[1])
+			}
+		}
+		if strings.Contains(pre, "gh ") || strings.Contains(pre, "glab ") {
+			t.Errorf("%s: its precheck calls the forge's CLI: %s", n, pre)
+		}
+	}
+}
+
+// factory:human-owned (#71 AC1): declared once, right after factory:blocked, for the owner only.
+func TestHumanOwnedLabelFollowsBlocked(t *testing.T) {
+	data, err := pyyaml.Load(read(t, renderText(t, minimal, ""), "labels.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, l := range data.(*pyyaml.Map).Get("labels").([]any) {
+		m := l.(*pyyaml.Map)
+		names = append(names, m.Get("name").(string))
+		if m.Get("name") == "factory:human-owned" {
+			if desc := m.Get("description").(string); m.Get("color") != "1d1d1d" || desc != "Taken over by the owner: no bot touches it again" || len(desc) > 100 {
+				t.Errorf("factory:human-owned: %v %q", m.Get("color"), desc)
+			}
+		}
+	}
+	at := -1
+	for i, n := range names {
+		if n == "factory:human-owned" {
+			if at >= 0 {
+				t.Errorf("factory:human-owned declared twice")
+			}
+			at = i
+		}
+	}
+	if at < 1 || names[at-1] != "factory:blocked" {
+		t.Errorf("factory:human-owned is not right after factory:blocked: %v", names)
+	}
+}
+
+// support_label names the feedback label everywhere (#40 AC15-AC16): discovery claims and
+// releases a feedback issue by it, the gatekeeper and release tell a topic from feedback by it,
+// and no rendered instruction or automation still says support.
+func TestSupportLabelNamesTheFeedbackLabel(t *testing.T) {
+	out := renderText(t, minimal+"support_label: feedback\n", "")
+	files := map[string]string{"automations.yaml": read(t, out, "automations.yaml"), "FLOW.md": read(t, out, "FLOW.md")}
+	souls, _ := filepath.Glob(filepath.Join(out, "bots", "*", "SOUL.md"))
+	for _, f := range souls {
+		files[f] = read(t, f)
+	}
+	for f, text := range files {
+		if strings.Contains(strings.ToLower(text), "support") {
+			t.Errorf("%s still says support", f)
+		}
+	}
+	disc := read(t, out, "bots", "discovery", "SOUL.md")
+	for _, want := range []string{
+		"python3 " + goldenHome + "/forge.py issue-claim -R acme/shop <n> --with feedback --without feedback:triaged --lock factory:in-progress",
+		"feedback:triaged",
+	} {
+		if !strings.Contains(disc, want) {
+			t.Errorf("discovery lacks %q", want)
+		}
+	}
+	for _, bot := range []string{"gatekeeper", "release"} {
+		if !strings.Contains(collapse(read(t, out, "bots", bot, "SOUL.md")), "A topic is an issue with at least one `factory:` label and without the `feedback` label") {
+			t.Errorf("%s: no topic definition with the feedback label", bot)
+		}
+	}
+	autos, _ := automationsOf(t, out)
+	if pre := autos["Triage feedback"].Get("precheck").(string); !strings.Contains(pre, "--with feedback --without feedback:triaged,") {
+		t.Errorf("Triage feedback: %s", pre)
+	}
+}
+
 // A role's own model goes to its automations (and only to them); a role's agent or its workers
 // never do. Workers fall back to their role's bot, the bot to the defaults.
 func TestRolesSetTheModelsAndAgents(t *testing.T) {
@@ -419,6 +543,10 @@ func TestRenderReplacesBotsAndKeepsTheRest(t *testing.T) {
 	out, _ := renderInto(t, project(t, "default"))
 	_ = os.MkdirAll(filepath.Join(out, "bots", "old-bot"), 0o755)
 	_ = os.WriteFile(filepath.Join(out, "claim.lock"), []byte("x"), 0o600)
+	// The queue of topics taken for the bots (#41): a sync keeps it, as it is.
+	_ = os.WriteFile(filepath.Join(out, "taken.json"), []byte(`{"factory:ready-for-dev": [7, 9]}`+"\n"), 0o600)
+	_ = os.MkdirAll(filepath.Join(out, "board-web"), 0o755)
+	_ = os.WriteFile(filepath.Join(out, "board-web", "port"), []byte("8790\n"), 0o644)
 	p, _ := Load(filepath.Join(project(t, "default"), ".factory", "project.yaml"), kit)
 	if _, err := kit.Render(p, Options{Project: project(t, "default"), Out: out, Kit: "/k"}); err != nil {
 		t.Fatal(err)
@@ -428,6 +556,13 @@ func TestRenderReplacesBotsAndKeepsTheRest(t *testing.T) {
 	}
 	if read(t, out, "claim.lock") != "x" {
 		t.Errorf("claim.lock changed")
+	}
+	if info, err := os.Stat(filepath.Join(out, "taken.json")); err != nil || info.Mode().Perm() != 0o600 || read(t, out, "taken.json") != `{"factory:ready-for-dev": [7, 9]}`+"\n" {
+		t.Errorf("taken.json changed")
+	}
+	// The web board (squad board-web) lives in the home too: a new render keeps it.
+	if read(t, out, "board-web/port") != "8790\n" {
+		t.Errorf("the web board did not survive the render")
 	}
 }
 

@@ -6,6 +6,7 @@
 //	squad apply                           install the rendered squad (squad/apply.sh)
 //	squad agents check|drift              check the agents the profile names (squad/agents.sh)
 //	squad update [check|apply]            update the kit (squad/update.sh)
+//	squad board-web install|refresh|status|remove   the web board (squad/board-web.sh)
 //	squad version                         the kit version the binary was built for
 //
 // The forge helper reads forge.json and keeps claim.lock and taken.json in its home: the folder
@@ -193,6 +194,13 @@ Reads only. Exit 1 an agent missing or signed out, 2 usage, 4 Orca could not be 
 apply: replace the installed kit with it, keeping a backup next to it, and fetch its binary.
 Exit 3 (BLOCKED) when the new kit cannot render a squad of this server.`,
 		cli.Update)
+	script("board-web install|refresh|status|remove", "The squad's web board, read-only, tailnet only (the port of squad/board-web.sh)",
+		`install: build the board from the kit and (re)start its service; prints its address.
+refresh: the same, only when it is installed (apply runs it on every sync).
+status: says whether it is installed, and where (the default). remove: stop it and delete it.
+It listens on BOARD_HOST, else this server's Tailscale IPv4, never on every address.
+Exit 1 usage or no squad, 3 Node.js or Tailscale missing, 4 the build failed (board unchanged).`,
+		cli.BoardWeb)
 	return root
 }
 

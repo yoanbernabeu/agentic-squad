@@ -33,6 +33,11 @@ func TestParseRefuses(t *testing.T) {
 		{"label-create -R o/r x --color 12345g --description d", "the colour must be 6 hexadecimal digits, got '12345g'"},
 		{"issue-close -R o/r 7 --reason later", "expected one of not-planned, completed, got 'later'"},
 		{"issue-search -R o/r --label a --search ''", "an option value must not be empty"},
+		// release-queue (#77): no positional, --steps and --without both required label lists.
+		{"release-queue -R o/r 7 --steps a --without b", "release-queue: unexpected argument '7'"},
+		{"release-queue -R o/r --without b", "release-queue: --steps is required"},
+		{"release-queue -R o/r --steps a", "release-queue: --without is required"},
+		{"release-queue -R o/r --steps a,,b --without c", `labels must be comma-separated names, each non-empty, with no whitespace, '"' or ',': got 'a,,b'`},
 	}
 	for _, c := range cases {
 		argv := strings.Fields(c.argv)

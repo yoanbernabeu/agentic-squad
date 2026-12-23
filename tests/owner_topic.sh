@@ -18,14 +18,11 @@
 # render.before-54/ are refreshed once from the squad/render.py of #67, as produced.
 
 echo "Owner topics skip the Go (#54)"
-OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r" "$OT/e"
+OT="$TMP/ot"; mkdir -p "$OT/bin" "$OT/run" "$OT/fx" "$OT/p" "$OT/r"
 OT_FX54="$KIT/tests/fixtures/render.before-54"
 OT_EX="$KIT/examples/la-douloureuse/.factory"
 OT_REPO=yoanbernabeu/la-douloureuse
 OT_OWNER=Yoan
-OT_FILES="labels.yaml automations.yaml FLOW.md"
-OT_STEP5='Ask for the decision (rule `product-go-no-go`): a "Needs a human" comment with `<!-- factory:next=factory:ready-for-spec -->`, then remove `factory:intake` and `factory:in-progress` and add `factory:needs-human`.'
-OT_LABEL='{ name: "owner:topic", color: "0052cc", description: "Added by the owner, by hand: my own topic (po may skip the Go)" }'
 OT_DESC='Added by the owner, by hand: my own topic (po may skip the Go)'
 # #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
 SNAP="$KIT/tests/snapshot_diff.py"
@@ -51,10 +48,6 @@ if mode == "asis":
     pass
 elif mode == "key":
     t = t.replace(WHY, WHY + key(v[0]))
-elif mode == "keyrelease":
-    t = t.replace(REL, REL + key(v[0]))
-elif mode == "two":
-    t = t.replace(WHY, WHY + key(v[0])).replace(REL, REL + RULE + key(v[1]))
 elif mode == "empty":
     t = ""
 elif mode == "noalways":
@@ -119,47 +112,6 @@ if mode == "fixture":
     assert sorted(f for f in files(out) if f.startswith("bots")) == want, "not the same bots"
     for f in files(out):
         assert norm(out, f) == norm(fix, f, fixture=True), f"{f} differs"
-elif mode == "same":
-    # same A B FILE...: these files are equal in both renders (out paths written @OUT@).
-    a, b, *fs = sys.argv[2:]
-    for f in fs:
-        assert norm(a, f) == norm(b, f), f"{f} differs"
-elif mode == "souls-but-po":
-    a, b = sys.argv[2:]
-    fa = [f for f in files(a) if f.startswith("bots") and f != "bots/po/SOUL.md"]
-    assert fa and fa == [f for f in files(b) if f.startswith("bots") and f != "bots/po/SOUL.md"]
-    for f in fa:
-        assert norm(a, f) == norm(b, f), f"{f} differs"
-elif mode == "labels-diff":
-    # labels-diff OFF ON LINE: ON is OFF plus exactly one line holding LINE, nothing else.
-    off, on, line = sys.argv[2:]
-    lo = norm(off, "labels.yaml").splitlines(); ln = norm(on, "labels.yaml").splitlines()
-    extra = [l for l in ln if line in l]
-    assert len(extra) == 1, extra
-    assert [l for l in ln if line not in l] == lo, "labels.yaml differs by more than the owner:topic entry"
-elif mode == "none-holds":
-    # none-holds OUT WORD...: no rendered instruction or config file holds a word.
-    out, *words = sys.argv[2:]
-    for f in files(out):
-        t = open(os.path.join(out, f), encoding="utf-8").read()
-        for w in words:
-            assert w not in t, f"{f} holds {w}"
-elif mode == "holds-collapsed":
-    path, s = sys.argv[2:]
-    assert collapse(s) in collapse(open(path, encoding="utf-8").read())
-elif mode == "label-entry":
-    # label-entry OUT yes|no: the rendered labels.yaml holds (or not) the owner:topic label.
-    import yaml
-    out, want = sys.argv[2:4]
-    ls = yaml.safe_load(open(os.path.join(out, "labels.yaml")))["labels"]
-    e = {"name": "owner:topic", "color": "0052cc",
-         "description": "Added by the owner, by hand: my own topic (po may skip the Go)"}
-    names = [l["name"].casefold() for l in ls]
-    if want == "yes":
-        assert e in ls and names.count("owner:topic") == 1, ls
-        assert collapse(sys.argv[4]) in collapse(open(os.path.join(out, "labels.yaml")).read()), "not written as one { name, color, description } line"
-    else:
-        assert "owner:topic" not in names
 else:
     raise SystemExit(f"ot.py: unknown mode {mode}")
 PY
@@ -181,62 +133,23 @@ check "#54 AC1 — the frozen copy of today's render is committed under tests/fi
   "[ -s '$OT_FX54/bots/po/SOUL.md' ] && [ -s '$OT_FX54/labels.yaml' ] && [ -s '$OT_FX54/automations.yaml' ] && [ -s '$OT_FX54/FLOW.md' ] && [ \$(ls -d '$OT_FX54'/bots/*/ | wc -l) -eq 10 ]"
 for c in $OT_OFF; do
   n="${c%%:*}"
-  check "#54 AC1 — off ($(ot_lbl "$n")): render exits 0, no Traceback" "ot_rok off-$n"
   f0=$fail
   check "#54 AC1 — off ($(ot_lbl "$n")): bots/, labels.yaml, automations.yaml and FLOW.md are byte-identical to today's render" \
     "python3 '$OT/ot.py' fixture '$OT_FX54' '$OT/r/off-$n'"
   snap_after "$f0" python3 "$SNAP" dir "$OT_FX54" "$OT/r/off-$n"
-  check "#54 AC1 — off ($(ot_lbl "$n")): no rendered instruction or config holds owner:topic, issue-owner-topic or skip_for_owner_topics" \
-    "python3 '$OT/ot.py' none-holds '$OT/r/off-$n' owner:topic issue-owner-topic skip_for_owner_topics"
-  check "#54 AC1 — off ($(ot_lbl "$n")): no rendered SOUL holds {{" "! grep -rq '{{' '$OT/r/off-$n/bots'"
-  check "#54 AC1 — off ($(ot_lbl "$n")): the po SOUL holds today's step 5 sentence" \
-    "python3 '$OT/ot.py' holds-collapsed '$OT/r/off-$n/bots/po/SOUL.md' \"\$OT_STEP5\""
 done
 
-# --- AC2: on changes only po and the labels --------------------------------------------------
+# --- The render with the key on -----------------------------------------------------------
+# What on and off change in the render (AC1's other checks, AC2, AC3's refusals, AC4's label,
+# AC6, AC12's off case, AC13's byte-identical files, AC14's render checks) is in Go since #59:
+# internal/render owner_topic_test.go. What stays: the frozen render.before-54 copy (#63), the
+# po SOUL's rules as rendered, the Relay precheck, apply.sh's label and the docs.
 ot_render on key true
 OFF="$OT/r/off-noKey"; ON="$OT/r/on"
-check "#54 AC2 — on (skip_for_owner_topics: true): render exits 0, no Traceback" "ot_rok on"
-check "#54 AC2 — on: every rendered SOUL but po's is byte-identical to the render with no key" \
-  "python3 '$OT/ot.py' souls-but-po '$OFF' '$ON'"
-check "#54 AC2 — on: automations.yaml and FLOW.md are byte-identical to the render with no key" \
-  "python3 '$OT/ot.py' same '$OFF' '$ON' automations.yaml FLOW.md"
-check "#54 AC2 — on: labels.yaml differs only by the owner:topic entry" \
-  "python3 '$OT/ot.py' labels-diff '$OFF' '$ON' 'name: \"owner:topic\"'"
-check "#54 AC2 — on: the po SOUL differs from the render with no key and names issue-owner-topic" \
-  "! python3 '$OT/ot.py' same '$OFF' '$ON' bots/po/SOUL.md && grep -q 'issue-owner-topic' '$ON/bots/po/SOUL.md'"
-check "#54 AC2 — on: the po SOUL still holds the step 5 sentence (the escalation path is kept)" \
-  "python3 '$OT/ot.py' holds-collapsed '$ON/bots/po/SOUL.md' \"\$OT_STEP5\""
-check "#54 AC2 — on: no rendered SOUL holds {{" "! grep -rq '{{' '$ON/bots'"
 
-# --- AC3: invalid values are refused before anything is written ------------------------------
-# A home rendered earlier, its po SOUL marked: a render that writes anything loses the mark.
-OT_OUT="$OT/home3" ot_render home3 asis
-printf '\n<!-- mark #54 AC3 -->\n' >> "$OT/home3/bots/po/SOUL.md"
-cp "$OT/home3/bots/po/SOUL.md" "$OT/home3.po"
-ot_bad() { # case label mode values...
-  local n="$1" label="$2"; shift 2
-  mkdir -p "$OT/e/$n"; OT_OUT="$OT/e/$n" ot_render "bad-$n" "$@"
-  check "#54 AC3 — $label: render exits non-zero, a 'render: ' line names policy.yaml and skip_for_owner_topics, no Traceback" \
-    "[ \"\$(cat '$OT/run/render-bad-$n.rc')\" != 0 ] && ! grep -q Traceback '$OT/run/render-bad-$n.err' && grep '^render: ' '$OT/run/render-bad-$n.err' | grep 'policy.yaml' | grep -q 'skip_for_owner_topics'"
-  check "#54 AC3 — $label: the empty --out is still empty" "[ -z \"\$(ls -A '$OT/e/$n')\" ]"
-  OT_OUT="$OT/home3" ot_render "bad-$n-home" "$@"
-  check "#54 AC3 — $label: with --out a home rendered earlier, exits non-zero and its bots/po/SOUL.md is unchanged" \
-    "[ \"\$(cat '$OT/run/render-bad-$n-home.rc')\" != 0 ] && cmp -s '$OT/home3.po' '$OT/home3/bots/po/SOUL.md'"
-}
-ot_bad str 'skip_for_owner_topics: "true" (a quoted string)' key '"true"'
-ot_bad one 'skip_for_owner_topics: 1' key 1
-ot_bad list 'skip_for_owner_topics: [true]' key '[true]'
-ot_bad maybe 'skip_for_owner_topics: maybe' key maybe
-ot_bad release 'skip_for_owner_topics: true on the release rule' keyrelease true
-ot_bad twodiff 'two product-go-no-go items, true and false' two true false
-ot_bad twonull 'two product-go-no-go items, true and null' two true null
-ot_render two2 two true true
-check "#54 AC3 — two product-go-no-go items both true: render exits 0, byte-identical to the on render (criterion 2)" \
-  "ot_rok two2 && python3 '$OT/ot.py' same '$ON' '$OT/r/two2' \$(cd '$ON' && ls bots/*/SOUL.md) $OT_FILES && ! python3 '$OT/ot.py' same '$OFF' '$OT/r/two2' bots/po/SOUL.md"
-ot_render yes key yes
-check "#54 AC3 — skip_for_owner_topics: yes (unquoted) behaves as true: byte-identical to the on render" \
-  "ot_rok yes && python3 '$OT/ot.py' same '$ON' '$OT/r/yes' \$(cd '$ON' && ls bots/*/SOUL.md) $OT_FILES && ! python3 '$OT/ot.py' same '$OFF' '$OT/r/yes' bots/po/SOUL.md"
+# --- AC3: "off" unquoted is false ------------------------------------------------------------
+# The invalid values, true written as yes and two product-go-no-go items: internal/render
+# TestOwnerTopicsBadValuesWriteNothing and TestOwnerTopicsOnChangesOnlyThePoAndTheLabels (#59).
 ot_render offw key off
 f0=$fail
 check "#54 AC3 — skip_for_owner_topics: off (unquoted) behaves as false: byte-identical to today's render" \
@@ -286,8 +199,6 @@ chmod +x "$OT/bin/gh"
 # table, failures, no writes) are in the Go tests since #59 step 1b: the _usage and
 # issue-owner-topic contract tables and TestRuleOwnerTopicIsTheOwnersOnly (internal/cli). What
 # stays: the render ships owner.py.
-check "#54 AC6 — every render ships owner.py next to forge.py, identical, mode 0755 (off included)" \
-  "( for o in '$OFF' '$ON'; do [ -f \"\$o/owner.py\" ] && cmp -s '$KIT/squad/owner.py' \"\$o/owner.py\" && [ \"\$(stat -c %a \"\$o/owner.py\")\" = 755 ] || exit 1; done )"
 
 # --- po's section (criteria 9 to 12) ---------------------------------------------------------
 # The section is what the on render adds to the po SOUL: the on text minus the longest common
@@ -390,13 +301,9 @@ check "#54 AC11 — po (on): the brief ends with '**Decision:** skipped' naming 
 # --- AC12: the decision table in po's rendered SOUL ------------------------------------------
 # The table on the verb's output is in the Go tests since #59 step 1b (the issue-owner-topic
 # contract table); what stays is the rule as the rendered po SOUL gives it.
-check "#54 AC12 — key off: the rendered po SOUL has no issue-owner-topic and keeps step 5" \
-  "! grep -q issue-owner-topic '$OFF/bots/po/SOUL.md' && python3 '$OT/ot.py' holds-collapsed '$OFF/bots/po/SOUL.md' \"\$OT_STEP5\""
 check "#54 AC12 — the rendered po SOUL (on) holds these rules: the check, both handovers, exactly \`yes\`, S or M, Go, step 5 otherwise, case 4" "pc grammar"
 
 # --- AC13: No-go after an auto-Go uses today's relay -----------------------------------------
-check "#54 AC13 — the rendered gatekeeper SOUL and automations.yaml are byte-identical with the key on and off" \
-  "python3 '$OT/ot.py' same '$OFF' '$ON' bots/gatekeeper/SOUL.md automations.yaml"
 OT_RELAY="$(yq -r '.automations[] | select(.name == "Relay human decisions") | .precheck' "$ON/automations.yaml")"
 ot_relay() { # labels (comma-separated): exit code of the rendered Relay precheck for one topic with them
   OT_TOPIC="$1" OT_LOG="$OT/run/relay.log" PATH="$OT/bin:$PATH" bash -c "$OT_RELAY" > /dev/null 2>&1
@@ -410,18 +317,8 @@ check "#54 AC13 — control: the Relay precheck does not match factory:ready-for
 # --- AC14: no template or bot adds the label --------------------------------------------------
 check "#54 AC14 — no file under templates/.github/ or .github/ISSUE_TEMPLATE/ names owner:topic (any case)" \
   "! grep -rqi 'owner:topic' '$KIT/templates/.github' '$KIT/.github/ISSUE_TEMPLATE'"
-ot_instr() { printf '%s\n' "$1"/bots/*/SOUL.md "$1/labels.yaml" "$1/automations.yaml" "$1/FLOW.md"; }
-check "#54 AC14 — render on: no rendered instruction or config matches (--add|--add-label|--label|--lock)[ =]+[^ ]*owner:topic (grep -Ei)" \
-  "ot_rok on && ! ot_instr '$ON' | xargs grep -Eqi -- '(--add|--add-label|--label|--lock)[ =]+[^ ]*owner:topic'"
-check "#54 AC14 — render on: no rendered instruction or config holds --remove owner:topic" \
-  "ot_rok on && ! ot_instr '$ON' | xargs grep -Eqi -- '--remove(-label)?[ =]+[^ ]*owner:topic'"
-check "#54 AC14 — render on: owner:topic appears in no rendered SOUL other than po's" \
-  "ot_rok on && [ -z \"\$(grep -li 'owner:topic' '$ON'/bots/*/SOUL.md | grep -v '/bots/po/SOUL.md\$')\" ]"
 
 # --- AC4: the label is created only when on ---------------------------------------------------
-check "#54 AC4 — on: the rendered labels.yaml holds $OT_LABEL (whitespace collapsed)" \
-  "python3 '$OT/ot.py' label-entry '$ON' yes \"\$OT_LABEL\""
-check "#54 AC4 — off: the rendered labels.yaml does not hold owner:topic" "python3 '$OT/ot.py' label-entry '$OFF' no"
 mkdir -p "$OT/apply/home" "$OT/apply/bots"; : > "$OT/run/apply.log"
 env HOME="$OT/apply/home" SQUAD_HOME="$ON" ORCA_BOTS_DIR="$OT/apply/bots" OT_LOG="$OT/run/apply.log" PATH="$OT/bin:$PATH" \
   bash "$KIT/squad/apply.sh" > "$OT/run/apply.out" 2> "$OT/run/apply.err" < /dev/null || true

@@ -14,9 +14,10 @@ export SQUAD_FORGE_PYTHON=1
 # Likewise render.py and render.sh run their own code: `squad render` is tested in Go, and
 # internal/cli tests the handover.
 export SQUAD_RENDER_PYTHON=1
-# And apply.sh, agents.sh and update.sh: `squad apply`, `squad agents` and `squad update` are
-# tested in Go, internal/cli tests the handover and the updates across kits.
-export SQUAD_APPLY_SHELL=1 SQUAD_AGENTS_SHELL=1 SQUAD_UPDATE_SHELL=1
+# And apply.sh, agents.sh, update.sh and board-web.sh: `squad apply`, `squad agents`,
+# `squad update` and `squad board-web` are tested in Go, internal/cli tests the handover and the
+# updates across kits.
+export SQUAD_APPLY_SHELL=1 SQUAD_AGENTS_SHELL=1 SQUAD_UPDATE_SHELL=1 SQUAD_BOARD_WEB_SHELL=1
 pass=0; fail=0
 # In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section

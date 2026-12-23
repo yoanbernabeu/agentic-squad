@@ -1,1 +1,0 @@
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:ready-to-release --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
