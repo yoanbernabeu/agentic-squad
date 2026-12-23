@@ -55,6 +55,11 @@ instance). Nothing is guessed: a missing or wrong forge.json calls nothing. GitH
 `gh`, one command per verb; GitLab goes through the `api` command of `glab`, from forge_gitlab.py, next to this file,
 which is loaded only for GitLab and prints the same shapes as GitHub (numbers are iids).
 
+When bin/squad, next to this file, is there (the Go port of this helper, #59, copied there by
+render.py from the kit's release), every call is handed over to it, as `squad forge <same
+arguments>`: same verbs, outputs and exit codes, on both forges. This file's own code runs when
+there is no binary, when it cannot be started, and when SQUAD_FORGE_PYTHON=1 is set.
+
 issue-count counts the open issues with the --with labels and at least one --any label, leaving
 out those with any --without label.
 
@@ -1326,6 +1331,26 @@ def release_queue(backend, repo, a):
     return 0
 
 
+BINARY = os.path.join(HERE, "bin", "squad")
+
+
+def handover(argv):
+    """Run `bin/squad forge <argv>` for this call when the binary is there (#59): its exit code.
+
+    None, and the Python code runs, when SQUAD_FORGE_PYTHON=1 is set, when there is no binary,
+    or when it cannot be started (not executable, built for another platform). An argv list, no
+    shell; its stdin, stdout and stderr are this process's own, and its home is this file's
+    folder, as for this code (forge.json, claim.lock, taken.json)."""
+    if os.environ.get("SQUAD_FORGE_PYTHON") == "1" or not os.path.isfile(BINARY):
+        return None
+    try:
+        proc = subprocess.run([BINARY, "forge", *argv], env=dict(os.environ, SQUAD_HOME=HERE), check=False)
+    except OSError:
+        return None
+    rc = proc.returncode
+    return 128 - rc if rc < 0 else rc
+
+
 def main(argv):
     try:
         verb, repo, args = parse(argv)
@@ -1377,4 +1402,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    rc = handover(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]) if rc is None else rc)

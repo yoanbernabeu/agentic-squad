@@ -14,6 +14,8 @@ everything the foreman installs into an output directory:
     <out>/forge_gitlab.py (the forge helper's GitLab backend, copied as is, loaded only for GitLab)
     <out>/split.py       (the split-plan helper, copied as is: `forge.py split-check`, `issue-split`, `issue-part`)
     <out>/forge.json     (the forge the helper talks to, from the profile's `forge` key)
+    <out>/bin/squad      (the Go forge helper, copied from <kit>/bin/squad when the kit has it,
+                          removed otherwise: forge.py hands its calls over to it, see #59)
     <out>/bots/<role>/SOUL.md     (role SOUL + COMMON.md, except for the foreman)
 
 Usage: render.py --project <repo-clone> --out <dir> [--kit <kit-dir>] [--clone <path-on-server>]
@@ -565,6 +567,16 @@ def main():
     shutil.copyfile(here / "split.py", out / "split.py")
     (out / "split.py").chmod(0o755)
     (out / "forge.json").write_text(json.dumps(forge_of(project_file, p)) + "\n")
+    # The binary of this kit's release (install/squad-binary.sh), next to the forge.py it serves;
+    # without one, none of an earlier kit stays.
+    binary = here.parent / "bin" / "squad"
+    if binary.is_file():
+        (out / "bin").mkdir(exist_ok=True)
+        shutil.copyfile(binary, out / "bin" / "squad.new")
+        (out / "bin" / "squad.new").chmod(0o755)
+        os.replace(out / "bin" / "squad.new", out / "bin" / "squad")
+    elif (out / "bin" / "squad").exists():
+        (out / "bin" / "squad").unlink()
 
     to_owner = f", to {p['owner']} in {owner_language(p)}" if is_split(p) else ""
     print(f"Rendered {len(roles)} bots for {p['repo']} into {out} (bots write in {p['language']}{to_owner}, model {p['model']}, foreman: {v['foreman']}).")

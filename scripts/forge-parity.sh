@@ -6,10 +6,12 @@
 #   scripts/forge-parity.sh <group>...      only these sections, as test.sh's T_GROUPS writes them
 #                                           (e.g. "-base forge_helper"), for a quick loop
 #
-# It builds the binary, copies the kit into a temporary folder, and replaces the last line of the
-# copy's squad/forge.py (`sys.exit(main(sys.argv[1:]))`) with a run of `squad forge` (an argv
-# list, its exit code passed through), its home being the folder of that forge.py. Everything else in forge.py stays: its docstring and the
-# names render.py imports. Needs go, and what tests/test.sh needs.
+# It builds the binary, copies the kit into a temporary folder, and replaces the main block of the
+# copy's squad/forge.py (`handover(...)`, then `main(...)`) with a run of
+# `squad forge` (an argv list, its exit code passed through), its home being the folder of that
+# forge.py: every call goes to the binary, whether a home has bin/squad or not. Everything else
+# in forge.py stays: its docstring and the names render.py imports. Needs go, and what
+# tests/test.sh needs.
 #
 # A few checks test how forge.py is built, not what it does (it runs deps.py as a process, it
 # imports forge_gitlab.py, ...): the binary cannot pass them. They are listed, by exact name, in
@@ -25,7 +27,8 @@ python3 - "$WORK/kit/squad/forge.py" "$WORK/bin/squad" <<'PY'
 import sys
 path, binary = sys.argv[1], sys.argv[2]
 text = open(path, encoding="utf-8").read()
-tail = 'if __name__ == "__main__":\n    sys.exit(main(sys.argv[1:]))\n'
+tail = ('if __name__ == "__main__":\n    rc = handover(sys.argv[1:])\n'
+        '    sys.exit(main(sys.argv[1:]) if rc is None else rc)\n')
 if not text.endswith(tail):
     sys.exit("forge-parity: squad/forge.py does not end with the expected main call")
 shim = ('if __name__ == "__main__":\n'

@@ -186,6 +186,16 @@ ssh -p <port> <user@host> "sudo -iu orca bash -lc 'mkdir -p ~/projects && { [ -d
 ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>"
 ```
 
+When the kit's `HEAD` is a release tag (`git describe --tags --exact-match HEAD` prints `vX.Y.Z`
+on this computer), fetch that release's `squad` binary before the render, so the forge helper runs
+on it (it is checked against the release's `SHA256SUMS`; on a refusal, stop and tell the user):
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca bash -lc 'echo <vX.Y.Z> > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'"
+```
+
+Otherwise skip it: the forge helper runs on Python, and the next `update` brings the binary.
+
 On GitLab, the clone in the second command is
 `git clone <url>/<project>.git ~/projects/<repo-name>`
 (with `<url>` the instance url of step 1 and `<repo-name>` the last part of the project path),

@@ -8,6 +8,11 @@
 # KIT_SOURCE  the kit's GitHub repo (default yoanbernabeu/agentic-squad): its latest release,
 #             or its main branch if it has none yet.
 # KIT_FROM    a folder holding the new kit, instead of downloading it (tests, forks offline).
+# KIT_VERSION with KIT_FROM, the release that folder holds (default: local, no release).
+#
+# `apply` also fetches the new kit's `squad` binary into <kit>/bin/squad, checked against its
+# release's SHA256SUMS (install/squad-binary.sh): a release without one keeps the forge helper on
+# Python; an archive that does not match its checksum stops the update, nothing changed.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${KIT_SOURCE:-yoanbernabeu/agentic-squad}"
@@ -17,7 +22,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 # 1. Get the new kit.
 if [ -n "${KIT_FROM:-}" ]; then
-  NEW="$KIT_FROM"; ref="local"
+  NEW="$KIT_FROM"; ref="${KIT_VERSION:-local}"
 else
   ref=$(curl -fsSL "https://api.github.com/repos/$SRC/releases/latest" 2>/dev/null \
     | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || echo main)
@@ -28,7 +33,8 @@ fi
 installed=$(cat "$KIT/.kit-version" 2>/dev/null || echo "unknown")
 
 # 2. Compare, file by file.
-files() { (cd "$1" && find . -type f ! -path './.git/*' ! -name .kit-version | sed 's|^\./||' | sort); }
+# bin/ holds the fetched binary, never a file of the kit's repo.
+files() { (cd "$1" && find . -type f ! -path './.git/*' ! -path './bin/*' ! -name .kit-version | sed 's|^\./||' | sort); }
 files "$KIT" > "$TMP/old.txt"; files "$NEW" > "$TMP/new.txt"
 {
   comm -13 "$TMP/old.txt" "$TMP/new.txt" | sed 's/^/added   /'
@@ -110,7 +116,13 @@ fi
 
 # 4. Apply: the old kit is kept, so going back is one move.
 backup="$KIT.bak-$(date +%Y%m%d-%H%M%S)"
-rm -rf "$KIT.new"; cp -R "$NEW" "$KIT.new"
+rm -rf "$KIT.new"; cp -R "$NEW" "$KIT.new"; rm -rf "$KIT.new/bin"
+# The new kit's binary, from its release: a mismatch with SHA256SUMS changes nothing.
+if [ -f "$KIT.new/install/squad-binary.sh" ] && ! bash "$KIT.new/install/squad-binary.sh" "$ref"; then
+  rm -rf "$KIT.new"
+  echo "update.sh: the squad binary of $ref was refused: nothing changed." >&2
+  exit 1
+fi
 mv "$KIT" "$backup"
 mv "$KIT.new" "$KIT"
 echo "$ref" > "$KIT/.kit-version"

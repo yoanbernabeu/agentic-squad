@@ -61,6 +61,29 @@ only some verbs):
 go test ./internal/forge/forgetest -run TestRecordContract -record -timeout 30m
 ```
 
+#### The binary on the servers
+
+`forge.py` hands every call over to `bin/squad` next to it (an argv list, its exit code passed
+through, its home set to that folder) when that file is there and starts; otherwise, and with `SQUAD_FORGE_PYTHON=1`, it runs
+its own code. render.py copies `<kit>/bin/squad` into each squad's home (and removes the home's
+when the kit has none). `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1`, so a binary you built in
+`bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the
+update with fake release files.
+
+A pushed `vX.Y.Z` tag runs `.github/workflows/release.yml`: `scripts/release-build.sh` builds
+`squad_<vX.Y.Z>_<os>_<arch>.tar.gz` for linux and darwin, amd64 and arm64 (CGO off, the version
+embedded: `squad version`), and `SHA256SUMS`; the workflow waits for the GitHub Release the
+release role creates after its tag (`forge.py release-create`), or creates one with a placeholder
+note after 10 minutes, and attaches the files, never touching the notes. A run that finds
+`SHA256SUMS` already attached does nothing. On the servers, `install/squad-binary.sh` (no Go
+needed) fetches the archive of the kit's version, checks it, and installs it in `<kit>/bin/squad`;
+`squad/update.sh apply` runs it for the new kit, and a mismatch stops the update. A release
+without binaries (before this) is not an error: the kit stays on Python.
+
+```sh
+scripts/release-build.sh v0.0.0 dist   # the release files, locally
+```
+
 Commits follow `type: subject` (feat, fix, docs, refactor, test, chore), in English, in the
 imperative, and reference the issue they close.
 

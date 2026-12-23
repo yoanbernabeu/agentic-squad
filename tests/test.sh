@@ -7,6 +7,10 @@
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+# The suite tests forge.py's own code: a squad binary built in bin/ (rendered into the homes)
+# never takes its calls over. tests/squad_binary.sh tests the handover, and
+# scripts/forge-parity.sh runs the suite on the binary.
+export SQUAD_FORGE_PYTHON=1
 pass=0; fail=0
 # In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
@@ -776,7 +780,7 @@ check "AC21 — pages separated by whitespace are parsed as one list" "rc ac21sp
 # tests/no_past_state.sh come after them, in this shell, last.
 T_SECTIONS="base owner_language bot_account update yq guard trailer_placement guard_merge comments
   close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
-  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install guardrails"
+  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install squad_binary guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
@@ -797,6 +801,7 @@ T_GROUPS=(
   "-base stale_lock"
   "-base release_queue"
   "gitlab_install"
+  "squad_binary"
   "base owner_language bot_account update yq"
   "-base guard trailer_placement guard_merge gitlab_guard"
 )

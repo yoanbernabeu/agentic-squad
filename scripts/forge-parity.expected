@@ -12,6 +12,11 @@
 #36 AC1 — forge.py runs [python3, <home>/deps.py, -R, o/r, 12] as an argv list, no shell
 #36 AC6 — control: the trust test is comments.py's own (widening TRUSTED there makes the CONTRIBUTOR comment count)
 #54 AC6 — forge.py runs [python3, <home>/owner.py, -R, o/r, 12] as an argv list, no shell
+# The handover to bin/squad (tests/squad_binary.sh): under parity every call already goes to the
+# binary, so a fake bin/squad in the home is never run.
+handover: forge.py runs 'bin/squad forge <same arguments>', its exit code passed through
+handover: the binary's home is forge.py's folder, whatever SQUAD_HOME said
+handover: on GitLab too
 # Derived: these pass only when every check before them passes, so the ones above make them fail.
 #33 AC13 — every check of tests/test.sh before this one passes
 #60 AC16 — every check run before this file passed
