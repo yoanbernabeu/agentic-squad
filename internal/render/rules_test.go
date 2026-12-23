@@ -171,7 +171,7 @@ func TestLockTimeoutGoesToStaleLocks(t *testing.T) {
 // The lock is taken before the bot starts (#41, #61, #71): every locking automation's precheck
 // is issue-take of its own input labels, never of a blocked, human-owned or needs-human topic,
 // with no pipe (its exit code is the precheck's). Triage feedback and the relay skip the same
-// topics; exactly nine prechecks name factory:blocked.
+// topics; exactly nine prechecks name factory:blocked, ten factory:needs-human.
 func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 	autos, names := automationsOf(t, renderText(t, minimal, ""))
 	f := "python3 " + goldenHome + "/forge.py "
@@ -193,14 +193,23 @@ func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 			t.Errorf("%s: precheck %v\nwant %s", name, autos[name], want)
 		}
 	}
-	blocked := 0
+	// Nine prechecks skip factory:blocked (the eight and Triage); ten name factory:needs-human
+	// (the eight, the relay and Stale locks), the relay alone after --with (#61 AC4).
+	blocked, waiting := 0, 0
 	for _, n := range names {
-		if strings.Contains(autos[n].Get("precheck").(string), "factory:blocked") {
+		pre := autos[n].Get("precheck").(string)
+		if strings.Contains(pre, "factory:blocked") {
 			blocked++
 		}
+		if strings.Contains(pre, "factory:needs-human") {
+			waiting++
+		}
+		if strings.Contains(pre, "--with factory:needs-human") != (n == "Relay human decisions") {
+			t.Errorf("%s: --with factory:needs-human in %s", n, pre)
+		}
 	}
-	if blocked != 9 {
-		t.Errorf("%d prechecks name factory:blocked, want 9", blocked)
+	if blocked != 9 || waiting != 10 {
+		t.Errorf("%d prechecks name factory:blocked, want 9; %d factory:needs-human, want 10", blocked, waiting)
 	}
 }
 
