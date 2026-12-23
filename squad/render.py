@@ -121,6 +121,80 @@ def check_owner_language(path, data):
              f"40 characters at most), got {value!r}")
 
 
+# paths.tests is a folder (a string, a prefix of the paths, as always) or a list of patterns, each
+# matched on the whole path by factory-guard: `*` and `?` match within one folder, a `**` folder any
+# number of folders, and a pattern ending in `/` everything under that folder. The guard refuses
+# the same patterns as check_tests: keep the two in step.
+GLOB_RULE = ("`*` and `?` match within one folder, a `**` folder any number of folders, "
+             "and a pattern ending in `/` everything under that folder")
+
+
+def pattern_problem(g):
+    """Why factory-guard cannot use g as a pattern of paths.tests, or None."""
+    if not isinstance(g, str):
+        return "it is not text"
+    if not g:
+        return "it is empty"
+    if g.startswith("/"):
+        return "it starts with /"
+    if any(ord(c) < 32 or ord(c) == 127 for c in g):
+        return "it holds a control character"
+    if any(c in "[]{}\\" for c in g):
+        return "it holds [ ] { } or \\ (only * ? and ** are special)"
+    if all(c in "*?/" for c in g):
+        return "it matches every path: it needs a character other than * ? and /"
+    segs = (g[:-1] if g.endswith("/") else g).split("/")
+    if "" in segs:
+        return "it has an empty folder name (//)"
+    if any("**" in x and x != "**" for x in segs):
+        return "** must be a whole folder name, as in **/x or x/**"
+    return None
+
+
+def check_tests(path, data):
+    """paths.tests: a folder or a non-empty list of patterns factory-guard can use."""
+    paths = data.get("paths") or {}
+    if not isinstance(paths, dict):
+        return
+    tests = paths.get("tests")
+    if isinstance(tests, dict):
+        fail(f"{path}: paths.tests must be a folder or a list of patterns, got {tests!r}")
+    if not isinstance(tests, list):
+        return
+    if not tests:
+        fail(f"{path}: paths.tests is an empty list: list at least one folder or pattern")
+    for g in tests:
+        why = pattern_problem(g)
+        if why:
+            fail(f"{path}: paths.tests has a pattern factory-guard cannot use, {g!r}: {why}")
+
+
+def example_of(g):
+    """A file a pattern of paths.tests matches, for the bots' examples."""
+    if g.endswith("/**"):
+        g = g[:-2]
+    if g.endswith("/"):
+        g += "a.sh"
+    return g.replace("**/", "").replace("*", "a").replace("?", "a")
+
+
+def tests_values(paths):
+    """The placeholders of the tests lane. A string reads as it always did."""
+    tests = paths.get("tests") or "tests/"
+    if not isinstance(tests, list):
+        return {"tests": tests, "tests_lane": f"`{tests}`", "tests_fixtures": f"`{tests}fixtures/`",
+                "tests_example": f"`{tests}a.sh`", "tests_rule": f"its path starts with `{tests}`"}
+    quoted = [f"`{g}`" for g in tests]
+    folder = next((g for g in tests if g.endswith("/") and not any(c in g for c in "*?")), "")
+    return {
+        "tests": ", ".join(tests),
+        "tests_lane": f"the tests lane ({', '.join(quoted)})",
+        "tests_fixtures": f"`{folder}fixtures/`" if folder else "a `fixtures/` folder of the tests lane",
+        "tests_example": f"`{example_of(folder or tests[0])}`",
+        "tests_rule": f"its path matches a pattern of the tests lane, {' or '.join(quoted)} ({GLOB_RULE})",
+    }
+
+
 def owner_language(p):
     """The language of the bots' messages to the owner in Orca: owner_language, else language."""
     value = p.get("owner_language")
@@ -335,6 +409,7 @@ def load_project(path):
     every_minutes_of(path, data)
     lock_timeout_hours_of(path, data)
     check_owner_language(path, data)
+    check_tests(path, data)
     check_roles(path, data)
     return data
 
@@ -425,7 +500,6 @@ def variables(p, clone, squad_home, kit):
         "agent": p["agent"],
         "model": p["model"],
         "specs": paths.get("specs") or "specs/",
-        "tests": paths.get("tests") or "tests/",
         "protected": ", ".join(f"`{x}`" for x in protected),
         "cmd_install": cmds.get("install") or "(none)",
         "cmd_check": cmds.get("check") or "(none)",
@@ -447,6 +521,7 @@ def variables(p, clone, squad_home, kit):
         "large_diff_lines": p.get("large_diff_lines", 1000),
         "lock_timeout_hours": lock_timeout_hours_of("project.yaml", p),
         "bot_name_prefix": f"{p['bot_prefix']}-" if p.get("bot_prefix") else "",
+        **tests_values(paths),
         **triggers(p),
         **forge,
     }

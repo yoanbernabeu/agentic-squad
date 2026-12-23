@@ -3,6 +3,42 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Added
+- `paths.tests` takes a list of folders and patterns, for tests that live next to the code, such
+  as Go's `_test.go` files: `[tests/, "**/*_test.go"]`. An item ending in `/` is a folder; any
+  other item is matched on the whole path, `*` and `?` within one folder name, a `**` folder
+  spanning any number of folders. The tests bot may change only what the list takes, the dev bot
+  none of it, and `factory-guard` holds both to it. A string reads as before, and a profile with
+  one renders byte for byte as before. A list that is empty, holds anything but text, or a pattern
+  the guard cannot use stops the render and fails every PR's guard check: a mistake never opens a
+  lane. See [Tests next to the code](docs/configuration.md#tests-next-to-the-code).
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+
+### Security
+- `factory-guard` matches each path as git stores it, not as git quotes it for display. Before, a
+  file whose name has an accented letter, a quote or a newline (`tests/café.sh`) did not start
+  with the tests folder once quoted: the dev bot could change it, and the tests bot could not.
+- `factory-guard` reads an empty `paths.tests` (`tests: ""`) as the default `tests/`, as render
+  always did. Before, it put every path in the tests lane, so the tests bot could change the code.
+- `factory-guard` fails when the base branch's `.factory/project.yaml` does not parse, or when
+  `paths.tests` is a mapping, instead of reading the lanes from what it got.
+
+### Upgrading
+- **Copy the new `templates/.github/workflows/factory-guard.yml` into your repo's
+  `.github/workflows/` (on GitLab, `templates/.gitlab/factory-guard.gitlab-ci.yml` into
+  `.gitlab/`), in its own PR, merged before you turn `paths.tests` into a list.** The guard runs
+  from your repo, not from the kit: "update" does not change it. A guard from before this release
+  reads a list as one folder with a strange name that no path starts with, so the tests bot can
+  change nothing and the dev bot may change every test. With a list written as `- item` lines it
+  is worse: the old guard's check of the dev bot breaks and lets it change anything, the specs and
+  the protected paths included. A repo that keeps a string needs nothing, but the new guard closes
+  the holes above.
+- A server must run this release before a profile with a list is synced: v0.29.0 renders a list as
+  Python's text of the list (`['tests/', '**/*_test.go']`) in every bot's instructions, and its own
+  check does not refuse it.
+
 ## [0.29.0] - 2026-12-23
 
 ### Added

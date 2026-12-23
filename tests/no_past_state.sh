@@ -253,14 +253,14 @@ check "#37 AC6 — control: all $nps_ctl6 history reads of the kit are caught, g
 # --- The rule in the instructions (AC8-AC12) --------------------------------------------------
 NPS_W=("the code before this change" "merge-base" "previous commit" "diff against main")
 T_SOUL="$KIT/squad/bots/tests/SOUL.md"; R_SOUL="$KIT/squad/bots/review/SOUL.md"
-check "#37 AC8 — squad/bots/tests/SOUL.md step 2 has a bullet with the rule, the frozen copy in {{tests}}fixtures/ and #30" \
-  "nps tests-soul '$T_SOUL' \"\${NPS_W[@]}\" 'frozen copy' '{{tests}}fixtures/' '$NPS_URL30' temporary"
+check "#37 AC8 — squad/bots/tests/SOUL.md step 2 has a bullet with the rule, the frozen copy in {{tests_fixtures}} and #30" \
+  "nps tests-soul '$T_SOUL' \"\${NPS_W[@]}\" 'frozen copy' '{{tests_fixtures}}' '$NPS_URL30' temporary"
 check "#37 AC8 — squad/bots/tests/SOUL.md still holds 'Factory-Role: tests' and 'test: add acceptance tests for #<n>'" \
   "grep -qF 'Factory-Role: tests' '$T_SOUL' && grep -qF 'test: add acceptance tests for #<n>' '$T_SOUL'"
 check "#37 AC9 — rendered bots/tests/SOUL.md names tests/fixtures/ and #30, no {{" \
   "grep -qF 'tests/fixtures/' '$TMP/out/bots/tests/SOUL.md' && grep -qF '$NPS_URL30' '$TMP/out/bots/tests/SOUL.md' && ! grep -qF '{{' '$TMP/out/bots/tests/SOUL.md'"
-check "#37 AC10 — squad/bots/review/SOUL.md Test integrity asks about the code before this change, {{tests}}fixtures/ and #30" \
-  "nps item '$R_SOUL' '2. **Test integrity**' \"\${NPS_W[@]}\" '{{tests}}fixtures/' '$NPS_URL30'"
+check "#37 AC10 — squad/bots/review/SOUL.md Test integrity asks about the code before this change, {{tests_fixtures}} and #30" \
+  "nps item '$R_SOUL' '2. **Test integrity**' \"\${NPS_W[@]}\" '{{tests_fixtures}}' '$NPS_URL30'"
 check "#37 AC10 — squad/bots/review/SOUL.md keeps its four checks, titles and order" "nps review-order '$R_SOUL'"
 check "#37 AC10 — rendered bots/review/SOUL.md names tests/fixtures/, no {{" \
   "grep -qF 'tests/fixtures/' '$TMP/out/bots/review/SOUL.md' && ! grep -qF '{{' '$TMP/out/bots/review/SOUL.md'"

@@ -137,6 +137,9 @@ func Load(path string, kit *Kit) (*Profile, error) {
 	if err := checkOwnerLanguage(path, data); err != nil {
 		return nil, err
 	}
+	if err := checkTests(path, data); err != nil {
+		return nil, err
+	}
 	if err := checkRoles(path, data, kit); err != nil {
 		return nil, err
 	}

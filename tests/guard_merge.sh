@@ -250,7 +250,7 @@ check "#48 AC11 — an old-git failure then a commit: a line for the later commi
 
 # --- AC12 ---------------------------------------------------------------------------------------
 check "#48 AC12 — ordinary commits still list their files with git diff-tree" \
-  "grep -qF 'git diff-tree --no-commit-id --name-only -r \"\$sha\"' '$GM/guard.orig.sh'"
+  "grep -qF 'git diff-tree --no-commit-id --name-only -r -z \"\$sha\"' '$GM/guard.orig.sh'"
 gm_base; gm_squad; gm_change tests/a.test.js squad dev; gm_sha; gm_run "$F"
 check "#48 AC12 — an ordinary out-of-lane commit still fails with the usual error" "rc1 && leaves dev && only_files tests/a.test.js"
 # Every factory-guard check of tests/test.sh ran and passed.

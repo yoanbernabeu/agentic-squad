@@ -57,12 +57,19 @@ type topicRepo struct {
 
 func newRepo(t *testing.T) *topicRepo {
 	t.Helper()
+	return newRepoWith(t, "tests/", "tests/a.sh", "src/a.sh", "src/b.sh", "src/c.sh", "specs/1-a.md", ".github/workflows/ci.yml")
+}
+
+// newRepoWith is newRepo with tests as the YAML value of paths.tests and these files at the
+// first commit.
+func newRepoWith(t *testing.T, tests string, files ...string) *topicRepo {
+	t.Helper()
 	r := &topicRepo{t: t, dir: filepath.Join(t.TempDir(), "r")}
 	r.guard = script(t, filepath.Dir(r.dir))
 	os.MkdirAll(r.dir, 0o755)
 	r.git("init", "-q", "-b", "main")
-	r.write(".factory/project.yaml", "paths:\n  specs: specs/\n  tests: tests/\n  protected: [.github/, .factory/]\n")
-	for _, f := range []string{"tests/a.sh", "src/a.sh", "src/b.sh", "src/c.sh", "specs/1-a.md", ".github/workflows/ci.yml"} {
+	r.write(".factory/project.yaml", "paths:\n  specs: specs/\n  tests: "+tests+"\n  protected: [.github/, .factory/]\n")
+	for _, f := range files {
 		r.write(f, "init\n")
 	}
 	r.base = r.commit("init", "")
@@ -144,13 +151,14 @@ func (r *topicRepo) mergeCommit(m, role string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
-// run runs the guard on the topic's PR range: exit code and output.
+// run runs the guard on the topic's PR range as GitHub Actions runs a `run:` step (bash -e), in
+// a UTF-8 locale: exit code and output.
 func (r *topicRepo) run() (int, string) {
 	r.t.Helper()
-	cmd := exec.Command("bash", "-c", r.guard)
+	cmd := exec.Command("bash", "-e", "-c", r.guard)
 	cmd.Dir = r.dir
 	cmd.Env = append(os.Environ(), "BASE="+r.base, "HEAD="+r.git("rev-parse", "HEAD"), "REF=factory/1-a", "BASE_REF=main",
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "LC_ALL=C.UTF-8")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if e, ok := err.(*exec.ExitError); ok {
