@@ -3,6 +3,37 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.27.0] - 2026-12-23
+
+### Added
+- Several release Go at once no longer make every other PR conflict and come back to you. When
+  you give a release Go, the gatekeeper records the commit you approved, on the issue and on the
+  PR ("Release Go recorded"). Release then ships one topic at a time, in the order of your Go,
+  and starts the next only once the previous one is merged and released. A topic whose turn has
+  not come says which topic it is waiting for. A topic waiting for you (`factory:needs-human`)
+  leaves the queue and comes back at its earlier Go time once you answer.
+  ([#77](https://github.com/yoanbernabeu/agentic-squad/issues/77))
+- A topic behind `main`, or whose head is no longer the commit you approved, goes back to dev
+  for the update from main (the same update as during development) instead of to you. It then
+  goes through CI, review and the gate again.
+- Your Go holds when only `main` came in. Review runs a mechanical comparison of the topic's own
+  diff, before and after the update, file by file, and posts it on the PR ("Release Go check").
+  When every file of the topic is the same and CI is green, the gatekeeper keeps your Go
+  ("Release Go holds", on the PR and the issue) and the topic goes back to release on its own.
+  Otherwise you are asked for a new Go, naming what differs: the files that changed, a commit
+  no check names, an approved commit no longer in the branch, or CI not green. A conflict
+  resolved in the topic's code, a code fix, or a fixture re-frozen during the update counts as
+  a change and needs a new Go.
+- New forge helper verb `release-queue`: lists the topics with a recorded release Go, in the
+  order of the Go. Works the same on GitHub and GitLab.
+
+### Notes
+- Nothing is merged while CI is not green, and what needs you does not change: a conflict in a
+  spec or a protected path, a changed check, the 2 hand-off limit of the update, and every rule
+  of your policy still come to you.
+- A release Go given before this version is released as before, outside the queue.
+- Upgrading: run "update" as usual. No new label, and nothing to change in `.factory/`.
+
 ## [0.26.0] - 2026-12-23
 
 ### Added
