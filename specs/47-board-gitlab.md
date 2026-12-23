@@ -11,17 +11,24 @@ met (#76 shipped in v0.25.0) and the Go was applied
 https://github.com/yoanbernabeu/agentic-squad/issues/47#issuecomment-7926602135).
 
 The issue's constraints bind this spec: the board reads the forge through the squad's own
-configuration (`forge.json`, written by `render.py` from the profile's `forge` key), **not a second
+configuration (`forge.json`, written by `squad render` from the profile's `forge` key), **not a second
 setting**; **no change for a GitHub squad**; the board stays experimental.
 
-The PO brief was written before #76 shipped. How the code is today (checked on `main` at `eda38b9`,
-v0.25.0), with the brief's stale points corrected:
+**Updated after the Go port (#59).** This spec was first approved at `2831884`, against `main` at
+`eda38b9` (v0.25.0). Since then #59 (v0.30.0) made the Go binary `squad` (`cmd/`, `internal/`) the
+kit's only implementation and removed the Python helper and the whole bash test suite. The spec now
+names the Go code and its Go tests. The product scope and the security mitigations are those
+approved.
+
+How the code is today (checked on `main` at `2ac27c1`, v0.31.0), with the brief's stale points
+corrected (it was written before #76 shipped):
 
 - **A GitLab squad can be installed now** (#76): `install/glab-install.sh` installs a pinned `glab`
-  on the server, `install/glab-login.sh` signs it in for the `orca` user (`glab auth login
-  --hostname <host[:port]> --stdin`, token stored by glab in `~/.config/glab-cli/config.yml`, mode
-  0600, scopes `api` and `write_repository`, role Developer). The brief said "`install/` has no
-  GitLab path" and "nobody can install a squad on GitLab yet": no longer true.
+  on the server (`/usr/local/bin/glab`), `install/glab-login.sh` signs it in for the `orca` user
+  (`glab auth login --hostname <host[:port]> --stdin`, token stored by glab in
+  `~/.config/glab-cli/config.yml`, mode 0600, scopes `api` and `write_repository`, role Developer).
+  The brief said "`install/` has no GitLab path" and "nobody can install a squad on GitLab yet": no
+  longer true.
 - `docs/configuration.md` no longer says "Only `github` … is supported": it has rows for
   `forge.type` (`github` or `gitlab`) and `forge.url` (`https://gitlab.com` or a self-hosted
   `https://<host>[:<port>][/<path>]`). The template `.factory/project.yaml` comment shows both forms.
@@ -31,28 +38,39 @@ v0.25.0), with the brief's stale points corrected:
   GitLab yet."; `README.md` "On GitLab" says "the squad board is GitHub only for now"; the install
   skill's step 8 has a `**GitLab.**` part saying the web board is not available yet (#47) and to
   skip the step.
-- `squad/forge_gitlab.py` reads GitLab with `glab api --hostname <host[:port]> <url>/api/v4/...`
-  (the full URL in every call, never glab's default host, no token of its own: glab's stored
-  sign-in for that host). A project is `projects/<path with every / as %2F>`; numbers are iids;
-  MR states map `opened`/`locked` → `OPEN`, `closed` → `CLOSED`, `merged` → `MERGED`.
-- The brief's evidence on the board still holds: `orca-board/src/worker.ts` reads GitHub with one
-  `gh api graphql` query (`QUERY`: `object(expression: "HEAD:.factory/project.yaml")`,
+- The forge helper is `squad forge`. Its GitLab adapter, `internal/forge/gitlab/gitlab.go`, reads
+  with `glab api --hostname <host[:port]> <url>/api/v4/...` (the full URL in every call, never
+  glab's default host, no token of its own: glab's stored sign-in for that host). A project is
+  `projects/<path with every / as %2F>` (`Project`); numbers are iids; `mrStates` maps
+  `opened`/`locked` → `OPEN`, `closed` → `CLOSED`, `merged` → `MERGED`.
+- `forge.json` sits in the squad's home on the server, written by `squad render`
+  (`internal/render`) and read by `LoadConfig` of `internal/forge/env.go`: it accepts only an
+  object with a known `type` (`github`, `gitlab`), a `url` (`https://github.com`, or one that
+  `GitLabURLOK` accepts) and no other key, and `squad forge` refuses to run without the file.
+- **The web board's install is Go**: `BoardWeb` in `internal/cli/boardweb.go` (`squad board-web`).
+  It builds the board, writes the systemd user unit with `Environment=BOARD_REPO=<repo>`, and never
+  reads `forge.json` today. `squad/board-web.sh` is only a shim that runs `<kit>/bin/squad
+  board-web`; the messages still start with `board-web.sh: `, and the foreman, the docs and
+  `squad apply` still call the shim by its path. `internal/cli/boardweb_test.go` runs `BoardWeb` on
+  squad homes that hold only `project.yaml` (no `forge.json`).
+- **The board itself was not ported**: `orca-board/` is the same on `2ac27c1` as on `eda38b9`, so
+  the brief's evidence on it still holds. `orca-board/src/worker.ts` reads GitHub with one `gh api
+  graphql` query (`QUERY`: `object(expression: "HEAD:.factory/project.yaml")`,
   `timelineItems(LABELED_EVENT)`, `closedByPullRequestsReferences`, `statusCheckRollup`) and the
   `bringIn` button runs `gh issue edit <n> --repo <repo> --add-label <label>`; `src/board.ts`
   (`buildBoard`) turns that GitHub answer (`GhAnswer`) into the board; `web/server.ts` runs the same
-  query with the server's `gh`, from `BOARD_REPO`, refused unless `isRepo` (`owner/name`);
-  `squad/board-web.sh` writes `Environment=BOARD_REPO=<repo>` into the systemd user unit. The panel's
-  only setting is the `repo` storage key, typed in a form labelled "GitHub repository" (placeholder
-  `owner/name`). `src/view.ts` opens only `https://github.com/` links (`safeUrl`) and says
-  `Cannot read GitHub.` on an error.
-- `forge.json` sits in the squad's home on the server (`render.py`); `forge.py` refuses to run
-  without it, but `squad/board-web.sh` never reads it today, and `tests/board_web.sh` renders squad
-  homes that hold only `project.yaml` (no `forge.json`).
+  query with the server's `gh`, from `BOARD_REPO`, refused unless `isRepo` (`owner/name`). The
+  panel's only setting is the `repo` storage key, typed in a form labelled "GitHub repository"
+  (placeholder `owner/name`). `src/view.ts` opens only `https://github.com/` links (`safeUrl`),
+  `src/panel.ts` repeats that test on a click, and an error page says `Cannot read GitHub.`
 - The foreman's SOUL (`squad/bots/foreman/SOUL.md`, "The web board") says "It reads GitHub with
-  this server's `gh`, the squad's own account." on every forge; #45's check AC22 keeps that line in
-  the GitLab render.
-- The board's own tests (`orca-board/src/*.test.ts`) run with `orca plugin test .`, not under
-  `tests/`, and the CI (`.github/workflows/ci.yml`) does not run them.
+  this server's `gh`, the squad's own account." on every forge; `TestGitLabRenderSpeaksGitLab`
+  (#45's AC22) lets that one line through in the GitLab render.
+- The board's own tests (`orca-board/src/*.test.ts`) run with `orca plugin test .`. The CI
+  (`.github/workflows/ci.yml`) still does not run them: its `kit` job runs the Go tests, its `site`
+  job builds the website.
+- This repo's tests lane is `tests/`, `**/*_test.go` and `**/testdata/` (`paths.tests`):
+  `orca-board/src/*.test.ts` is outside it, as it was at `eda38b9` (`tests/` alone).
 
 ## User story
 
@@ -70,9 +88,13 @@ Two places check them, both offline:
   cases in `worker.test.ts` and `view.test.ts`), run with `orca plugin test .` as the existing
   board tests, with `deps.gh` / a new `deps.glab` swapped for canned answers (no `glab`, `gh` or
   network is ever started) and GitLab API answers as fixtures in a new `src/gitlab-fixtures.ts`.
-- **The kit** (`squad/board-web.sh`, `web/server.ts` start-up, docs, skill, foreman SOUL): a new
-  section `tests/board_gitlab.sh`, added to `T_SECTIONS` and `T_GROUPS` of `tests/test.sh`, with
-  the stubs of `tests/board_web.sh` (node, npx, systemctl, tailscale) and a stub `glab`.
+  These files are outside the tests lane: factory-guard refuses them in a commit of the tests role,
+  so dev writes them, from the criteria. They check criteria 1, 2, 5-22 and 25.
+- **The kit** (`squad board-web`, docs, skill, foreman SOUL): Go tests, run by `go test ./...` and
+  the CI, written by the tests role. Criteria 3, 23 and 24, and the texts of 26-28 and 30: a new
+  `internal/cli/boardweb_gitlab_test.go`, on `boardWorld` of `boardweb_test.go` (temporary HOME,
+  fake node, npx, systemctl and tailscale) with a stub `glab` added to its `PATH`, and `kitRoot(t)`
+  for the texts. Criteria 4 and 29: `internal/render`.
 
 "The fixture instance" is `https://gitlab.example.com:8443/gitlab`, host `gitlab.example.com:8443`,
 project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpoint>`" is the argv
@@ -81,7 +103,7 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 ### GitHub stays as it is
 
 1. **Given** the change, **when** `orca plugin test .` runs in `orca-board/`, **then**
-   `src/board.test.ts`, `src/view.test.ts` and `src/worker.test.ts` of `main` at `eda38b9` pass
+   `src/board.test.ts`, `src/view.test.ts` and `src/worker.test.ts` of `main` at `2ac27c1` pass
    **unchanged** (every test of those files on `main` is still there, word for word; the new
    GitLab cases are added after them, and `src/fixtures.ts` is unchanged).
 2. **Given** a worker whose stored `repo` is `acme/shop` and a `deps.gh` that answers the
@@ -90,16 +112,17 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
    query=<QUERY> -f owner=acme -f name=shop -f support=support`, and `issue edit <n> --repo
    acme/shop --add-label <label>`), `QUERY` is byte for byte the string of `main`, `deps.glab` is
    never called, and the answer holds **no** `forge` key.
-3. **Given** `squad/board-web.sh install` for a squad home holding `project.yaml` (`repo:
-   acme/shop`) and either no `forge.json` or `forge.json` = `{"type": "github", "url":
+3. **Given** `squad board-web install` (`BoardWeb`) for a squad home holding `project.yaml`
+   (`repo: acme/shop`) and either no `forge.json` or `forge.json` = `{"type": "github", "url":
    "https://github.com"}`, **when** it runs, **then** the unit file it writes is byte for byte the
-   one `main`'s `board-web.sh` writes for the same home (compared with a frozen copy
-   `tests/fixtures/board-web.before-47.sh`, taken once from `main` at `eda38b9`), it holds no
-   `BOARD_FORGE` line, and every check of `tests/board_web.sh` passes unchanged.
-4. **Given** the example and template profiles rendered with `squad/render.py`, **when** the
-   foreman's `SOUL.md` is read, **then** the render is byte for byte as before (the existing
-   snapshots `render.before-54`, `render.before-38.sha256` and `45-github-render.*` pass unchanged),
-   so the GitHub line "It reads GitHub with this server's `gh`, the squad's own account." stays.
+   one `main` writes for the same home, which `TestBoardWebListensOnTheTailnetAddressOnly` of
+   `internal/cli/boardweb_test.go` spells out in full; it holds no `BOARD_FORGE` line; the calls
+   it makes are those of `main`; and every `TestBoardWeb...` test of that file passes unchanged.
+4. **Given** the GitHub reference profiles (`default`, which is the template, `roles` and
+   `prefixed`) rendered by `internal/render`, **when** `TestRenderMatchesTheGoldenFiles` runs,
+   **then** their subtests pass with `internal/render/testdata/golden/{default,roles,prefixed}/`
+   unchanged, so the GitHub line "It reads GitHub with this server's `gh`, the squad's own
+   account." stays, byte for byte.
 
 ### The GitLab reader (pure: `src/gitlab.ts`)
 
@@ -127,7 +150,7 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 7. **Given** a topic's `closed_by` answer of 0, 1 or 2 merge requests, **when** the reader picks
    one, **then** it takes the first with `state` `opened` or `locked`, else the first `merged`,
    else the first one, as `buildBoard` picks a GitHub PR, and reads the details of that one only:
-   `state` → `OPEN`/`CLOSED`/`MERGED` (#45's `MR_STATES`), `draft` → `isDraft`,
+   `state` → `OPEN`/`CLOSED`/`MERGED` (as `mrStates` of `internal/forge/gitlab/gitlab.go`), `draft` → `isDraft`,
    `head_pipeline.status` → `statusCheckRollup.state`: `success` → `SUCCESS`; `failed` and
    `canceled` → `FAILURE`; `created`, `waiting_for_resource`, `preparing`, `pending`, `running`,
    `scheduled`, `canceling`, `manual` and `skipped` → `PENDING`; no `head_pipeline` → `null`. Its
@@ -165,8 +188,8 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 12. **Given** a GitLab project address, **when** it is read, **then** a trailing `/`, a trailing
     `.git` and everything from `/-/` on are removed (`https://gitlab.example.com:8443/gitlab/acme/sub/shop/-/issues/`
     → `https://gitlab.example.com:8443/gitlab/acme/sub/shop`), and the result is refused (same
-    message as criterion 11) when its instance part fails `gitlab_url_ok`'s rule (`http://`, a user,
-    a query, a fragment, port 0 or 65536, a space) or when it has fewer than two path parts after
+    message as criterion 11) when its instance part fails the rule of `GitLabURLOK`
+    (`internal/forge/env.go`; `http://`, a user, a query, a fragment, port 0 or 65536, a space) or when it has fewer than two path parts after
     the host, or a part that is empty, `.`, `..`, starts with `-` or does not match `[\w.-]+`.
 13. **Given** the normalised address `https://<host>[:<port>]/<p1>/…/<pn>`, **when** the worker
     finds the project, **then** it tries the instance `https://<host>[:<port>]` with the project
@@ -261,33 +284,36 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 ### The web board on GitLab
 
 23. **Given** a squad home with `project.yaml` (`repo: acme/sub/shop`) and `forge.json` =
-    `{"type": "gitlab", "url": "https://gitlab.example.com:8443/gitlab"}`, and a stub `glab` first
-    in `PATH`, **when** `board-web.sh install` runs, **then** it exits 0 and the unit holds the
-    lines of the GitHub unit plus, right after `Environment=BOARD_REPO=acme/sub/shop`, exactly
+    `{"type": "gitlab", "url": "https://gitlab.example.com:8443/gitlab"}`, and a stub `glab` in
+    `PATH`, **when** `board-web install` runs, **then** it exits 0 and the unit holds the lines of
+    the GitHub unit plus, right after `Environment=BOARD_REPO=acme/sub/shop`, exactly
     `Environment=BOARD_FORGE=gitlab` and
     `Environment=BOARD_FORGE_URL=https://gitlab.example.com:8443/gitlab`; `refresh` rewrites the
-    unit from `forge.json` again (a changed url reaches the unit on the next sync).
-24. **Given** a squad home whose `forge.json` is not valid JSON, has an unknown `type`, or is
-    GitLab with a url `gitlab_url_ok` (the kit's `squad/forge.py`) refuses, **when**
-    `board-web.sh install` or `refresh` runs, **then** it exits 1 with one stderr line starting
-    `board-web.sh: ` naming `forge.json`, and a board already installed stays as it was (files and
-    unit unchanged). **Given** GitLab and no `glab` in `PATH`, **then** it exits 3 with
-    `board-web.sh: the GitLab CLI (glab) is needed on the server (install/glab-install.sh)`.
-    That line, and every other new mention of `glab` in `squad/board-web.sh` (messages, comments,
-    the lookup, written `command -v glab`, unquoted), passes `tests/gitlab_backend.sh`'s check
-    "#45 AC21 — no direct glab in squad/ (but forge_gitlab.py) nor in the GitHub and GitLab
-    renders" unchanged: no `glab` followed by a space and a lower-case letter, no `"glab"` or
-    `'glab'` (pattern ``(?<![\w.-])glab [a-z]|"glab"|'glab'``). `board-web.sh` never runs `glab`
-    itself: it only looks for it.
+    unit from `forge.json` again (a changed url reaches the unit on the next sync). The stub `glab`
+    is never run: `board-web` only looks for it, with `lookPath`, as it does for node and npx.
+24. **Given** a squad home whose `forge.json` is there but refused by `LoadConfig` of
+    `internal/forge/env.go` (not valid JSON, an unknown `type`, GitLab with a url `GitLabURLOK`
+    refuses…), **when** `board-web install` runs, or `refresh` on an installed board, **then** it
+    exits 1 with one stderr line, `board-web.sh: ` followed by that error, which names the file
+    (for example `board-web.sh: <home>/forge.json is not valid JSON`), nothing is built or
+    started, and a board already installed stays as it was (files and unit unchanged). Only an
+    absent `forge.json` means GitHub (criterion 3). **Given** GitLab and no `glab` in `PATH`,
+    **then** it exits 3 with `board-web.sh: the GitLab CLI (glab) is needed on the server
+    (install/glab-install.sh)` on one line, and nothing changes either. `status`, `remove`, and
+    `refresh` when no board is installed (exit 0, no output), do not read `forge.json` and behave
+    as on `main`.
 25. **Given** `web/server.ts`, **when** it starts with `BOARD_FORGE=gitlab`, **then** it accepts
     `BOARD_REPO` as a GitLab path (criterion 12's part rule, two parts or more) and
     `BOARD_FORGE_URL` passing the same URL rule, reads with the shared GitLab reader through
     `glab` (criterion 17's lookup) and serves `{state: 'ok', …, forge: {type: 'gitlab', url}}` in
     `/board.json` and `/events`; with a bad value it exits 2 with `Set BOARD_REPO=group/project and
     BOARD_FORGE_URL=https://<host>[:<port>][/<path>]`. Without `BOARD_FORGE` it behaves as on
-    `main` (`isRepo`, `gh`, the same message). It does not read the profile's `forge` key again:
-    `forge.json` is already the squad's configuration. Checked by running the start-up code with
-    the environment and a stub `glab`, or by a test of its exported start-up function.
+    `main` (`isRepo`, `gh`, the message `Set BOARD_REPO=owner/name`). It does not read the
+    profile's `forge` key again: `forge.json` is already the squad's configuration. Checked in
+    `src/gitlab.test.ts` through the exported functions `server.ts` calls for its start-up
+    (environment in; settings, or the message and exit code 2, out) and its GitLab read, with a
+    canned `glab`: they live in a file with no side effect on import, since `server.ts` listens as
+    soon as it is imported.
 
 ### Docs, skill and foreman
 
@@ -303,20 +329,24 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
     and `README.md` "On GitLab", **when** they are read, **then** none says the board is GitHub
     only or not available on GitLab; the manual-setup bullet says the squad board works on GitLab
     and links `squad-board.md#on-gitlab`; `orca-board/README.md` names `glab` next to `gh`.
-28. **Given** the install skill's step 8, **when** it is read, **then** its `**GitLab.**` part
+28. **Given** the install skill's step 8 (`.claude/skills/install-squad/SKILL.md`), **when** it is read, **then** its `**GitLab.**` part
     offers the web board with the same `board-web.sh install` command as the GitHub text, and says
-    the server's `glab` (step 5) is what it reads with; the GitHub text of step 8 is unchanged and
-    #76's AC4 (frozen skill lines, in order) still passes.
-29. **Given** a GitLab profile rendered with `render.py`, **when** the foreman's `SOUL.md` is read,
-    **then** its web board paragraph says ``It reads GitLab with this server's `glab`, the squad's
-    own account.`` and no line of any GitLab-rendered SOUL contains `GitHub` (#45 AC22, without its
-    exception for the board line); the source line uses `{{forge_name}}` and `{{forge_cli}}`, so the
-    GitHub render is unchanged (criterion 4).
-30. **Given** every file this change adds or edits, **when** it is grepped, **then** none holds a
-    line starting with `depends on` (any case, #35 AC29), no GitLab token (`glpat-`), and the
-    plugin manifest keeps `"execution": "trusted-worker"`, the same `capabilities`, and a name
-    that still holds `(experimental)`; its `description` names both the GitHub CLI and the GitLab
-    CLI, and its `version` is raised (`0.4.0`).
+    the server's `glab` (step 5) is what it reads with; the GitHub text of step 8 (from its
+    heading to the `**GitLab.**` part) is, word for word, the one of `main` at `2ac27c1`.
+29. **Given** the GitLab reference profile rendered by `internal/render`, **when** the foreman's
+    `SOUL.md` is read, **then** its web board paragraph says ``It reads GitLab with this server's
+    `glab`, the squad's own account.`` and no line of any GitLab-rendered SOUL contains `GitHub`
+    (#45 AC22, without its exception for the board line); the source line uses `{{forge_name}}`
+    and `{{forge_cli}}`, which `forgeValues` of `internal/render/render.go` already gives, so the
+    GitHub render is unchanged (criterion 4). Checked by `TestGitLabRenderSpeaksGitLab` and the
+    GitLab golden files (see "Existing checks changed").
+30. **Given** every file this change adds or edits outside `specs/` and the tests lane, **when** it
+    is grepped, **then** none holds a
+    line starting with `depends on` (any case, after spaces or a bullet: the squad reads such a
+    line as a dependency), no GitLab token (`glpat-`), and the plugin manifest keeps `"execution":
+    "trusted-worker"`, the same `capabilities`, and a name that still holds `(experimental)`; its
+    `description` names both the GitHub CLI and the GitLab CLI, and its `version` is raised
+    (`0.4.0`).
 
 ## Out of scope
 
@@ -334,35 +364,37 @@ project `acme/sub/shop`, encoded `acme%2Fsub%2Fshop`. A GitLab call "for `<endpo
 
 ## Existing checks changed
 
-- `tests/gitlab_install.sh`, check "AC32a — step 8: a GitLab part says the web board is not
-  available yet on GitLab (#47)" (added by #76): contradicted on purpose. Step 8's GitLab part now
-  offers the web board (criterion 28). It becomes a check that the GitLab part names `glab` and
-  offers `board-web.sh install`.
-- `tests/gitlab_install.sh`, check "AC32a — step 8: that GitLab part does not offer board-web.sh
-  install" (added by #76): contradicted on purpose, for the same reason; removed (the GitLab part
-  now offers it).
-- `tests/gitlab_install.sh`, check "AC34 — manual setup differences: the squad board is GitHub only
-  (#47)" (added by #76): its claim is contradicted on purpose (criterion 27). Its condition (a
-  paragraph naming `board` and `#47`) may still pass, but its name and intent become false: it
-  becomes "the squad board works on GitLab" (a paragraph naming `board`, `GitLab` and
-  `squad-board.md#on-gitlab`).
-- `tests/gitlab_backend.sh`, check "#45 AC22 — GitLab render: no SOUL line contains GitHub but the
-  foreman's web board line, which stays" (added by #45), and its helper `neutral.py`'s
-  `assert board in txt["foreman"]` with `GL_BOARD`: contradicted on purpose. The GitLab render's
-  foreman line now says GitLab and `glab` (criterion 29), so the exception and the assert go; the
-  check becomes "no SOUL line contains GitHub" and the foreman's line is checked by criterion 29.
+- `internal/render/protocol_test.go`, `TestGitLabRenderSpeaksGitLab` (#45's AC22, ported to Go by
+  #59): it lets a line naming `GitHub` through when it is the foreman's and holds "squad board".
+  Contradicted on purpose: that line now says GitLab and `glab` (criterion 29). The exception goes
+  (and the words "but the foreman's board line, which reads the board's own source" of its
+  comment), no SOUL line may name `GitHub`, and the test gains the foreman's new sentence.
+- `internal/render/testdata/golden/gitlab/bots/foreman/SOUL.md`, read by
+  `TestRenderMatchesTheGoldenFiles`, subtest `gitlab` (added by #59): the frozen render holds the
+  sentence that changes. Its line 52 takes the sentence of criterion 29; no other line and no other
+  golden file changes.
 
-`tests/gitlab_backend.sh`, check "#45 AC21 — no direct glab in squad/ (but forge_gitlab.py) nor in
-the GitHub and GitLab renders" (added by #45), is **not** changed: it scans `squad/board-web.sh`
-too, and every `glab` mention this topic adds there passes it (criterion 24); the foreman's GitLab
-line of criterion 29 (`` `glab`, ``) passes it as well.
+**Not changed, but the new text must pass them:**
 
-`tests/fixtures/files.sha256` (`install/bootstrap.sh`, `install/gh-login.sh`, `templates/.github/`),
-`github-install.before-76.sha256`, `skill.before-76.md` and the render snapshots are not touched:
-this topic changes none of those files, and the GitHub render stays byte for byte (criterion 4).
-`orca-board/src/*.test.ts` are not under `tests/`; criterion 1 keeps them unchanged. A new frozen
-copy is added, `tests/fixtures/board-web.before-47.sh` (criterion 3), which changes no existing
-check.
+- `internal/render/protocol_test.go`, `TestRuleEveryForgeActionGoesThroughTheHelper` (#33, #45 AC21,
+  #77 AC19): no file under `squad/` runs `glab` (`runsGlab`) and no rendered instruction calls `gh`,
+  `glab` or an API directly (`directForgeCall`). The foreman's new line (`` `glab`, ``) passes both.
+  `internal/cli/boardweb.go` is not under `squad/`, and `squad/board-web.sh` does not change.
+- `internal/cli/boardweb_test.go`, every `TestBoardWeb...` (criterion 3). Among them,
+  `TestBoardWebListensOnTheTailnetAddressOnly` reads the source of `web/server.ts`: the request
+  handler still starts with the `fromTailnet` check, then `GET` only, and the lines
+  `const host = process.env.BOARD_HOST ?? '127.0.0.1'` and `.listen(port, host, ` stay as written.
+  `TestBoardWebRefreshesOnlyAnInstalledBoard` wants a silent `refresh` when nothing is installed
+  (criterion 24).
+- `internal/cli/handover_test.go`, `TestShimsHandOverToTheBinary`, and `internal/cli/apply_test.go`:
+  the shim, the `no squad rendered` message and `apply`'s board refresh do not change.
+- The checksums `internal/guard/testdata/pinned.sha256` and `tests/fixtures/files.sha256`: this topic
+  changes none of the files they pin.
+- `orca-board/src/*.test.ts`: criterion 1 keeps them (outside the tests lane).
+
+The checks of #76 on the skill's step 8 and on the manual setup (AC32a, AC34, AC4), which the first
+version of this spec listed, went with the bash suite: no test on `main` reads those texts, and the
+new checks of criteria 27 and 28 take their place.
 
 ## Technical impact
 
@@ -371,7 +403,7 @@ check.
   calls of criteria 6-10 and answers a `GhAnswer` (the shape `buildBoard` already reads), so
   `board.ts` and its GitHub path stay as they are. Also the address rules (criteria 11-13), the
   candidate search, and the profile's `forge` reader (criterion 14: block and one-line forms, no
-  YAML library). Pagination as `forge_gitlab.py`: `per_page=100&page=n`, stop under 100 items.
+  YAML library). Pagination as `internal/forge/gitlab`: `per_page=100&page=n`, stop under 100 items.
 - **`src/worker.ts`**: `deps.glab` next to `deps.gh`; `repo.set` / `board()` branch on the stored
   value (criteria 11, 20); GitLab error messages (criterion 16); `issues.bringIn` through a `PUT`
   on GitLab (criterion 19); the `track` key of a GitLab project is its address (criterion 18). The
@@ -387,35 +419,44 @@ check.
   (criterion 22), so GitLab links open in the panel and GitHub ones behave as today.
 - **`web/server.ts`**: `BOARD_FORGE` / `BOARD_FORGE_URL`, the GitLab reader through `glab`
   (criterion 25).
-- **`squad/board-web.sh`**: reads `$OUT/forge.json` (absent → GitHub, as today; invalid →
-  criterion 24), checks a GitLab url with `gitlab_url_ok` from `$KIT/squad/forge.py`, requires
-  `glab` on GitLab, and adds the two `Environment=` lines on GitLab only.
+- **`internal/cli/boardweb.go`** (`BoardWeb`): reads `<home>/forge.json` with
+  `forge.Env.LoadConfig` (absent → GitHub, as today; refused → criterion 24), which already checks a
+  GitLab url with `GitLabURLOK`; requires `glab` on GitLab; adds the two `Environment=` lines on
+  GitLab only. Its comment and the help of `board-web` in **`cmd/squad/main.go`** add `glab` to what
+  exit code 3 means and `forge.json` to exit code 1. **`squad/board-web.sh`**, the shim, is
+  unchanged.
 - **How the panel authenticates (PO question 2)**: with **`glab` signed in on the owner's
-  computer**, as the panel uses `gh` today and as `forge_gitlab.py` uses glab on the server
+  computer**, as the panel uses `gh` today and as `squad forge` uses glab on the server
   (`glab api --hostname <host[:port]> <full URL>`, the token never in argv). Reason: #76 made `glab`
   the squad's GitLab CLI and documented `glab auth login --hostname`; the panel already runs the
   owner's own forge CLI with the owner's own account, so this needs no token in the plugin, no new
   capability and no new setting. The web board uses the server's glab, signed in by
   `glab-login.sh` (#76), as it uses the server's `gh` today.
 - **Where the panel learns the forge (PO question 3)**: from the squad's own configuration, the
-  `forge` key of the project's `.factory/project.yaml`, which is what `render.py` writes
+  `forge` key of the project's `.factory/project.yaml`, which is what `squad render` writes
   `forge.json` from. `forge.json` itself lives on the server and the panel runs on the owner's
   computer, so the panel cannot read it; the profile is in the project, which the panel reads
   anyway (it already reads `support_label` there). The owner types the project's **address** in
   the existing repo field (no new field, no stored forge): it only locates the project; the board
   shows it only when the profile's `forge` says the same type and url (criterion 14), and says so
-  otherwise. The web board, on the server, reads `forge.json` itself through `board-web.sh`.
+  otherwise. The web board, on the server, gets it from `forge.json` through `squad board-web`.
 - **Stored data**: the panel's `repo` key may now hold a GitLab address (a string, as before);
   `track` keeps `{repo, positions, moves}`, keyed by that address on GitLab. A stored `owner/name`
   is read as before. `forge.json` and the profile's `forge` key keep #45's format; no new key.
 - **Docs and texts**: `docs/squad-board.md` (`## On GitLab`), `docs/manual-setup.md`,
   `docs/quick-start.md`, `README.md`, `orca-board/README.md`, `orca-board/orca-plugin.json`
   (description, version 0.4.0), the install skill's step 8 GitLab part,
-  `squad/bots/foreman/SOUL.md` (one line through `{{forge_name}}` / `{{forge_cli}}`). No new docs
-  page, so `site/src/data/site.mjs` is unchanged.
-- **Tests**: `orca-board/src/gitlab.test.ts`, `src/gitlab-fixtures.ts`, new cases in
-  `worker.test.ts` and `view.test.ts`; `tests/board_gitlab.sh` (in `T_SECTIONS` / `T_GROUPS`),
-  `tests/fixtures/board-web.before-47.sh`; the checks of "Existing checks changed".
+  `squad/bots/foreman/SOUL.md` (one line through `{{forge_name}}` / `{{forge_cli}}`), and an entry
+  under `## [Unreleased]` of `CHANGELOG.md`. No new docs page, so `site/src/data/site.mjs` is
+  unchanged.
+- **Tests**: in the tests lane, `internal/cli/boardweb_gitlab_test.go` (new) and the two files of
+  "Existing checks changed"; outside it, written by dev, `orca-board/src/gitlab.test.ts`,
+  `src/gitlab-fixtures.ts`, and new cases in `worker.test.ts` and `view.test.ts`.
+- **Size outside the tests lane**, estimated: about 1,450 lines added or removed. Code: about 535
+  (`gitlab.ts` 300, `worker.ts` 110, `web/server.ts` 45, `boardweb.go` 45, `view.ts` 25, the rest
+  10). Docs, skill, manifest and changelog: about 90. The board's own tests and fixtures: about 830,
+  which count because `*.test.ts` is not in `paths.tests`. That is clearly above the squad's aim of
+  500, with or without those tests: see "Open questions".
 - **Dependencies**: **no new runtime dependency.** The panel uses `glab` on the owner's computer
   only for a GitLab project (as it needs `gh` for a GitHub repo); the server's `glab` is #76's.
   No npm package, no YAML library in the plugin.
@@ -426,8 +467,9 @@ check.
 
 ## Risks
 
-- **`self-change`**: the PR changes `squad/board-web.sh`, the foreman's SOUL, the install skill,
-  the plugin and `tests/`: a human reads the diff.
+- **`self-change`**: the PR changes the foreman's SOUL (`squad/`) and the install skill
+  (`.claude/skills/`), and the code behind `squad/board-web.sh` on every server
+  (`internal/cli/boardweb.go`): a human reads the diff.
 - **`security`**: the panel runs the owner's `glab` with the owner's account and may add a label
   (bring-in); the web board runs the squad's glab token on the server, read-only. Mitigations: no
   token in the plugin, argv, storage or logs (criterion 10); the web board stays tailnet-only and
@@ -439,13 +481,33 @@ check.
   question on a topic already waiting. Unchanged from GitHub, noted.
 - **`user-data`**: the panel's `repo` key and `track` gain a GitLab form; existing GitHub values
   are read as before (criterion 20). `forge.json` and the profile keep their format.
-- **`large-diff`**: a new reader, worker and server branches, `board-web.sh`, docs and two test
-  suites; it may pass 1000 lines and wait for the owner.
-- The orca-board tests are not run by CI (`ci.yml` runs `tests/test.sh` only): the PR must show
-  the output of `orca plugin test .`. Unchanged gap, made more visible by this topic.
+- **`large-diff`**: a new reader, worker and server branches, `boardweb.go`, docs and the board's
+  tests: about 1,450 lines outside the tests lane, above the 1,000 of `large_diff_lines`. The PR
+  waits for the owner, unless the cut of "Open questions" is taken.
+- The orca-board tests are not run by CI (`ci.yml` runs the Go tests and the site build only): the PR
+  must show the output of `orca plugin test .`. They are also outside the tests lane, so dev writes
+  both the code and the tests of criteria 1, 2, 5-22 and 25, with no failing test from the tests role
+  first: review compares them with the criteria one by one. Unchanged gaps, made more visible by this
+  topic.
 - Untested by the fakes, to check by hand on a real GitLab project before release (Yoan's GitLab
   test project from #76): the exact answers of `closed_by`, `resource_label_events` and `diffs` on
   the pinned instance version, a path-prefixed self-hosted instance, and the time a refresh takes
   with many topics (many `glab` processes).
 
 ## Open questions
+
+1. **Ship this in two topics?** The approved scope is about 1,450 lines outside the tests lane
+   (about 625 of code and docs, about 830 of board tests), against an aim of 500. Proposed cut:
+   - **Here, the web board on GitLab**: the GitLab reader (criteria 5-10, with 9 and 10 read through
+     the server's `glab`), the `forge` field and the links through `openableUrl`, in the view and in
+     the panel's click handler (15, 21, 22, without the welcome form), `glab`'s lookup (17), the
+     server and `squad board-web` (23-25), GitHub unchanged (1-4), and their docs, skill step and
+     foreman line (26-30, for the web board only; the docs say the Orca panel is still GitHub only).
+     About 370 lines of code and docs, plus about 490 of board tests.
+   - **Its own topic, the Orca panel on GitLab**: the typed address, the search for the project and
+     the check of the profile's `forge` (11-14), the sign-in messages (16), the status bar, the
+     notifications, the bring-in buttons and the stored address (18-20), the welcome form (21) and
+     the panel's docs. About 255 lines of code and docs, plus about 340 of board tests.
+
+   Yes: this spec is cut to the first piece, and the second becomes a new topic, waiting for this one.
+   No: the whole approved scope ships here, as written above.
