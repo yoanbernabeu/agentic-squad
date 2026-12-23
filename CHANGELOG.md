@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-24
+
 ### Added
 - `squad/update.sh check` prints the link to the new version's release notes when an update is
   available. There is no link when the new kit has no release version (`vX.Y.Z`) or `KIT_SOURCE`
