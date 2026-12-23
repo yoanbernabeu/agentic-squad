@@ -3,10 +3,13 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/yoanbernabeu/agentic-squad/internal/forge/forgetest"
+	"github.com/yoanbernabeu/agentic-squad/internal/render"
 )
 
 // The factory protocol: the rules that keep the squad safe, one test per rule, on both forges
@@ -272,4 +275,51 @@ func TestIssuePartReadsOnlyTrustedBodies(t *testing.T) {
 		env.Fake.On("gh api repos/o/r/issues/12", forgetest.Answer{Out: fmt.Sprintf(`{"number": 12, "labels": [], "author_association": %q, "body": %q}`, assoc, marker)})
 		expect(t, env, run(env, "issue-part", "-R", "o/r", "12"), 0, want, "")
 	}
+}
+
+// Release queue (#77 AC6): release works on the head of the queue only. With the commands of the
+// rendered "One release at a time": the topic taken for release (#78) now waits for a human, so
+// release gives its lock back and claims the head of the queue (#80), the oldest Go; a topic on
+// its way back through the gate (#81) waits its turn.
+func TestRuleReleaseTakesTheHeadOfTheQueue(t *testing.T) {
+	kit := &render.Kit{Dir: kitRoot(t)}
+	proj := filepath.Join(kitRoot(t), "templates")
+	p, err := render.Load(filepath.Join(proj, ".factory", "project.yaml"), kit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "home")
+	if _, err := kit.Render(p, render.Options{Project: proj, Out: out, Kit: "/kit", Clone: "/clone", HomeAs: "/h"}); err != nil {
+		t.Fatal(err)
+	}
+	soul := readFile(t, out+"/bots/release/SOUL.md")
+	one := soul[strings.Index(soul, "## One release at a time"):]
+	var cmds [][]string
+	for _, re := range []string{"release-queue [^`]*", `issue-labels -R \S+ <t> --remove factory:in-progress`, "issue-claim -R \\S+ <h> [^`]*"} {
+		m := regexp.MustCompile("`python3 /h/forge.py (" + re + ")`").FindStringSubmatch(one)
+		if m == nil {
+			t.Fatalf("One release at a time has no `%s`", re)
+		}
+		c := strings.NewReplacer("your-org/your-repo", "o/r", "<t>", "78", "<h>", "80").Replace(m[1])
+		cmds = append(cmds, strings.Fields(c))
+	}
+	env := forgetest.NewEnv(t, forgetest.GitHubJSON)
+	head := strings.Repeat("a", 40)
+	env.Fake.On("gh issue list -R o/r --state open --limit 1000 --json number,labels,body", forgetest.Answer{Out: `[
+		{"number": 78, "labels": [{"name": "factory:ready-to-release"}, {"name": "factory:needs-human"}, {"name": "factory:in-progress"}]},
+		{"number": 80, "labels": [{"name": "factory:ready-to-release"}]},
+		{"number": 81, "labels": [{"name": "factory:gate"}]}]`})
+	for n, at := range map[int]string{78: "2026-12-01T09:00:00Z", 80: "2026-12-01T10:00:00Z", 81: "2026-12-01T11:00:00Z"} {
+		env.Fake.On(fmt.Sprintf("gh api --paginate repos/o/r/issues/%d/comments", n),
+			forgetest.Answer{Out: "[" + ghComment(n, "o", "OWNER", at, "<!-- factory:release-go head="+head+" -->") + "]"})
+	}
+	onGitHub.state(env.Fake, 80, true, "factory:ready-to-release")
+	onGitHub.edit(env.Fake)
+	expect(t, env, run(env, cmds[0]...), 0, "#80 2026-12-01T10:00:00Z "+head+" factory:ready-to-release\n#81 2026-12-01T11:00:00Z "+head+" factory:gate\n", "")
+	for _, c := range cmds[1:] {
+		if rc := run(env, c...); rc != 0 {
+			t.Errorf("%q: exit %d, %s", c, rc, env.ErrBuf.String())
+		}
+	}
+	same(t, onGitHub.edits(env.Fake), "78 -factory:in-progress", "80 +factory:in-progress")
 }

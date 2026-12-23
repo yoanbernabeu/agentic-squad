@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -258,4 +259,69 @@ func TestRuleIssueSplitHoldsClaimLock(t *testing.T) {
 	}
 	release()
 	expect(t, env, <-done, 5, "", "forge: issue-split: refused: #10 is not open\n")
+}
+
+// handEdit is the command docs/troubleshooting.md gives to take a number out of taken.json by
+// hand (#41 AC28), for home and n.
+func handEdit(t *testing.T, home, n string) *exec.Cmd {
+	t.Helper()
+	doc := readFile(t, kitRoot(t)+"/docs/troubleshooting.md")
+	i := strings.Index(doc, "## A bot stops with `forge: issue-taken: cannot read #<n>`")
+	if i < 0 {
+		t.Fatal("docs/troubleshooting.md has no entry for issue-taken's cannot read")
+	}
+	entry := doc[i:]
+	j := strings.Index(entry, "```sh\n")
+	if j < 0 {
+		t.Fatal("the entry has no sh block")
+	}
+	line := strings.SplitN(entry[j+6:], "\n", 2)[0]
+	if !strings.HasPrefix(line, "flock <home>/claim.lock ") {
+		t.Fatalf("the hand edit does not hold claim.lock: %s", line)
+	}
+	return exec.Command("bash", "-c", strings.NewReplacer("<home>", home, "<n>", n).Replace(line))
+}
+
+// Claim and lock (#41 AC28): the documented hand edit of taken.json holds claim.lock, as the
+// forge helper's verbs do, removes the number from every list, keeps the rest in order and the
+// file's mode, and issue-taken reads the result.
+func TestRuleTheDocumentedHandEditOfTheQueueHoldsClaimLock(t *testing.T) {
+	env := forgetest.NewEnv(t, forgetest.GitHubJSON)
+	q := env.Home + "/taken.json"
+	os.WriteFile(q, []byte(`{"factory:ready-for-dev": [7, 9], "x": [7]}`), 0o600)
+	if out, err := handEdit(t, env.Home, "7").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	raw, _ := os.ReadFile(q)
+	info, _ := os.Stat(q)
+	if string(raw) != `{"factory:ready-for-dev": [9], "x": []}` || info.Mode().Perm() != 0o600 {
+		t.Errorf("taken.json: %s, mode %v", raw, info.Mode().Perm())
+	}
+	onGitHub.state(env.Fake, 9, true, "factory:ready-for-dev", "factory:in-progress")
+	expect(t, env, run(env, "issue-taken", "-R", "o/r", "--any", "factory:ready-for-dev", "--lock", "factory:in-progress"), 0, "#9 factory:ready-for-dev\n", "")
+
+	// While another process holds claim.lock, the command waits for it.
+	os.WriteFile(q, []byte(`{"factory:ready-for-dev": [7]}`), 0o600)
+	release := holdClaimLock(t, env.Home)
+	cmd := handEdit(t, env.Home, "7")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-done:
+		t.Fatal("the hand edit ran while another process held claim.lock")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if raw, _ := os.ReadFile(q); string(raw) != `{"factory:ready-for-dev": [7]}` {
+		t.Errorf("taken.json changed under the lock: %s", raw)
+	}
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(q); string(raw) != `{"factory:ready-for-dev": []}` {
+		t.Errorf("taken.json after the lock: %s", raw)
+	}
 }

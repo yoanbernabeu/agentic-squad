@@ -103,8 +103,13 @@ this one to a later one. The web board stays bound to the Tailscale address and 
 `TestBoardWebListensOnTheTailnetAddressOnly` holds the unit, the address and the server's gate.
 
 What a rendered home says (prechecks, labels, SOULs) is checked in Go, in `internal/render`: the
-golden files, and rules tests such as `TestEveryLockingPrecheckTakesItsTopic`. A new bash check
-in `tests/*.sh` is for what Go does not own yet: a scenario across bots, a shell script, a doc.
+golden files, and rules tests such as `TestEveryLockingPrecheckTakesItsTopic`. Each protocol rule
+of the squad (claim and lock, needs-human / blocked / human-owned, the relay of Go and No-go,
+trusted authors, `Depends on`, stale locks, the release queue) has a test named `TestRule...`
+there or in `internal/cli`; the merge guard (the `factory-guard` workflow, run in throwaway repos)
+is tested in `internal/guard` (it needs yq v4, and skips without it outside CI), with the files it pins in `internal/guard/testdata/pinned.sha256`.
+A new bash check in `tests/*.sh` is for what Go does not own yet: a scenario across bots, a shell
+script, a doc.
 
 `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1` (and the variables above), so a binary you built in
 `bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the

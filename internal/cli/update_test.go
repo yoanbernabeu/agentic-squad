@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -92,6 +93,34 @@ func TestUpdateUpToDate(t *testing.T) {
 		if tree(t, filepath.Dir(kit)) != before {
 			t.Errorf("%s changed something", mode)
 		}
+	}
+}
+
+// Python leaves squad/__pycache__/*.pyc in the installed kit when the kit runs: right after an
+// update, check still says UP TO DATE, in Go and in update.sh, whatever a cache holds and where.
+func TestUpdateCheckIgnoresPythonCaches(t *testing.T) {
+	const up = "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: local\nUP TO DATE: nothing to update.\n"
+	w, kit, newKit := updateWorld(t)
+	writeFile(t, kit+"/squad/__pycache__/forge.cpython-312.pyc", "compiled\n")
+	writeFile(t, kit+"/squad/__pycache__/render.cpython-312.pyc", "compiled\n")
+	writeFile(t, kit+"/tests/guardrails/__pycache__/check.cpython-312.pyc", "compiled\n")
+	writeFile(t, newKit+"/squad/__pycache__/forge.cpython-311.pyc", "other\n")
+	if rc := Update(w.sys(), kit, []string{"check"}); rc != 0 || w.stdout.String() != up {
+		t.Errorf("squad update: rc %d, stdout %q, stderr %q", rc, w.stdout.String(), w.stderr.String())
+	}
+	mustWrite(t, kit+"/squad/update.sh", readFile(t, filepath.Join(kitRoot(t), "squad", "update.sh")), 0o755)
+	writeFile(t, newKit+"/squad/update.sh", readFile(t, filepath.Join(kitRoot(t), "squad", "update.sh")))
+	cmd := exec.Command("bash", kit+"/squad/update.sh", "check")
+	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "SQUAD_UPDATE_SHELL=1", "KIT_FROM="+newKit)
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != up {
+		t.Errorf("update.sh: %v, output %q", err, out)
+	}
+	// A real change next to a cache is still reported.
+	writeFile(t, newKit+"/squad/FLOW.md", "flow 2\n")
+	cmd = exec.Command("bash", kit+"/squad/update.sh", "check")
+	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "SQUAD_UPDATE_SHELL=1", "KIT_FROM="+newKit)
+	if out, _ := cmd.CombinedOutput(); !strings.Contains(string(out), "- changed squad/FLOW.md") || strings.Contains(string(out), "pycache") {
+		t.Errorf("update.sh, a change: %s", out)
 	}
 }
 

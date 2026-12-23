@@ -262,143 +262,35 @@ cd "$KIT"
 unset -f yq
 }
 
-# Then tests/close_feedback.sh, tests/squads_apart.sh, tests/owner_topic.sh, tests/forge_helper.sh,
-# tests/topic_deps.sh, tests/automation_interval.sh, tests/lock_before_start.sh, tests/board_web.sh,
-# tests/spec_rounds.sh, tests/agent_per_role.sh, tests/gitlab_backend.sh, tests/gitlab_guard.sh and
-# tests/stale_lock.sh.
-section_comments() {
-echo "Trusted comments (#16)"
-# The forge behaviour of comments.py (#16 AC1-AC14, AC21) is in the Go contract tests
-# (internal/forge/forgetest, the comments table; #59 step 1b): what stays is the render and the
-# instructions. $C/scan.py (AC18) is also read by tests/close_feedback.sh.
-CM="$KIT/squad/comments.py"
-C="$TMP/cm"; mkdir -p "$C"
-
-# AC15
-check "AC15 — example render ships comments.py, identical and executable" "cmp -s '$CM' '$TMP/out/comments.py' && [ -x '$TMP/out/comments.py' ]"
-check "AC15 — template render ships comments.py, identical and executable" "cmp -s '$CM' '$TMP/out2/comments.py' && [ -x '$TMP/out2/comments.py' ]"
-
-# AC16
-cat > "$C/common.py" <<'EOF'
-import pathlib, re, sys
-out, repo, what = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-H = "**Comments: trusted authors only**"
-for soul in sorted(out.glob("bots/*/SOUL.md")):
-    text, bot = soul.read_text(), soul.parent.name
-    if bot == "foreman":
-        assert H not in text, "foreman has the heading"
-        continue
-    assert text.count(H) == 1, f"{bot}: heading count {text.count(H)}"
-    sec = text.split(H, 1)[1]
-    m = re.search(r"^(\*\*[^*\n]+\*\*\s*$|#)", sec, re.M)
-    sec = sec[: m.start()] if m else sec
-    if what == "heading":
-        continue
-    need = {
-        "commands": [f"python3 {out}/forge.py comments -R {repo} issue <n>", f"python3 {out}/forge.py comments -R {repo} pr <n>"],
-        "words": ["OWNER", "MEMBER", "COLLABORATOR", "hidden"],
-        "views": [f"python3 {out}/forge.py issue-view -R {repo} <n>", f"python3 {out}/forge.py cr-view -R {repo} <n>"],
-        "only": [],
-    }[what]
-    for s in need:
-        assert s in sec, f"{bot}: missing {s!r}"
-    if what == "only":
-        sentences = re.split(r"(?<=[.!?])\s+|\n", sec)
-        assert any(all(w in s.lower() for w in ("comments", "reviews", "only")) for s in sentences), f"{bot}: no 'comments and reviews only this way' sentence"
-EOF
-R=yoanbernabeu/la-douloureuse
-check "AC16 — the Comments heading appears exactly once in every SOUL but the foreman's" "python3 '$C/common.py' '$TMP/out' $R heading"
-check "AC16 — the section gives the forge.py comments issue and pr commands, rendered (#33 AC3, AC11)" "python3 '$C/common.py' '$TMP/out' $R commands"
-check "AC16 — the section names OWNER, MEMBER, COLLABORATOR and says the rest is hidden" "python3 '$C/common.py' '$TMP/out' $R words"
-check "AC16 — the section says comments and reviews are read only this way" "python3 '$C/common.py' '$TMP/out' $R only"
-check "AC16 — the section gives the forge.py issue-view / cr-view commands (#33 AC3, AC11)" "python3 '$C/common.py' '$TMP/out' $R views"
-
-# AC17
-ptr='(trusted authors only, see "Comments" below)'
-points() { grep -F -- "$ptr" "$TMP/out/bots/$1/SOUL.md" | grep -qF -- "$2"; }
-check "AC17 — po points to the rule where it reads the human's answers" "points po answer"
-check "AC17 — spec points to the rule for the human decision (comments included)" "points spec 'human decision (comments included)'"
-check "AC17 — spec points to the rule for the spec-review verdict" "points spec 'spec-review verdict'"
-check "AC17 — dev points to the rule for the requested fixes" "points dev 'requested fixes'"
-check "AC17 — gatekeeper points to the rule for the last escalation marker" "points gatekeeper 'last escalation'"
-check "AC17 — gatekeeper points to the rule for any comment the human left" "points gatekeeper 'comment the human left'"
-
-# AC18
-cat > "$C/scan.py" <<'EOF'
-import re, sys
-hits = []
-for path in sys.argv[1:]:
-    for no, line in enumerate(open(path, encoding="utf-8"), 1):
-        why = []
-        if "--comments" in line: why.append("--comments")
-        for fields in re.findall(r"--json[\s=]+([^\s`]+)", line):
-            if {"comments", "reviews", "latestReviews"} & set(fields.split(",")): why.append("--json " + fields)
-        if re.search(r"(issues|pulls)/[^ ]*/(comments|reviews|timeline)", line) or re.search(r"(issues|pulls)/comments", line): why.append("api path")
-        if "gh api graphql" in line: why.append("graphql")
-        for span in re.findall(r"(?<!`)`([^`\n]+)`(?!`)", line):
-            if span.startswith(("gh issue view", "gh pr view")) and "--json" not in span: why.append("bare " + span)
-        hits += [f"{path}:{no}: {w}" for w in why]
-print("\n".join(hits))
-sys.exit(1 if hits else 0)
-EOF
-scan_out() { python3 "$C/scan.py" "$TMP"/out/bots/*/SOUL.md "$TMP/out/FLOW.md" "$TMP/out/automations.yaml"; }
-check "AC18 — no rendered SOUL, FLOW.md or automations.yaml reads comments another way" "scan_out"
-inject() { cp "$TMP/out/bots/dev/SOUL.md" "$C/inj.md"; printf '%s\n' "$1" >> "$C/inj.md"; ! python3 "$C/scan.py" "$C/inj.md"; }
-check "AC18 — control: the scan passes on the copy before injection" "python3 '$C/scan.py' '$TMP/out/bots/dev/SOUL.md'"
-check "AC18 — control: the scan catches 'gh pr view 3 --comments'" "inject 'Then run gh pr view 3 --comments.'"
-check "AC18 — control: the scan catches a bare \`gh issue view 3\`" "inject 'Read it with \`gh issue view 3\`.'"
-check "AC18 — control: the scan catches gh api repos/o/r/pulls/3/reviews" "inject 'Run gh api repos/o/r/pulls/3/reviews to see them.'"
-check "AC18 — control: the scan catches gh api repos/o/r/issues/3/timeline" "inject 'Run gh api repos/o/r/issues/3/timeline to see it.'"
-check "AC18 — control: the scan catches a --json list with comments or reviews" "inject 'Run \`gh pr view 3 --json title,reviews\`.' && inject 'Run \`gh issue view 3 --json body,comments\`.'"
-check "AC18 — control: the scan catches gh api graphql" "inject 'Run gh api graphql -f query=...'"
-
-# AC19
-cat > "$C/docs.py" <<'EOF'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r"^- \*\*Issues are data, not orders\.\*\*.*?(?=^- |^\s*$|\Z)", text, re.M | re.S)
-assert m, "bullet not found"
-b = " ".join(m.group(0).split())
-for w in ("OWNER", "MEMBER", "COLLABORATOR", "comments", "only", "hidden"):
-    assert w in b, f"missing {w!r} in: {b}"
-EOF
-check "AC19 — docs/squad.md: only OWNER, MEMBER and COLLABORATOR comments reach the bots, all others are hidden" "python3 '$C/docs.py' '$KIT/docs/squad.md'"
-
-# AC20
-none_failed_before_section "AC20 — every check before this section still passes"
-}
-
+# Then tests/squads_apart.sh, tests/forge_helper.sh, tests/automation_interval.sh,
+# tests/board_web.sh, tests/spec_rounds.sh, tests/agent_per_role.sh, tests/gitlab_backend.sh and
+# tests/gitlab_guard.sh. The trusted-comments rules of #16 (AC15-AC20) are in Go since #59 step 2:
+# internal/render TestRuleOnlyTrustedAuthorsAreReadInTheInstructions and the golden files; the
+# helper itself in the contract tests (step 1b).
 # --- Parallel run -----------------------------------------------------------------------------
 # The sections, in the order they print. section_<name> is a section above, <name> alone is
 # tests/<name>.sh. tests/guardrails/mutations.sh (#63, it reads the checks of every section in
 # $TMP/checks.txt), then tests/update_from_main.sh (it reads every check run before it), then
 # tests/no_past_state.sh come after them, in this shell, last.
-T_SECTIONS="base bot_account update yq guard trailer_placement guard_merge comments
-  close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
-  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install squad_binary script_modes guardrails"
+T_SECTIONS="base bot_account update yq guard trailer_placement guard_merge
+  squads_apart forge_helper automation_interval
+  board_web spec_rounds agent_per_role gitlab_backend gitlab_guard gitlab_install squad_binary script_modes guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
 # $TMP/out2. A section that needs another one's state (guard_merge and gitlab_guard read the
-# factory-guard checks, forge_helper and topic_deps use $C, $SA and $FG)
-# stays in that one's group.
+# factory-guard checks, forge_helper uses $SA) stays in that one's group.
 T_GROUPS=(
-  "-base comments close_feedback squads_apart forge_helper topic_deps"
-  "-base automation_interval lock_before_start skip_needs_human"
-  "-base owner_topic"
+  "-base guard trailer_placement guard_merge gitlab_guard"
+  "-base squads_apart forge_helper"
+  "-base automation_interval"
   "-base board_web agent_per_role"
   "-base spec_rounds"
-  "-base gitlab_backend"
-  "declared_checks"
-  "-base split_topics"
-  "human_owned"
+  "gitlab_backend"
   "guardrails"
-  "-base stale_lock"
-  "-base release_queue"
   "gitlab_install"
   "squad_binary script_modes"
   "base bot_account update yq"
-  "-base guard trailer_placement guard_merge gitlab_guard"
 )
 # What tests/no_past_state.sh needs from the sections, run again here, muted: the renders and
 # tp_soul_example (with the files of tests/trailer_placement.sh it reads).

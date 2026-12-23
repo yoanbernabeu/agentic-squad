@@ -239,3 +239,27 @@ func TestOwnerTopicsBadValuesWriteNothing(t *testing.T) {
 		}
 	}
 }
+
+// On, the PO skips the Go only on the forge's own word, after the brief: issue-owner-topic runs
+// after steps 1 to 4 and before the one-command handover to spec, only an exact `yes` with S or
+// M, a Go, no question and no other rule skips it, and every other case goes on with step 5
+// (#54 AC9-AC12).
+func TestOwnerTopicsSkipTheGoOnlyOnTheForgesWord(t *testing.T) {
+	po := collapse(read(t, otOK(t, str(otPolicy(t, "key", "true"))), "bots", "po", "SOUL.md"))
+	f := "python3 /home/orca/.squad/forge.py "
+	check := "`" + f + "issue-owner-topic -R your-org/your-repo <n>`"
+	hand := "`" + f + "issue-labels -R your-org/your-repo <n> --remove factory:intake,factory:in-progress --add factory:ready-for-spec`"
+	blocked := "`" + f + "issue-labels -R your-org/your-repo <n> --remove factory:intake,factory:in-progress,factory:blocked --add factory:ready-for-spec`"
+	after, c, h := strings.Index(po, "After posting the brief (steps 1 to 4, unchanged), and only then"), strings.Index(po, check), strings.Index(po, hand)
+	if after < 0 || c < after || h < c || !strings.Contains(po, blocked) {
+		t.Errorf("the check, then the handover, after the brief: %d %d %d", after, c, h)
+	}
+	for _, w := range []string{"exited 0 and printed exactly `yes` (one line, nothing else)", "**Size** is S or M", "your recommendation is Go",
+		"no question for Alex", "and no other rule applies", "with no \"Needs a human\" comment, no `factory:needs-human` and no \"Needs you\" in Orca",
+		"In every other case (the command printed `no`, failed, or printed anything else; size L; a No-go; any question; any other rule), go on with step 5 as today",
+		"Never add, remove or ask anyone to add `owner:topic`"} {
+		if !strings.Contains(po, w) {
+			t.Errorf("the PO lacks %q", w)
+		}
+	}
+}
