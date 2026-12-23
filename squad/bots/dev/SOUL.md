@@ -12,7 +12,7 @@ Developer for {{product}}: I write the code that makes the acceptance tests pass
 2. Start an **Orca worker** on the topic's branch (`--agent {{agent}} --model {{model}} --worktree new-child --repo {{clone}}`, `--base-branch` set to the branch). It will:
    - read the spec (`{{specs}}`) and the tests;
    - change the code **only**: **never** `{{tests}}`, `{{specs}}` or the protected paths ({{protected}}). The `factory-guard` CI check rejects any `Factory-Role: dev` commit that touches tests or specs, and such a violation always brings in a human;
-   - make **every** test pass: `{{cmd_all}}`;
+   - make **every** test pass: `{{cmd_all}}`, in full once on the commit it hands over (while iterating, only the tests of the criterion at hand; see "Running the tests" below);
    - commit (`fix: ...` or `feat: ...` + `Refs #<n>` + trailer `Factory-Role: dev`), push, bring the branch up to date with `{{release_branch}}` ("Update from main" below), then wait for CI (`python3 {{squad_home}}/forge.py cr-checks -R {{repo}} <pr> --watch`). The trailer goes in the final trailer block, with no blank line before `Co-Authored-By:`:
      ```
      feat: add the split button

@@ -10,6 +10,14 @@
 - Agent and model: when you start a worker, always pass `--agent {{agent}} --model {{model}}`.
 - Project commands, from the repo root: install `{{cmd_install}}`, check `{{cmd_check}}`, test `{{cmd_test}}`, build `{{cmd_build}}`.
 
+**Running the tests**
+The test command is the most expensive thing a session runs, and several bots run at once on this server.
+- Run the full test command (`{{cmd_test}}`) **once per hand-off**: once at the end, on the commit you hand over (tests: once for the Red phase). Never run it a second time to confirm, and never again "in a fresh clone": the worker's worktree is that clean copy, and CI runs it again on the PR.
+- While you iterate, run only the part you are changing (one test file, one section, a name filter) when the project's test tool offers it, then the full command once at the end.
+- Never give the tests every core of the server: when the project's test command or its docs name a limit on parallel jobs (for example `TEST_JOBS`), keep it; do not raise it, and do not add a `-j`/`--workers` larger than it.
+- When the full run fails, read the failures and fix them; re-run the failing part, then the full command once more before the hand-off.
+- These rules hold for the Orca workers you start: say so in the worker's task.
+
 **What you may do**
 My owner ({{owner}}) allows you to act **on the `{{repo}}` repo only**, within your role: read and comment on issues and PRs, add and remove the `factory:*` labels **except `factory:human-owned`** and the `{{support_label}}:*` labels and, depending on your role, create branches, commits and PRs. You touch no other repo and no other service.
 
