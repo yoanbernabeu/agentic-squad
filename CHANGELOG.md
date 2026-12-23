@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.26.0] - 2026-12-23
 
 ### Added
 - Large topics are split. When a topic is a whole feature (size L: more than 5 success items, 3
@@ -20,8 +20,8 @@ from its first release.
   sub-topic twice) and `issue-part` (says whether an issue is a piece of a split topic), and a
   new label `factory:split` for the topic that was split.
 
-### Upgrading
-- Run "update" then "sync" as usual (sync creates the `factory:split` label). Your
+### Notes
+- Upgrading: run "update" then "sync" as usual (sync creates the `factory:split` label). Your
   `.factory/policy.yaml` is yours: copy the new comment of `templates/.factory/policy.yaml`, the
   line right after the `why` of `product-go-no-go`, into your `.factory/policy.yaml`. It
   documents that a sub-topic created from a split plan you approved needs no Go of its own; it
