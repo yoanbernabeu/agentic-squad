@@ -20,7 +20,7 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 |---|---|---|
 | 2.1 | 🤖 | Copy `templates/.factory/` to the root of your repo and fill in `project.yaml`. Edit `policy.yaml` if you like. |
 | 2.2 | 🤖 | Copy `templates/.github/workflows/factory-guard.yml` and `templates/.github/ISSUE_TEMPLATE/` into your repo's `.github/`. |
-| 2.3 | 🤖 | Check the profile renders: `uv run --no-project --with pyyaml python3 squad/render.py --project <your-clone> --out /tmp/squad`. |
+| 2.3 | 🤖 | Check the profile renders, in your kit clone: `bin/squad render --project <your-clone> --out /tmp/squad`. Get `bin/squad` first with `go build -o bin/squad ./cmd/squad` (Go installed), or `bash install/squad-binary.sh $(git describe --tags --abbrev=0)` (the latest release's binary, checked against its `SHA256SUMS`). |
 | 2.4 | ✋ | Commit and merge to the default branch. The squad reads `.factory/` from there. |
 
 ## 3. The server

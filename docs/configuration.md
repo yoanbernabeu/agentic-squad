@@ -35,7 +35,7 @@ bots' instructions again from the kit and your files, and updates the automation
 | `toolchain.node` | Installs this Node.js major version on the server. |
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
-| `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `forge.py`, rendered into the squad's home with a `forge.json`; any other value stops the render. |
+| `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `squad forge` (`<home>/bin/squad`), with the `forge.json` rendered into the squad's home; any other value stops the render. |
 | `forge.type` | `github` or `gitlab`. On GitLab, see [Manual setup, On GitLab](manual-setup.md#on-gitlab). |
 | `forge.url` | The instance URL. For `github`, only `https://github.com`. For `gitlab`, `https://gitlab.com` or a self-hosted `https://<host>[:<port>][/<path>]`: https only, no trailing `/`, no user, query or fragment. |
 

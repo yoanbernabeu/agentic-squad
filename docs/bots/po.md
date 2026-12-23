@@ -79,11 +79,11 @@ every other case it asks you, as usual, and says which condition kept the decisi
 `human:no-go` to the issue: the gatekeeper closes it as not planned, with its PR, as for any
 No-go. `human:no-go` alone is not picked up on a topic that is past intake.
 
-**How sure the check is.** The bots are never told to add `owner:topic`, and `forge.py` refuses
+**How sure the check is.** The bots are never told to add `owner:topic`, and the forge helper refuses
 to add it, in any letter case. With a dedicated bot account (#26), a label a bot adds shows the
 bot's login, so the check tells your act apart from a bot's for certain: if you turn the key on,
 use one. With your own token, the forge records you as the author of whatever the bots do, so
-the check relies on the bots not adding the label outside `forge.py`.
+the check relies on the bots not adding the label outside the forge helper.
 
 ## Large topics
 
