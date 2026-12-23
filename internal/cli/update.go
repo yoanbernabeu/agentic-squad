@@ -19,6 +19,13 @@ import (
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
 )
 
+// The two conditions of check's "Release notes:" line: a source that is a GitHub owner/repo, and
+// a release version (the rule of install/squad-binary.sh). Anything else has no release page.
+var (
+	githubSource   = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
+	releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+)
+
 // Update is squad/update.sh: `check` compares the installed kit (kit) with the latest version
 // and changes nothing; `apply` replaces the installed kit with it, keeping a backup next to it,
 // and fetches the new kit's binary with the new kit's own install/squad-binary.sh. Both refuse
@@ -179,7 +186,11 @@ func Update(s *Sys, kit string, args []string) int {
 		return 3
 	}
 	if mode == "check" {
-		fmt.Fprintln(s.Stdout, "\nUPDATE AVAILABLE: run 'update.sh apply' to install it.")
+		fmt.Fprintln(s.Stdout)
+		if githubSource.MatchString(src) && releaseVersion.MatchString(ref) {
+			fmt.Fprintf(s.Stdout, "Release notes: https://github.com/%s/releases/tag/%s\n", src, ref)
+		}
+		fmt.Fprintln(s.Stdout, "UPDATE AVAILABLE: run 'update.sh apply' to install it.")
 		return 0
 	}
 

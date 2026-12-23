@@ -5,6 +5,12 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- `squad/update.sh check` prints the link to the new version's release notes, just before
+  `UPDATE AVAILABLE`. There is no link when the new kit has no release version (`vX.Y.Z`) or
+  `KIT_SOURCE` is not a GitHub `owner/repo`.
+  ([#99](https://github.com/yoanbernabeu/agentic-squad/issues/99))
+
 ## [0.30.0] - 2026-12-24
 
 ### Added
