@@ -28,10 +28,12 @@ import (
 // KIT_FROM    a folder holding the new kit, instead of downloading it
 // KIT_VERSION with KIT_FROM, the release that folder holds (default: local)
 //
-// The new kit is reached only through what every kit has had since the binary exists, and what
-// older kits' update.sh call too: squad/render.py (the check) and install/squad-binary.sh (the
-// binary). The running binary is never written: the installed kit, this binary included, is
-// moved aside whole (the backup), so it keeps running until it exits.
+// The new kit is reached only through its install/squad-binary.sh (its binary, from its release)
+// and that binary's `render --source <kit> --project <clone> --out <dir> --kit <kit>`: later kits
+// keep both. (Kits v0.28.0 to v0.29.x reach a new kit through its squad/render.py instead, which
+// hands over to the same binary.) No Python is run. The running binary is never written: the
+// installed kit, this binary included, is moved aside whole (the backup), so it keeps running
+// until it exits.
 func Update(s *Sys, kit string, args []string) int {
 	mode := "check"
 	if len(args) > 0 {
@@ -114,39 +116,15 @@ func Update(s *Sys, kit string, args []string) int {
 		}
 	}
 
-	// 3. The new kit must render the profile of every squad on this server, or one would break
-	//    on its next sync.
-	blocked := false
-	var foremen []string
-	for i, home := range s.squads() {
-		foremen = append(foremen, squadInfo(home, "foreman"))
-		b, _ := os.ReadFile(home + "/clone")
-		clone := chomp(string(b))
-		if clone == "" {
-			continue
-		}
-		var errb bytes.Buffer
-		argv := []string{"python3", newKit + "/squad/render.py", "--project", clone, "--out", fmt.Sprintf("%s/render-%d", tmp, i+1), "--kit", kit}
-		rc, err := s.Run.Run(argv, nil, io.Discard, &errb)
-		if err != nil {
-			errb.WriteString(notStarted("python3", err) + "\n")
-		}
-		if err != nil || rc != 0 {
-			fmt.Fprintf(s.Stdout, "\nBLOCKED: the new kit cannot render the squad in %s (%s). Fix its .factory/ first:\n%s\n", home, squadInfo(home, "repo"), chomp(errb.String()))
-			blocked = true
-		}
+	// 3. The new kit, staged: kit.new for apply, a temporary copy for check. Its bin/ is never
+	//    taken from the new kit's folder: the binary comes from the new kit's release, through its
+	//    own install/squad-binary.sh, checked against SHA256SUMS. A refused archive, or no binary
+	//    (no release version, a release without one, an unsupported platform, a failed
+	//    download), stops here: nothing changed.
+	staged := tmp + "/stage"
+	if mode == "apply" {
+		staged = kit + ".new"
 	}
-	if blocked {
-		return 3
-	}
-	if mode == "check" {
-		fmt.Fprintln(s.Stdout, "\nUPDATE AVAILABLE: run 'update.sh apply' to install it.")
-		return 0
-	}
-
-	// 4. Apply: the old kit is kept, so going back is one move.
-	backup := kit + ".bak-" + s.Now().Format("20060102-150405")
-	staged := kit + ".new"
 	if err := os.RemoveAll(staged); err != nil {
 		fmt.Fprintf(s.Stderr, "update.sh: %s\n", err)
 		return 1
@@ -160,18 +138,53 @@ func Update(s *Sys, kit string, args []string) int {
 		fmt.Fprintf(s.Stderr, "update.sh: %s\n", err)
 		return 1
 	}
-	// The new kit's binary, from its release: a mismatch with SHA256SUMS changes nothing.
-	if isFile(staged + "/install/squad-binary.sh") {
-		rc, err := s.Run.Run([]string{"bash", staged + "/install/squad-binary.sh", ref}, nil, s.Stdout, s.Stderr)
+	fetchOut := s.Stdout
+	if mode == "check" {
+		fetchOut = io.Discard // where a check put the binary is of no interest
+	}
+	rc, err := s.Run.Run([]string{"bash", staged + "/install/squad-binary.sh", ref}, nil, fetchOut, s.Stderr)
+	if err != nil || rc != 0 {
+		if err != nil {
+			fmt.Fprintln(s.Stderr, notStarted("bash", err))
+		}
+		os.RemoveAll(staged)
+		fmt.Fprintf(s.Stderr, "update.sh: the squad binary of %s was refused: nothing changed.\n", ref)
+		return 1
+	}
+
+	// 4. The new kit must render the profile of every squad on this server, or one would break
+	//    on its next sync: its own binary renders each squad's clone, as a render would.
+	blocked := false
+	var foremen []string
+	for i, home := range s.squads() {
+		foremen = append(foremen, squadInfo(home, "foreman"))
+		b, _ := os.ReadFile(home + "/clone")
+		clone := chomp(string(b))
+		if clone == "" {
+			continue
+		}
+		var errb bytes.Buffer
+		argv := []string{staged + "/bin/squad", "render", "--source", staged, "--project", clone, "--out", fmt.Sprintf("%s/render-%d", tmp, i+1), "--kit", kit}
+		rc, err := s.Run.Run(argv, nil, io.Discard, &errb)
+		if err != nil {
+			errb.WriteString(notStarted(staged+"/bin/squad", err) + "\n")
+		}
 		if err != nil || rc != 0 {
-			if err != nil {
-				fmt.Fprintln(s.Stderr, notStarted("bash", err))
-			}
-			os.RemoveAll(staged)
-			fmt.Fprintf(s.Stderr, "update.sh: the squad binary of %s was refused: nothing changed.\n", ref)
-			return 1
+			fmt.Fprintf(s.Stdout, "\nBLOCKED: the new kit cannot render the squad in %s (%s). Fix its .factory/ first:\n%s\n", home, squadInfo(home, "repo"), chomp(errb.String()))
+			blocked = true
 		}
 	}
+	if blocked {
+		os.RemoveAll(staged)
+		return 3
+	}
+	if mode == "check" {
+		fmt.Fprintln(s.Stdout, "\nUPDATE AVAILABLE: run 'update.sh apply' to install it.")
+		return 0
+	}
+
+	// 5. Apply: the old kit is kept, so going back is one move.
+	backup := kit + ".bak-" + s.Now().Format("20060102-150405")
 	if err := os.Rename(kit, backup); err != nil {
 		fmt.Fprintf(s.Stderr, "mv: %s\n", err)
 		return 1

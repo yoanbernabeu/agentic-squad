@@ -21,9 +21,10 @@ import (
 // answers, the files of the home) and everything out (exit code, stdout, stderr, every gh or glab
 // call with its --input body, the queue file, temporary files left behind).
 //
-// The tables were recorded from the reference, squad/forge.py, run against the same answers
-// (go test ./internal/forge/forgetest -run TestRecordContract -record): the Go adapters must give
-// the same result, byte for byte.
+// The tables were recorded from the reference, squad/forge.py, run against the same answers (#59
+// step 1): the Go adapters must give the same result, byte for byte. forge.py and its recorder
+// went in #59 step 3; the recorded results stay as they are, the contract. A new case is written
+// into its table by hand, its result reviewed in the PR's diff.
 
 // Case is one row of the contract.
 type Case struct {

@@ -63,7 +63,7 @@ func (r rendered) files() map[string]string {
 }
 
 // forge is the forge helper's command prefix in the rendered texts.
-func (r rendered) forge() string { return "python3 " + r.home + "/forge.py " }
+func (r rendered) forge() string { return r.home + "/bin/squad forge " }
 
 // cmd is a rendered forge helper command: verb, then the arguments after -R <repo>.
 func (r rendered) cmd(verb, rest string) string {

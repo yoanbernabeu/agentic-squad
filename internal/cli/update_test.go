@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -64,8 +63,10 @@ func tree(t *testing.T, dir string) string {
 	return strings.Join(lines, "\n")
 }
 
-// updateWorld: an installed kit (root/kit, v0.1.0), a new kit (root/new, same files), an empty
-// HOME; diff and bash really run, python3 (the new kit's render) is answered.
+// updateWorld: an installed kit (root/kit, v0.1.0), a new kit (root/new, same files) of release
+// v0.2.0 whose binary comes from a fake release (SQUAD_BIN_FROM), an empty HOME; diff, bash,
+// squad-binary.sh and the fetched binary really run. That binary renders every clone, except
+// those named in $FAKE_SQUAD_FAIL (see fakeRelease), and logs its renders in $FAKE_SQUAD_LOG.
 func updateWorld(t *testing.T) (w *world, kit, newKit string) {
 	t.Helper()
 	w = newWorld(t)
@@ -73,9 +74,22 @@ func updateWorld(t *testing.T) (w *world, kit, newKit string) {
 	kit, newKit = smallKit(t, root+"/kit"), smallKit(t, root+"/new")
 	writeFile(t, kit+"/.kit-version", "v0.1.0\n")
 	w.setenv("KIT_FROM", newKit)
+	w.setenv("KIT_VERSION", "v0.2.0")
+	aside := t.TempDir() // never under root, whose tree the tests compare
+	fakeRelease(t, aside+"/release", "v0.2.0", false)
+	t.Setenv("SQUAD_BIN_FROM", aside+"/release")
+	t.Setenv("FAKE_SQUAD_LOG", aside+"/renders.log")
+	t.Setenv("FAKE_SQUAD_FAIL", aside+"/fail")
 	w.run.real = true
-	w.answer("python3", "") // the new kit's render: it renders (a test says otherwise)
 	return w, kit, newKit
+}
+
+// failRender makes the fake binary refuse the clone: what it prints on stdout and stderr.
+func failRender(t *testing.T, clone, stdout, stderr string) {
+	t.Helper()
+	base := filepath.Join(os.Getenv("FAKE_SQUAD_FAIL"), strings.ReplaceAll(clone, "/", "_"))
+	writeFile(t, base+".out", stdout)
+	writeFile(t, base+".err", stderr)
 }
 
 func TestUpdateUpToDate(t *testing.T) {
@@ -87,7 +101,7 @@ func TestUpdateUpToDate(t *testing.T) {
 	for _, mode := range []string{"check", "apply"} {
 		before := tree(t, filepath.Dir(kit))
 		rc := Update(w.sys(), kit, []string{mode})
-		if rc != 0 || w.stdout.String() != "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: local\nUP TO DATE: nothing to update.\n" {
+		if rc != 0 || w.stdout.String() != "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: v0.2.0\nUP TO DATE: nothing to update.\n" {
 			t.Errorf("%s: rc %d, stdout %q, stderr %q", mode, rc, w.stdout.String(), w.stderr.String())
 		}
 		if tree(t, filepath.Dir(kit)) != before {
@@ -96,10 +110,10 @@ func TestUpdateUpToDate(t *testing.T) {
 	}
 }
 
-// Python leaves squad/__pycache__/*.pyc in the installed kit when the kit runs: right after an
-// update, check still says UP TO DATE, in Go and in update.sh, whatever a cache holds and where.
+// Python left squad/__pycache__/*.pyc in the kits that ran it (an installed kit from before the
+// update may hold them): check still says UP TO DATE, whatever a cache holds and where.
 func TestUpdateCheckIgnoresPythonCaches(t *testing.T) {
-	const up = "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: local\nUP TO DATE: nothing to update.\n"
+	const up = "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: v0.2.0\nUP TO DATE: nothing to update.\n"
 	w, kit, newKit := updateWorld(t)
 	writeFile(t, kit+"/squad/__pycache__/forge.cpython-312.pyc", "compiled\n")
 	writeFile(t, kit+"/squad/__pycache__/render.cpython-312.pyc", "compiled\n")
@@ -108,19 +122,10 @@ func TestUpdateCheckIgnoresPythonCaches(t *testing.T) {
 	if rc := Update(w.sys(), kit, []string{"check"}); rc != 0 || w.stdout.String() != up {
 		t.Errorf("squad update: rc %d, stdout %q, stderr %q", rc, w.stdout.String(), w.stderr.String())
 	}
-	mustWrite(t, kit+"/squad/update.sh", readFile(t, filepath.Join(kitRoot(t), "squad", "update.sh")), 0o755)
-	writeFile(t, newKit+"/squad/update.sh", readFile(t, filepath.Join(kitRoot(t), "squad", "update.sh")))
-	cmd := exec.Command("bash", kit+"/squad/update.sh", "check")
-	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "SQUAD_UPDATE_SHELL=1", "KIT_FROM="+newKit)
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != up {
-		t.Errorf("update.sh: %v, output %q", err, out)
-	}
 	// A real change next to a cache is still reported.
 	writeFile(t, newKit+"/squad/FLOW.md", "flow 2\n")
-	cmd = exec.Command("bash", kit+"/squad/update.sh", "check")
-	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "SQUAD_UPDATE_SHELL=1", "KIT_FROM="+newKit)
-	if out, _ := cmd.CombinedOutput(); !strings.Contains(string(out), "- changed squad/FLOW.md") || strings.Contains(string(out), "pycache") {
-		t.Errorf("update.sh, a change: %s", out)
+	if rc := Update(w.sys(), kit, []string{"check"}); rc != 0 || !strings.Contains(w.stdout.String(), "- changed squad/FLOW.md") || strings.Contains(w.stdout.String(), "pycache") {
+		t.Errorf("a change: rc %d, stdout %q", rc, w.stdout.String())
 	}
 }
 
@@ -192,7 +197,7 @@ func TestUpdateCheckGitHubTemplatesOnly(t *testing.T) {
 	w, kit, newKit := updateWorld(t)
 	writeFile(t, newKit+"/templates/.github/workflows/factory-guard.yml", "changed\n")
 	rc := Update(w.sys(), kit, []string{"check"})
-	want := "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: local\n\n" +
+	want := "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: v0.2.0\n\n" +
 		"## Your repo: copy these by hand, from templates/ to the root of the repo\n- changed templates/.github/workflows/factory-guard.yml\n\n" +
 		"UPDATE AVAILABLE: run 'update.sh apply' to install it.\n"
 	if rc != 0 || w.stdout.String() != want {
@@ -216,8 +221,8 @@ func squadsWorld(t *testing.T, w *world) {
 	must(t, os.Symlink(filepath.Join(h, ".squad-shop"), filepath.Join(h, ".squad-link")))
 }
 
-// Every squad of the server is rendered with the new kit (its render.py, the installed kit's
-// path as --kit), each once: ~/.squad, the ~/.squad-<prefix> folders in order, SQUAD_HOME.
+// Every squad of the server is rendered with the new kit (its own binary, from its release,
+// on the staged kit, the installed kit's path as --kit), each once: ~/.squad, the ~/.squad-<prefix> folders in order, SQUAD_HOME.
 func TestUpdateRendersEverySquadWithTheNewKit(t *testing.T) {
 	w, kit, newKit := updateWorld(t)
 	squadsWorld(t, w)
@@ -225,14 +230,17 @@ func TestUpdateRendersEverySquadWithTheNewKit(t *testing.T) {
 	w.setenv("SQUAD_HOME", filepath.Join(w.home(), ".squad-link")) // the shop squad again, through a link
 	rc := Update(w.sys(), kit, []string{"check"})
 	var got []string
-	for _, c := range w.run.called("python3 ") {
-		f := strings.Fields(c)
-		got = append(got, f[1]+" "+f[3]+" "+f[7])
+	for _, c := range strings.Split(strings.TrimSpace(readFile(t, os.Getenv("FAKE_SQUAD_LOG"))), "\n") {
+		f := strings.Fields(c) // render --source <staged> --project <clone> --out <dir> --kit <kit>
+		if len(f) != 9 || f[0] != "render" || f[1] != "--source" || filepath.Base(f[2]) != "stage" || f[3] != "--project" || f[5] != "--out" || f[7] != "--kit" {
+			t.Fatalf("not the render the update runs: %q", c)
+		}
+		got = append(got, f[4]+" "+f[8])
 	}
 	want := []string{
-		newKit + "/squad/render.py /clones/.squad " + kit,
-		newKit + "/squad/render.py /clones/.squad-a-b " + kit,
-		newKit + "/squad/render.py /clones/.squad-shop " + kit,
+		"/clones/.squad " + kit,
+		"/clones/.squad-a-b " + kit,
+		"/clones/.squad-shop " + kit,
 	}
 	if rc != 0 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("rc %d, renders:\n%s", rc, strings.Join(got, "\n"))
@@ -255,8 +263,8 @@ func TestUpdateBlocksAKitThatCannotRenderASquad(t *testing.T) {
 	squadsWorld(t, w)
 	writeFile(t, filepath.Join(w.home(), ".squad-a-b", "project.yaml"), "repo: [1\n")
 	writeFile(t, newKit+"/squad/bots/dev/SOUL.md", "changed\n")
-	w.run.answers["python3 "+newKit+"/squad/render.py --project /clones/.squad-shop"] = answer{err: "render: a_new_field is required\n\n", rc: 1}
-	w.run.answers["python3 "+newKit+"/squad/render.py --project /clones/.squad-a-b"] = answer{out: "ignored\n", rc: 1}
+	failRender(t, "/clones/.squad-shop", "", "render: a_new_field is required\n\n")
+	failRender(t, "/clones/.squad-a-b", "ignored\n", "")
 	for _, mode := range []string{"check", "apply"} {
 		before := tree(t, filepath.Dir(kit))
 		rc := Update(w.sys(), kit, []string{mode})
@@ -273,7 +281,8 @@ func TestUpdateBlocksAKitThatCannotRenderASquad(t *testing.T) {
 }
 
 // apply: the new kit replaces the installed one, which is kept whole next to it (its binary
-// included); .kit-version says the new release; the new kit's bin/ is never copied.
+// included); .kit-version says the new release; the new kit's bin/ is never copied: its binary
+// is its release's.
 func TestUpdateApplyKeepsABackup(t *testing.T) {
 	w, kit, newKit := updateWorld(t)
 	w.setenv("KIT_VERSION", "v0.2.0")
@@ -284,8 +293,6 @@ func TestUpdateApplyKeepsABackup(t *testing.T) {
 	must(t, os.Symlink("run.sh", newKit+"/squad/link.sh"))
 	writeFile(t, kit+".new/leftover", "from a failed run\n")
 	old := tree(t, kit)
-	// The new kit's squad-binary.sh runs (v0.2.0, a release with no binary for it): exit 0.
-	t.Setenv("SQUAD_BIN_FROM", t.TempDir())
 	rc := Update(w.sys(), kit, []string{"apply"})
 	backup := kit + ".bak-20261223-101112"
 	lines := w.lines()
@@ -295,7 +302,7 @@ func TestUpdateApplyKeepsABackup(t *testing.T) {
 	if tree(t, backup) != old {
 		t.Error("the backup is not the installed kit")
 	}
-	if readFile(t, kit+"/squad/bots/dev/SOUL.md") != "changed\n" || readFile(t, kit+"/.kit-version") != "v0.2.0\n" || exists(kit+"/bin/squad") || exists(kit+"/leftover") || exists(kit+".new") {
+	if readFile(t, kit+"/squad/bots/dev/SOUL.md") != "changed\n" || readFile(t, kit+"/.kit-version") != "v0.2.0\n" || !strings.Contains(readFile(t, kit+"/bin/squad"), "echo v0.2.0") || exists(kit+"/leftover") || exists(kit+".new") {
 		t.Errorf("the new kit is not installed as it should be:\n%s", tree(t, kit))
 	}
 	if info, err := os.Stat(kit + "/squad/run.sh"); err != nil || info.Mode().Perm()&0o100 == 0 {
@@ -307,14 +314,19 @@ func TestUpdateApplyKeepsABackup(t *testing.T) {
 }
 
 // fakeRelease is a release of version in dir: SHA256SUMS and this platform's archive, whose
-// squad prints version (tampered: the archive no longer matches its checksum).
+// squad prints version, and renders as updateWorld says (tampered: the archive no longer matches
+// its checksum).
 func fakeRelease(t *testing.T, dir, version string, tampered bool) {
 	t.Helper()
 	archive := fmt.Sprintf("squad_%s_%s_%s.tar.gz", version, runtime.GOOS, runtime.GOARCH)
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	script := "#!/bin/sh\n[ \"$1\" = version ] && echo " + version + "\n"
+	script := "#!/bin/sh\ncase \"$1\" in\nversion) echo " + version + " ;;\n" +
+		"render) echo \"$@\" >> \"${FAKE_SQUAD_LOG:-/dev/null}\"\n" +
+		"  f=\"${FAKE_SQUAD_FAIL:-/nonexistent}/$(printf %s \"$5\" | tr / _)\"\n" +
+		"  if [ -f \"$f.err\" ]; then cat \"$f.out\"; cat \"$f.err\" >&2; exit 1; fi ;;\n" +
+		"esac\n"
 	must(t, tw.WriteHeader(&tar.Header{Name: "squad", Mode: 0o755, Size: int64(len(script)), Typeflag: tar.TypeReg}))
 	_, _ = tw.Write([]byte(script))
 	must(t, tw.Close())
@@ -386,6 +398,10 @@ func TestUpdateDownloadsTheLatestRelease(t *testing.T) {
 		_ = gz.Close()
 		return buf.Bytes()
 	}
+	binScript := readFile(t, filepath.Join(kitRoot(t), "install", "squad-binary.sh"))
+	rel := t.TempDir()
+	fakeRelease(t, rel, "v0.2.0", false)
+	t.Setenv("SQUAD_BIN_FROM", rel)
 	escape := t.TempDir()
 	var served []string
 	latest := `{"tag_name": "v0.2.0", "name": "v0.2.0"}`
@@ -400,10 +416,11 @@ func TestUpdateDownloadsTheLatestRelease(t *testing.T) {
 			_, _ = rw.Write([]byte(latest))
 		case "/code/o/r/tar.gz/v0.2.0", "/code/o/r/tar.gz/main":
 			_, _ = rw.Write(archive(map[string]string{
-				"kit-abc/squad/bots/dev/SOUL.md": "downloaded\n",
-				"kit-abc/CHANGELOG.md":           "# Changelog\n\n## v0.1.0\n\n- First.\n",
-				"kit-abc/../escaped":             "no\n",
-				"kit-abc/out/x":                  "no\n",
+				"kit-abc/squad/bots/dev/SOUL.md":  "downloaded\n",
+				"kit-abc/CHANGELOG.md":            "# Changelog\n\n## v0.1.0\n\n- First.\n",
+				"kit-abc/install/squad-binary.sh": binScript,
+				"kit-abc/../escaped":              "no\n",
+				"kit-abc/out/x":                   "no\n",
 			}, map[string]string{"kit-abc/out": escape}))
 		default:
 			http.Error(rw, "no", http.StatusInternalServerError)
@@ -427,13 +444,53 @@ func TestUpdateDownloadsTheLatestRelease(t *testing.T) {
 	latest = ""
 	s = w.sys()
 	s.HTTP, s.API, s.Codeload = srv.Client(), srv.URL+"/api", srv.URL+"/code"
-	if rc := Update(s, kit, nil); rc != 0 || !strings.Contains(w.stdout.String(), "latest: main\n") {
-		t.Errorf("no release: rc %d, stdout %q", rc, w.stdout.String())
+	// No release: main has no binary to fetch, so it cannot be installed (nor checked).
+	if rc := Update(s, kit, nil); rc != 1 || !strings.Contains(w.stdout.String(), "latest: main\n") ||
+		!strings.HasSuffix(w.stderr.String(), "update.sh: the squad binary of main was refused: nothing changed.\n") {
+		t.Errorf("no release: rc %d, stdout %q, stderr %q", rc, w.stdout.String(), w.stderr.String())
 	}
 	latest = `{"tag_name": "v9.9.9"}`
 	s = w.sys()
 	s.HTTP, s.API, s.Codeload = srv.Client(), srv.URL+"/api", srv.URL+"/code"
 	if rc := Update(s, kit, []string{"check"}); rc != 1 || w.stderr.String() != "update.sh: could not download o/r@v9.9.9\n" || w.stdout.Len() != 0 {
 		t.Errorf("download fails: rc %d, stdout %q, stderr %q", rc, w.stdout.String(), w.stderr.String())
+	}
+}
+
+// The kit needs its binary: a new kit with none to fetch (a local folder without a release
+// version, a release without binaries) is refused by check and by apply, with squad-binary.sh's
+// reason, and nothing changes. A render is never tried without it.
+func TestUpdateRefusesANewKitWithoutItsBinary(t *testing.T) {
+	for _, c := range []struct{ name, version, release, why string }{
+		{"local", "", "", "no release version for this kit (local)"},
+		{"no binaries", "v0.2.0", "empty", "the release v0.2.0 has no squad binary (SHA256SUMS)"},
+	} {
+		w, kit, newKit := updateWorld(t)
+		squadsWorld(t, w)
+		w.setenv("KIT_VERSION", c.version)
+		if c.release == "empty" {
+			t.Setenv("SQUAD_BIN_FROM", t.TempDir())
+		}
+		writeFile(t, newKit+"/squad/bots/dev/SOUL.md", "changed\n")
+		ref := c.version
+		if ref == "" {
+			ref = "local"
+		}
+		for _, mode := range []string{"check", "apply"} {
+			before := tree(t, filepath.Dir(kit))
+			rc := Update(w.sys(), kit, []string{mode})
+			errs := w.stderr.String()
+			if rc != 1 || !strings.Contains(errs, "squad-binary.sh: "+c.why+": no squad binary installed.") ||
+				!strings.HasSuffix(errs, "update.sh: the squad binary of "+ref+" was refused: nothing changed.\n") ||
+				strings.Contains(w.stdout.String(), "UPDATE AVAILABLE") || strings.Contains(w.stdout.String(), "UPDATED") {
+				t.Errorf("%s, %s: rc %d, stdout %q, stderr %q", c.name, mode, rc, w.stdout.String(), errs)
+			}
+			if tree(t, filepath.Dir(kit)) != before {
+				t.Errorf("%s, %s: changed something", c.name, mode)
+			}
+			if exists(os.Getenv("FAKE_SQUAD_LOG")) {
+				t.Errorf("%s, %s: a render ran without the new kit's binary", c.name, mode)
+			}
+		}
 	}
 }

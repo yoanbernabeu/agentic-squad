@@ -370,8 +370,12 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return nil
 }
 
-// Helpers is the kit's helper files a home gets, copied as they are (0755).
-var Helpers = []string{"comments.py", "deps.py", "owner.py", "forge.py", "forge_gitlab.py", "split.py"}
+// Helpers is the kit's helper files a home gets, copied as they are (0755): forge.py, which
+// hands the old command (python3 <home>/forge.py ...) of a bot rendered before #59 over to
+// <home>/bin/squad forge. Helpers of older kits left in a home (comments.py, deps.py, owner.py,
+// forge_gitlab.py, split.py) are not removed: a run of an older forge.py may still be reading
+// them during the sync.
+var Helpers = []string{"forge.py"}
 
 // Render writes the squad into o.Out: the summary line render.py prints.
 func (k *Kit) Render(p *Profile, o Options) (string, error) {
@@ -498,8 +502,8 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	if err := writeFile(filepath.Join(out, "forge.json"), pyjson.DumpASCII(f)+"\n"); err != nil {
 		return "", err
 	}
-	// The binary of this kit's release (install/squad-binary.sh), next to the forge.py it serves;
-	// without one, none of an earlier kit stays.
+	// The binary of this kit's release (install/squad-binary.sh): the forge helper the bots call,
+	// <home>/bin/squad forge; without one, none of an earlier kit stays.
 	binary := k.path("bin", "squad")
 	home := filepath.Join(out, "bin", "squad")
 	if info, err := os.Stat(binary); err == nil && info.Mode().IsRegular() {

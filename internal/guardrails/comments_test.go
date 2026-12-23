@@ -11,9 +11,10 @@ import (
 	"testing"
 )
 
-// #63 criterion 4: squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR. It runs the real
-// comments.py against a fake gh that serves one page per endpoint: one comment, review and inline
-// comment per author_association (and one without it), each with its own marker.
+// #63 criterion 4: the comments the bots read keep only OWNER, MEMBER and COLLABORATOR. It runs
+// the real `squad forge comments` (built from the kit checked; squad/comments.py until #59 step 3)
+// against a fake gh that serves one page per endpoint: one comment, review and inline comment per
+// author_association (and one without it), each with its own marker. The home is a GitHub one.
 
 var assoc = []any{"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR",
 	"MANNEQUIN", "MAINTAINER", "owner", nil}
@@ -27,18 +28,21 @@ f="$GRC_FX/$(printf '%s' "${!#}" | tr / _)"
 cat "$f"
 `
 
-// commentsResult runs kit's squad/comments.py for kind (issue or pr): the named check and what
-// does not hold.
-func commentsResult(t testing.TB, kit, kind string) result {
+// commentsResult runs `<bin> forge comments -R o/r <kind> 7` (kind: issue or pr), bin being the
+// kit's squad binary: the named check and what does not hold.
+func commentsResult(t testing.TB, bin, kind string) result {
 	t.Helper()
 	dir := t.TempDir()
-	bin, fx := filepath.Join(dir, "bin"), filepath.Join(dir, "fx")
-	for _, d := range []string{bin, fx} {
+	path, fx, home := filepath.Join(dir, "bin"), filepath.Join(dir, "fx"), filepath.Join(dir, "home")
+	for _, d := range []string{path, fx, home} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeGh), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(path, "gh"), []byte(fakeGh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "forge.json"), []byte(`{"type": "github", "url": "https://github.com"}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []struct{ kind, ep string }{{"comment", "repos_o_r_issues_7_comments"},
@@ -63,23 +67,23 @@ func commentsResult(t testing.TB, kit, kind string) result {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("python3", filepath.Join(kit, "squad", "comments.py"), "-R", "o/r", kind, "7")
-	cmd.Env = append(envWithout("PATH", "GRC_FX", "PYTHONDONTWRITEBYTECODE"),
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GRC_FX="+fx, "PYTHONDONTWRITEBYTECODE=1")
+	cmd := exec.Command(bin, "forge", "comments", "-R", "o/r", kind, "7")
+	cmd.Env = append(envWithout("PATH", "GRC_FX", "SQUAD_HOME"),
+		"PATH="+path+string(os.PathListSeparator)+os.Getenv("PATH"), "GRC_FX="+fx, "SQUAD_HOME="+home)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	rc := 0
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
-			t.Fatalf("comments.py: %v", err)
+			t.Fatalf("squad forge comments: %v", err)
 		}
 		rc = ee.ExitCode()
 	}
 	out, errOut := stdout.String(), stderr.String()
 	var bad []string
 	if rc != 0 {
-		bad = append(bad, fmt.Sprintf("comments.py exited %d (%s)", rc, kind))
+		bad = append(bad, fmt.Sprintf("squad forge comments exited %d (%s)", rc, kind))
 	}
 	kinds := map[string][]string{"issue": {"comment"}, "pr": {"comment", "review", "inline"}}[kind]
 	for _, k := range kinds {
@@ -100,7 +104,7 @@ func commentsResult(t testing.TB, kit, kind string) result {
 		}
 	}
 	for i, b := range bad {
-		bad[i] = "guardrail: trusted-comments: squad/comments.py: " + b
+		bad[i] = "guardrail: trusted-comments: squad forge comments: " + b
 	}
-	return result{fmt.Sprintf("guardrail: trusted-comments — squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR (%s)", kind), bad}
+	return result{fmt.Sprintf("guardrail: trusted-comments — squad forge comments keeps only OWNER, MEMBER and COLLABORATOR (%s)", kind), bad}
 }

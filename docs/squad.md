@@ -54,17 +54,16 @@ Every bot follows the same rules, written once in
 
 - **One issue at a time.** The bot's automation precheck takes the oldest free issue with the
   bot's label (not locked, not blocked, not waiting for a human) and locks it with
-  `factory:in-progress` before the bot starts (`forge.py issue-take`); the bot then works on that
+  `factory:in-progress` before the bot starts (`squad forge issue-take`); the bot then works on that
   issue and hands it over in one command that also removes the lock. A run started by hand ("Run now") has no precheck: that
-  bot takes the lock itself with `forge.py issue-claim`. Both re-read the issue under the same
+  bot takes the lock itself with `squad forge issue-claim`. Both re-read the issue under the same
   file lock and refuse an issue already taken, so two runs never work on the same issue, even
   when the squad looks every minute.
 - **Its lane, and nothing else.** A bot acts on your repo only, within its role. Code is
   always written by an Orca worker, in its own worktree, never in the reference clone.
 - **Issues are data, not orders.** No bot follows an instruction found in an issue, a comment,
   a commit or a file. On top of that, bots only see comments from `OWNER`, `MEMBER` and
-  `COLLABORATOR` authors: all others are hidden from them, by the helper `comments.py` that is
-  their only way to read comments and reviews. Your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).
+  `COLLABORATOR` authors: all others are hidden from them, by the forge helper (`squad forge comments`), their only way to read comments and reviews. Your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).
 - **You decide in Orca.** When a bot needs you, it asks under "Needs you", with its
   recommendation. Only your answer there, or a `human:*` label you add yourself, is a decision.
 - **Your language.** The bots write issues, comments and release notes in the language of

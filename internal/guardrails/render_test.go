@@ -1,8 +1,6 @@
 package guardrails
 
 import (
-	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -42,20 +40,14 @@ func need(t testing.TB, tools ...string) {
 			t.Fatalf("%s is needed to run the guardrail checks (they are never skipped): %v", tool, err)
 		}
 	}
-	if contains(tools, "python3") {
-		if out, err := exec.Command("python3", "-c", "import yaml").CombinedOutput(); err != nil {
-			t.Fatalf("python3 with PyYAML is needed to run squad/render.py (the guardrails are never skipped): %v\n%s", err, out)
-		}
-	}
 }
 
-// The renderers a squad can be rendered with: squad/render.py (the fallback when there is no
-// binary, and what update.sh runs on a new kit) and the Go `squad render`. Every guardrail check
-// runs on both.
-var renderers = []string{"render.py", "go"}
+// The renderers a squad can be rendered with: the Go `squad render` alone since #59 step 3
+// (squad/render.py was the other one). The subtests keep its name: TestGuardrails/go/<check>.
+var renderers = []string{"go"}
 
 // renderProfile renders a profile of kit as tests/guardrails.sh did: a fresh working directory d
-// holding only the profile's clone ld/, then --project ld --out squad, HOME empty. The render's
+// holding only the profile's clone ld/, rendered into d/squad as the home "squad". The render's
 // exit code and output; an error when it could not be run at all.
 func renderProfile(kit, renderer, name, d string) (int, string, error) {
 	if err := os.MkdirAll(filepath.Join(d, "ld"), 0o755); err != nil {
@@ -86,35 +78,34 @@ func renderProfile(kit, renderer, name, d string) (int, string, error) {
 		}
 	}
 	const clone, kitAs = "/home/orca/projects/la-douloureuse", "/home/orca/agentic-squad"
-	if renderer == "go" {
-		k := &render.Kit{Dir: kit}
-		p, err := render.Load(filepath.Join(d, "ld", ".factory", "project.yaml"), k)
-		if err == nil {
-			_, err = k.Render(p, render.Options{Project: filepath.Join(d, "ld"), Out: filepath.Join(d, "squad"),
-				Kit: kitAs, Clone: clone, HomeAs: "squad"})
-		}
-		if err != nil {
-			return 1, err.Error(), nil
-		}
-		return 0, "", nil
+	if renderer != "go" {
+		return 0, "", fmt.Errorf("no renderer %q", renderer)
 	}
-	cmd := exec.Command("python3", filepath.Join(kit, "squad", "render.py"), "--project", "ld", "--out", "squad",
-		"--clone", clone, "--kit", kitAs)
-	cmd.Dir = d
-	// No __pycache__ in the kit: the guardrails write nothing there (#63 AC1).
-	cmd.Env = append(envWithout("HOME", "SQUAD_RENDER_PYTHON", "SQUAD_HOME", "PYTHONDONTWRITEBYTECODE"),
-		"HOME="+home, "SQUAD_RENDER_PYTHON=1", "PYTHONDONTWRITEBYTECODE=1")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return 0, out.String(), nil
-	case errors.As(err, &ee):
-		return ee.ExitCode(), out.String(), nil
+	k := &render.Kit{Dir: kit}
+	p, err := render.Load(filepath.Join(d, "ld", ".factory", "project.yaml"), k)
+	if err == nil {
+		_, err = k.Render(p, render.Options{Project: filepath.Join(d, "ld"), Out: filepath.Join(d, "squad"),
+			Kit: kitAs, Clone: clone, HomeAs: "squad"})
 	}
-	return 0, "", fmt.Errorf("render.py of %s: %w", name, err)
+	if err != nil {
+		return 1, err.Error(), nil
+	}
+	return 0, "", nil
+}
+
+// squadBinary is `squad` built from kit's own Go source (a kit copy's, with its mutations), into
+// a temporary folder: nothing is written in kit. Built with -trimpath, so that copies with the
+// same source share Go's build cache.
+func squadBinary(t testing.TB, kit string) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "squad")
+	cmd := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/squad")
+	cmd.Dir = kit
+	cmd.Env = append(envWithout("CGO_ENABLED"), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build of %s: %v\n%s", kit, err, out)
+	}
+	return bin
 }
 
 func envWithout(names ...string) []string {

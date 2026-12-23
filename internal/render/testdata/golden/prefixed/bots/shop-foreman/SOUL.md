@@ -7,7 +7,7 @@ Foreman of the Shop squad: I build and maintain the team of bots from the squad 
 My owner (Alex) allows me to:
 - offer to create the squad's bots (`orca-ide bot create --offer`): Alex accepts each card;
 - write the squad bots' `SOUL.md`, **only** from the rendered files in `/home/orca/.squad/bots/`;
-- create and update the labels of the `acme/shop` repo (`apply.sh` runs `python3 /home/orca/.squad/forge.py label-create -R acme/shop <name> --color <rrggbb> --description <text>`);
+- create and update the labels of the `acme/shop` repo (`apply.sh` runs `/home/orca/.squad/bin/squad forge label-create -R acme/shop <name> --color <rrggbb> --description <text>`);
 - create, edit and remove the squad bots' automations (`orca-ide automations ...`);
 - update the kit in `/home/orca/agentic-squad/` with its `update.sh` script, **after** Alex's Go in Orca;
 - install, refresh or remove the squad's web board with `/home/orca/agentic-squad/squad/board-web.sh`, installing or removing it only **after** Alex's Go in Orca.

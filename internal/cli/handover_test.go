@@ -49,10 +49,10 @@ func sh(t *testing.T, env []string, script string, args ...string) (int, string)
 	return 0, string(out)
 }
 
-// apply.sh, agents.sh, update.sh and board-web.sh hand their whole work over to <kit>/bin/squad
-// (their own arguments after --kit <kit> --), when it has the command; they run their own code with
-// SQUAD_<X>_SHELL=1, and with a binary from before the command (its --help fails).
-func TestScriptsHandOverToTheBinary(t *testing.T) {
+// The five scripts of squad/ are shims: each runs <kit>/bin/squad <command> --kit <kit> -- with
+// its own arguments, and its output and exit code are the binary's. Without a binary that runs
+// (none, not executable, built for another platform): one message, exit 1, nothing else runs.
+func TestShimsHandOverToTheBinary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
@@ -66,36 +66,51 @@ func TestScriptsHandOverToTheBinary(t *testing.T) {
 	home := t.TempDir()
 	env := []string{"HOME=" + home, "SQUAD_HOME=" + home + "/none", "KIT_FROM=" + kit, "ORCA_BOTS_DIR=" + home}
 
-	for _, c := range []struct {
-		script, cmd, shellVar string
-		args                  []string
-		rc                    int
-		out                   string
+	cases := []struct {
+		script, cmd string
+		args        []string
+		rc          int
+		out         string
 	}{
-		{"apply.sh", "apply", "SQUAD_APPLY_SHELL", []string{"x"}, 1, "apply.sh: nothing rendered in " + home + "/none, run render.sh first\n"},
-		{"agents.sh", "agents", "SQUAD_AGENTS_SHELL", []string{"--help"}, 2, "usage: agents.sh check|drift\n"},
-		{"update.sh", "update", "SQUAD_UPDATE_SHELL", []string{"check"}, 0, "Kit source: yoanbernabeu/agentic-squad · installed: unknown · latest: local\nUP TO DATE: nothing to update.\n"},
-		{"board-web.sh", "board-web", "SQUAD_BOARD_WEB_SHELL", []string{"status"}, 1, "board-web.sh: no squad rendered in " + home + "/none, run render.sh first\n"},
-	} {
+		{"render.sh", "render", []string{home + "/no-clone"}, 1, "render.sh: give the path of the repo clone\n"},
+		{"apply.sh", "apply", []string{"x"}, 1, "apply.sh: nothing rendered in " + home + "/none, run render.sh first\n"},
+		{"agents.sh", "agents", []string{"--help"}, 2, "usage: agents.sh check|drift\n"},
+		{"update.sh", "update", []string{"bogus", "a b"}, 1, "usage: update.sh check|apply\n"},
+		{"board-web.sh", "board-web", []string{"status"}, 1, "board-web.sh: no squad rendered in " + home + "/none, run render.sh first\n"},
+	}
+	for _, c := range cases {
 		script := filepath.Join(kit, "squad", c.script)
 		rc, out := sh(t, env, script, c.args...)
 		if rc != c.rc || out != c.out {
 			t.Errorf("%s: rc %d, output %q", c.script, rc, out)
 		}
-		if got, want := logged(), c.cmd+" --help\n"+c.cmd+" --kit "+kit+" -- "+strings.Join(c.args, " ")+"\n"; got != want {
+		if got, want := logged(), "version\n"+c.cmd+" --kit "+kit+" -- "+strings.Join(c.args, " ")+"\n"; got != want {
 			t.Errorf("%s ran the binary with %q, want %q", c.script, got, want)
 		}
-		rc, out = sh(t, append(env, c.shellVar+"=1"), script, c.args...)
-		if rc != c.rc || out != c.out || logged() != "" {
-			t.Errorf("%s with %s=1: rc %d, output %q (or the binary ran)", c.script, c.shellVar, rc, out)
-		}
 	}
-	// A binary without these commands (a release from before this port): the scripts' own code.
-	mustWrite(t, kit+"/bin/squad", "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '"+logf+"'\nexit 2\n", 0o755)
-	for _, s := range []string{"apply.sh", "agents.sh", "update.sh", "board-web.sh"} {
-		_, _ = sh(t, env, filepath.Join(kit, "squad", s), "check")
-		if got := strings.Fields(logged()); len(got) != 2 || got[1] != "--help" {
-			t.Errorf("%s ran an old binary with %q", s, got)
+	for _, broken := range []struct{ name, body string }{
+		{"no binary", ""},
+		{"not executable", "#!/bin/sh\nexit 0\n"},
+		{"another platform", "\x7fELF\x02\x01\x01 not for this machine"},
+		{"no version", "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + logf + "'\nexit 2\n"},
+	} {
+		_ = os.Remove(kit + "/bin/squad")
+		switch broken.name {
+		case "no binary":
+		case "not executable":
+			mustWrite(t, kit+"/bin/squad", broken.body, 0o644)
+		default:
+			mustWrite(t, kit+"/bin/squad", broken.body, 0o755)
+		}
+		for _, c := range cases {
+			rc, out := sh(t, env, filepath.Join(kit, "squad", c.script), c.args...)
+			want := c.script + ": no working squad binary in " + kit + "/bin (the kit needs it): run bash " + kit + "/install/squad-binary.sh, then run this again\n"
+			if rc != 1 || out != want {
+				t.Errorf("%s, %s: rc %d, output %q", c.script, broken.name, rc, out)
+			}
+			if got := logged(); got != "" && got != "version\n" {
+				t.Errorf("%s, %s: the binary ran beyond its version: %q", c.script, broken.name, got)
+			}
 		}
 	}
 }
@@ -124,8 +139,8 @@ func inode(t *testing.T, path string) uint64 {
 
 // An update replaces the kit and its binary while the binary runs it: the running binary is
 // moved aside whole with the old kit (never written), and the next update runs the new binary.
-// From an older kit (a binary without `update`: update.sh's own code) to this one, then from
-// this one (the binary's update) to a later one.
+// This kit (its update.sh, a shim, and its binary) to a later one. The updates from the released
+// kits to this one are in internal/upgrade.
 func TestUpdatesAcrossKits(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
@@ -134,42 +149,24 @@ func TestUpdatesAcrossKits(t *testing.T) {
 		t.Skip("squad-binary.sh: linux and darwin")
 	}
 	if _, err := exec.LookPath("sha256sum"); err != nil {
-		t.Skip("no sha256sum")
+		t.Fatal("sha256sum is needed")
 	}
 	root := t.TempDir()
 	home := t.TempDir()
 	env := func(from, version, rel string) []string {
-		return []string{"HOME=" + home, "SQUAD_HOME=", "KIT_FROM=" + from, "KIT_VERSION=" + version, "SQUAD_BIN_FROM=" + rel,
-			"SQUAD_UPDATE_SHELL=", "SQUAD_RENDER_PYTHON="}
+		return []string{"HOME=" + home, "SQUAD_HOME=", "KIT_FROM=" + from, "KIT_VERSION=" + version, "SQUAD_BIN_FROM=" + rel}
 	}
-
-	// 1. An older kit: its binary predates `update` (and `render`): update.sh runs its own code.
 	kit := copyKit(t, root+"/kit")
-	mustWrite(t, kit+"/bin/squad", "#!/usr/bin/env bash\n[ \"$1\" = version ] && { echo v0.28.0; exit 0; }\necho \"no such command: $1\" >&2; exit 2\n", 0o755)
-	writeFile(t, kit+"/.kit-version", "v0.28.0\n")
-	writeFile(t, kit+"/squad/older.md", "a file this kit no longer has\n")
-	this := copyKit(t, root+"/this")
-	rc, out := sh(t, env(this, "v9.0.0", release(t, "v9.0.0")), kit+"/squad/update.sh", "apply")
-	if rc != 0 || !strings.Contains(out, "installed squad v9.0.0") || !strings.Contains(out, "UPDATED to v9.0.0.") {
-		t.Fatalf("older kit → this one: rc %d\n%s", rc, out)
-	}
-	if v, _ := exec.Command(kit+"/bin/squad", "version").Output(); string(v) != "v9.0.0\n" || exists(kit+"/squad/older.md") {
-		t.Fatalf("this kit's binary is not installed (%q)", v)
-	}
-
-	// 2. This kit to a later one, through this kit's binary. Its update.sh is cut just after the
-	// handover: only the binary can do the update.
-	script := readFile(t, kit+"/squad/update.sh")
-	cut := strings.Index(script, "\nfi\n")
-	if cut < 0 || !strings.Contains(script[:cut], `exec "$BIN" update --kit "$KIT" -- "$@"`) {
-		t.Fatal("update.sh has no handover")
-	}
-	writeFile(t, kit+"/squad/update.sh", script[:cut]+"\nfi\necho 'the shell code ran' >&2; exit 99\n")
+	mustMkdir(t, kit+"/bin")
+	b, err := os.ReadFile(buildSquad(t, "v9.0.0"))
+	must(t, err)
+	mustWrite(t, kit+"/bin/squad", string(b), 0o755)
+	writeFile(t, kit+"/.kit-version", "v9.0.0\n")
 	later := copyKit(t, root+"/later")
 	writeFile(t, later+"/squad/bots/dev/SOUL.md", readFile(t, later+"/squad/bots/dev/SOUL.md")+"\nA later kit.\n")
 	running := inode(t, kit+"/bin/squad")
-	rc, out = sh(t, env(later, "v9.1.0", release(t, "v9.1.0")), kit+"/squad/update.sh", "apply")
-	if rc != 0 || strings.Contains(out, "shell code ran") || !strings.Contains(out, "changed squad/bots/dev/SOUL.md") || !strings.Contains(out, "UPDATED to v9.1.0.") {
+	rc, out := sh(t, env(later, "v9.1.0", release(t, "v9.1.0")), kit+"/squad/update.sh", "apply")
+	if rc != 0 || !strings.Contains(out, "changed squad/bots/dev/SOUL.md") || !strings.Contains(out, "UPDATED to v9.1.0.") {
 		t.Fatalf("this kit → a later one: rc %d\n%s", rc, out)
 	}
 	backups, _ := filepath.Glob(kit + ".bak-*")
@@ -188,7 +185,7 @@ func TestUpdatesAcrossKits(t *testing.T) {
 	if v, _ := exec.Command(kit+"/bin/squad", "version").Output(); string(v) != "v9.1.0\n" || !strings.Contains(readFile(t, kit+"/squad/bots/dev/SOUL.md"), "A later kit.") {
 		t.Errorf("the later kit is not installed (%q)", v)
 	}
-	// 3. The next update runs the later kit's binary: up to date.
+	// The next update runs the later kit's binary: up to date.
 	rc, out = sh(t, env(later, "v9.1.0", t.TempDir()), kit+"/squad/update.sh", "check")
 	if rc != 0 || !strings.Contains(out, "installed: v9.1.0") || !strings.Contains(out, "UP TO DATE") {
 		t.Errorf("after the update: rc %d\n%s", rc, out)

@@ -14,7 +14,7 @@ given="${2:-}"
 [ -n "$given" ] || given="https://gitlab.com"
 url="${given%"${given##*[!/]}"}"   # trailing / removed, nothing else rewritten
 
-# The same rule as forge.py's gitlab_url_ok: https://<host>[:<port>][/<path>], port 1-65535.
+# The same rule as the forge helper's (squad forge, GitLabURLOK): https://<host>[:<port>][/<path>], port 1-65535.
 url_ok() {
   local LC_ALL=C
   [[ "$1" =~ ^https://[A-Za-z0-9.-]+(:([1-9][0-9]{0,4}))?(/[A-Za-z0-9._~-]+)*$ ]] || return 1

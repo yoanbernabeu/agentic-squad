@@ -16,6 +16,30 @@ from its first release.
   lane. See [Tests next to the code](docs/configuration.md#tests-next-to-the-code).
   ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
 
+### Changed
+- The `squad` binary is the kit's only implementation: step 3, the last, of the Go port.
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+  - The bots call `<home>/bin/squad forge <verb>`, by its path (no `PATH` needed), instead of
+    `python3 <home>/forge.py <verb>`: same verbs, outputs and exit codes.
+  - `squad/render.sh`, `apply.sh`, `agents.sh`, `update.sh` and `board-web.sh` are shims over
+    `<kit>/bin/squad`, kept for the paths the docs, the foreman and older kits call. Without a
+    working binary they print one message and exit 1: there is no Python or shell fallback any
+    more.
+  - `update` fetches the new kit's binary (checked against its release's `SHA256SUMS`) before its
+    check, and checks with it. It refuses a new kit it cannot get a binary for, with nothing
+    changed: a release whose binaries are not attached yet, an unsupported platform, a failed
+    download, an archive that does not match, or a `KIT_FROM` folder with no release version.
+  - `install/squad-binary.sh` exits 1 when it installs nothing (it used to exit 0 and leave the
+    kit on Python), and never removes a binary already there.
+
+### Removed
+- `squad/forge_gitlab.py`, `comments.py`, `deps.py`, `owner.py` and `split.py`, the Python code of
+  `forge.py` and `render.py` (now small shims), the shell code of the scripts above, and the
+  switches `SQUAD_FORGE_PYTHON`, `SQUAD_RENDER_PYTHON`, `SQUAD_APPLY_SHELL`, `SQUAD_AGENTS_SHELL`,
+  `SQUAD_UPDATE_SHELL` and `SQUAD_BOARD_WEB_SHELL`.
+- The bash test suite (`tests/test.sh` and its sections) and `scripts/forge-parity.sh`: the kit's
+  tests are Go, `go test ./...`.
+
 ### Security
 - `factory-guard` matches each path as git stores it, not as git quotes it for display. Before, a
   file whose name has an accented letter, a quote or a newline (`tests/café.sh`) did not start
@@ -38,6 +62,37 @@ from its first release.
 - A server must run this release before a profile with a list is synced: v0.29.0 renders a list as
   Python's text of the list (`['tests/', '**/*_test.go']`) in every bot's instructions, and its own
   check does not refuse it.
+
+- **Update as usual: `update.sh check`, then `update.sh apply`, then ask each squad's foreman to
+  "sync".** Your kit's own `update.sh` runs this release's `squad/render.py`, which installs this
+  release's binary (checked) and checks your squads with it, so one update is enough. Tested from
+  v0.20.0, v0.27.0, v0.28.0, v0.28.1 and v0.29.0. Kits older than v0.20.0 make the same call, but
+  are not tested: if `update.sh` stops there, nothing changed; install this release as in
+  [Manual setup](docs/manual-setup.md), step 6, then sync. A kit that has no squad yet gets no
+  binary from `update.sh check`: run `~/agentic-squad/install/squad-binary.sh` after `apply`.
+- Right after the release is tagged, its binaries take a few minutes to be attached: until then
+  `update` refuses it with nothing changed. Run it again later.
+- Between the update and the sync, the bots still run the old instructions and the old Python
+  helper of their home: nothing changes for them. The sync renders the new instructions, copies
+  the binary into each home, and turns `<home>/forge.py` into a shim over `<home>/bin/squad forge`,
+  so a live session that still holds the old command keeps working. The old helper files of a
+  home (`comments.py`, `deps.py`, `forge_gitlab.py`, `owner.py`, `split.py`) stay; they are no
+  longer used, and you may delete them after the sync.
+- **Python.** The kit no longer needs PyYAML on the server, and no longer needs Python for a
+  GitHub squad once no live bot session holds the old command (restart the bots after the sync,
+  or wait for their sessions to end). `python3` still runs `<home>/forge.py` for such sessions,
+  `squad/render.py` when an older kit updates to this one, and `install/glab-login.sh` (it reads
+  the GitLab token's scopes): keep it on GitLab servers. The hand edit of `taken.json` in
+  [troubleshooting](docs/troubleshooting.md) uses it too. `install/bootstrap.sh` is unchanged and
+  still installs `python3` and `python3-yaml`.
+- **Your repo's own files.** A script, CI job or doc of your repo that calls `forge.py`,
+  `comments.py`, `deps.py`, `owner.py`, `split.py` or `render.py`, or sets one of the removed
+  switches, must change: `<home>/bin/squad forge <verb>` takes the same arguments as
+  `forge.py <verb>` (and `squad forge comments` those of `comments.py`), and
+  `<kit>/bin/squad render --project <clone> --out <dir>` replaces `render.py`. This removal changes
+  nothing in `factory-guard`.
+- `KIT_FROM=<folder>` updates need `KIT_VERSION=<vX.Y.Z>`, the release that folder holds: the new
+  binary comes from that release.
 
 ## [0.29.0] - 2026-12-23
 

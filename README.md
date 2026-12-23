@@ -105,29 +105,31 @@ Commits and code stay in English.
 ## What's in the kit
 
 ```
-install/     bootstrap.sh (the server), gh-login.sh (the bots' GitHub token), squad-binary.sh (the forge helper's binary)
-squad/       the bots' instructions, labels, automations, and the scripts that render them for a repo
+install/     bootstrap.sh (the server), gh-login.sh (the bots' GitHub token), squad-binary.sh (the squad binary), glab-*.sh (GitLab)
+squad/       the bots' instructions, labels, automations, and the shims that run the squad binary
+cmd/, internal/  the squad binary (Go): the forge helper, render, apply, update, agents, web board
 templates/   what goes into your repo: .factory/, the factory-guard CI check, issue templates
 examples/    la-douloureuse: the demo project the kit was built and tested on
 docs/        quick start, how it works, configuration, manual setup, troubleshooting
 site/        the website (Astro): the home page and these docs
 orca-board/  very experimental: an Orca panel showing the squad's topics, station by station
-tests/       the kit's own tests
+tests/       the fixtures of the kit's tests (the tests are Go, next to the code)
 ```
 
 ### The `squad` binary
 
-The bots reach the forge through one helper, `forge.py`, in the squad's home. A kit release also
-ships it as a binary, `squad` (Go, no dependency), one archive per server (Linux and macOS, amd64
-and arm64) with a `SHA256SUMS` file, attached to the GitHub Release. `install/squad-binary.sh`
-fetches the one matching the kit's version and the server, checks it against `SHA256SUMS`
-(it refuses an archive that does not match) and puts it in `<kit>/bin/squad`; `update.sh apply`
-does the same for the new kit; each render copies it into the squad's home (`<home>/bin/squad`).
-From then on `forge.py` hands every call over to it: same verbs, outputs and exit codes, on
-GitHub and GitLab. Without a binary (a kit installed from a checkout, a release from before
-the binary, a platform it is not built for), `forge.py` runs its own Python code, as before.
-To force Python, set `SQUAD_FORGE_PYTHON=1` (one call), or see
-[troubleshooting](docs/troubleshooting.md#force-the-forge-helper-onto-python) for the whole squad.
+The kit's tooling is one binary, `squad` (Go, no dependency): the bots' forge helper
+(`<home>/bin/squad forge <verb>`), the render, apply, update, agents and the web board. A kit
+release ships it as one archive per server (Linux and macOS, amd64 and arm64) with a
+`SHA256SUMS` file, attached to the GitHub Release. `install/squad-binary.sh` fetches the one
+matching the kit's version and the server, checks it against `SHA256SUMS` (it refuses an
+archive that does not match) and puts it in `<kit>/bin/squad`; `update.sh apply` does the same
+for the new kit, and stops with nothing changed when it cannot; each render copies it into the
+squad's home (`<home>/bin/squad`). `squad/*.sh` are thin shims over it, kept for the paths the
+docs and older kits call. The kit cannot run without the binary: a kit installed from a checkout
+has none until you build it (`go build -o bin/squad ./cmd/squad`). No Python is needed on the
+server for a GitHub squad, once every live bot session uses the new command (see the
+[changelog](CHANGELOG.md), Upgrading).
 
 ## Security model
 
@@ -141,9 +143,8 @@ To force Python, set `SQUAD_FORGE_PYTHON=1` (one call), or see
 ## Develop the kit
 
 ```sh
-uv run --no-project --with pyyaml bash tests/test.sh   # the kit's tests
-go test ./...                                          # the squad binary's tests (see CONTRIBUTING.md)
-cd site && pnpm install && pnpm dev                    # the website, on http://localhost:4321/
+go test -p 3 ./...                     # the kit's tests (see CONTRIBUTING.md; needs bash, git, yq v4, python3)
+cd site && pnpm install && pnpm dev    # the website, on http://localhost:4321/
 ```
 
 The website reads its docs straight from `docs/`: edit the Markdown there, GitHub and the site both show it.

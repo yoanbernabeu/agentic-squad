@@ -174,7 +174,7 @@ func TestLockTimeoutGoesToStaleLocks(t *testing.T) {
 // topics; exactly nine prechecks name factory:blocked, ten factory:needs-human.
 func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 	autos, names := automationsOf(t, renderText(t, minimal, ""))
-	f := "python3 " + goldenHome + "/forge.py "
+	f := goldenHome + "/bin/squad forge "
 	for name, labels := range map[string]string{
 		"Qualify new topics": "factory:intake", "Write or fix specs": "factory:spec-changes,factory:ready-for-spec",
 		"Review specs": "factory:spec-review", "Checkpoints": "factory:gate", "Write acceptance tests": "factory:ready-for-tests",
@@ -274,7 +274,7 @@ func TestSupportLabelNamesTheFeedbackLabel(t *testing.T) {
 	}
 	disc := read(t, out, "bots", "discovery", "SOUL.md")
 	for _, want := range []string{
-		"python3 " + goldenHome + "/forge.py issue-claim -R acme/shop <n> --with feedback --without feedback:triaged --lock factory:in-progress",
+		goldenHome + "/bin/squad forge issue-claim -R acme/shop <n> --with feedback --without feedback:triaged --lock factory:in-progress",
 		"feedback:triaged",
 	} {
 		if !strings.Contains(disc, want) {

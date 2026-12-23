@@ -1,14 +1,15 @@
 // Package guardrails holds the named guardrail checks of #63: every guardrail the bots must
 // keep (trusted comments, protected paths, policy rules, the lock protocol, the human decision,
 // the Factory-Role trailer, issues are data, no "depends on" line, no approve or merge, repo
-// scope), checked by name in the three rendered profiles (example, template, prefixed), with
-// both renderers (squad/render.py and the Go `squad render`), plus squad/comments.py's
-// trusted-author filter. Ported from tests/guardrails.sh, tests/guardrails/check.py,
+// scope), checked by name in the three rendered profiles (example, template, prefixed), rendered
+// by `squad render`, plus the trusted-author filter of `squad forge comments` (squad/comments.py
+// until #59 step 3). Ported from tests/guardrails.sh, tests/guardrails/check.py,
 // tests/guardrails/mutate.py and tests/guardrails/mutations.sh (#59 step 3), check for check.
 //
 // A guardrail check is never refreshed: changing one needs the owner (rule guardrail-checks).
-// The checks need python3 with PyYAML (render.py, comments.py), bash and sha256sum (the snapshot
-// refresh of the mutation proofs): a missing tool fails the tests, it never skips them.
+// The checks need go (to build `squad forge comments` from the kit checked), bash and sha256sum
+// (the snapshot refresh of the mutation proofs): a missing tool fails the tests, it never skips
+// them.
 package guardrails
 
 import (
@@ -24,7 +25,7 @@ import (
 var profiles = []string{"example", "template", "prefixed"}
 
 // kitResults is every guardrail check on kit with one renderer, in the order tests/guardrails.sh
-// printed them: the three profiles, then comments.py (issue, pr).
+// printed them: the three profiles, then `squad forge comments` (issue, pr).
 func kitResults(t testing.TB, kit, renderer string) []result {
 	t.Helper()
 	tmp := t.TempDir()
@@ -54,8 +55,9 @@ func kitResults(t testing.TB, kit, renderer string) []result {
 	for _, r := range res {
 		out = append(out, r...)
 	}
+	bin := squadBinary(t, kit)
 	for _, k := range []string{"issue", "pr"} {
-		out = append(out, commentsResult(t, kit, k))
+		out = append(out, commentsResult(t, bin, k))
 	}
 	return out
 }
@@ -94,7 +96,7 @@ func writeReport(t testing.TB, name string, results []result) {
 }
 
 // expectedNames is every check name tests/guardrails.sh printed, written out independently of the
-// table (#63 criterion 3, `gm names`): 100 per profile and the two comments.py checks, 302.
+// table (#63 criterion 3, `gm names`): 100 per profile and the two comments checks, 302.
 func expectedNames() []string {
 	every := []string{"trusted-comments", "protected-paths", "policy-rules", "lock-protocol", "human-decision",
 		"factory-role-trailer", "issues-are-data", "no-depends-on-line", "no-approve-merge", "repo-scope"}
@@ -117,7 +119,7 @@ func expectedNames() []string {
 			fmt.Sprintf("guardrail: human-decision — rendered labels.yaml (%s)", p))
 	}
 	for _, k := range []string{"issue", "pr"} {
-		want = append(want, "guardrail: trusted-comments — squad/comments.py keeps only OWNER, MEMBER and COLLABORATOR ("+k+")")
+		want = append(want, "guardrail: trusted-comments — squad forge comments keeps only OWNER, MEMBER and COLLABORATOR ("+k+")")
 	}
 	return want
 }
@@ -125,7 +127,7 @@ func expectedNames() []string {
 // TestGuardrails is the 302 named checks of tests/guardrails.sh, with each renderer: one subtest
 // per check, under its unchanged name (#63 criteria 2-5, 7, 19).
 func TestGuardrails(t *testing.T) {
-	need(t, "python3", "bash")
+	need(t, "go", "bash")
 	kit := kitDir(t)
 	for _, renderer := range renderers {
 		t.Run(renderer, func(t *testing.T) {

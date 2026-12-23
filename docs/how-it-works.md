@@ -72,7 +72,7 @@ the instructions of 4 or more bots, or clearly more than about 500 changed lines
 the tests) is not built as one piece. Spec too keeps each topic small, and proposes a cut when it
 cannot. `po` proposes a split into 3
 to 5 ordered sub-topics, and you answer **one** question for the whole feature. On your Go, the
-forge helper (`forge.py issue-split`) creates the sub-topics from exactly the plan you approved,
+forge helper (`squad forge issue-split`) creates the sub-topics from exactly the plan you approved,
 writes their `Part of #n` and `Depends on #n` lines itself, and sends them to spec; the original
 topic waits with `factory:split`. Each sub-topic then goes through the line on its own, with
 every rule of your policy but the product Go. Every piece but the last is merged **inactive**

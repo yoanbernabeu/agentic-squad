@@ -246,7 +246,7 @@ func TestOwnerTopicsBadValuesWriteNothing(t *testing.T) {
 // (#54 AC9-AC12).
 func TestOwnerTopicsSkipTheGoOnlyOnTheForgesWord(t *testing.T) {
 	po := collapse(read(t, otOK(t, str(otPolicy(t, "key", "true"))), "bots", "po", "SOUL.md"))
-	f := "python3 /home/orca/.squad/forge.py "
+	f := "/home/orca/.squad/bin/squad forge "
 	check := "`" + f + "issue-owner-topic -R your-org/your-repo <n>`"
 	hand := "`" + f + "issue-labels -R your-org/your-repo <n> --remove factory:intake,factory:in-progress --add factory:ready-for-spec`"
 	blocked := "`" + f + "issue-labels -R your-org/your-repo <n> --remove factory:intake,factory:in-progress,factory:blocked --add factory:ready-for-spec`"
