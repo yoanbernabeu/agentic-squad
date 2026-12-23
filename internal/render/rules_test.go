@@ -204,6 +204,41 @@ func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 	}
 }
 
+// support_label names the feedback label everywhere (#40 AC15-AC16): discovery claims and
+// releases a feedback issue by it, the gatekeeper and release tell a topic from feedback by it,
+// and no rendered instruction or automation still says support.
+func TestSupportLabelNamesTheFeedbackLabel(t *testing.T) {
+	out := renderText(t, minimal+"support_label: feedback\n", "")
+	files := map[string]string{"automations.yaml": read(t, out, "automations.yaml"), "FLOW.md": read(t, out, "FLOW.md")}
+	souls, _ := filepath.Glob(filepath.Join(out, "bots", "*", "SOUL.md"))
+	for _, f := range souls {
+		files[f] = read(t, f)
+	}
+	for f, text := range files {
+		if strings.Contains(strings.ToLower(text), "support") {
+			t.Errorf("%s still says support", f)
+		}
+	}
+	disc := read(t, out, "bots", "discovery", "SOUL.md")
+	for _, want := range []string{
+		"python3 " + goldenHome + "/forge.py issue-claim -R acme/shop <n> --with feedback --without feedback:triaged --lock factory:in-progress",
+		"feedback:triaged",
+	} {
+		if !strings.Contains(disc, want) {
+			t.Errorf("discovery lacks %q", want)
+		}
+	}
+	for _, bot := range []string{"gatekeeper", "release"} {
+		if !strings.Contains(collapse(read(t, out, "bots", bot, "SOUL.md")), "A topic is an issue with at least one `factory:` label and without the `feedback` label") {
+			t.Errorf("%s: no topic definition with the feedback label", bot)
+		}
+	}
+	autos, _ := automationsOf(t, out)
+	if pre := autos["Triage feedback"].Get("precheck").(string); !strings.Contains(pre, "--with feedback --without feedback:triaged,") {
+		t.Errorf("Triage feedback: %s", pre)
+	}
+}
+
 // A role's own model goes to its automations (and only to them); a role's agent or its workers
 // never do. Workers fall back to their role's bot, the bot to the defaults.
 func TestRolesSetTheModelsAndAgents(t *testing.T) {
