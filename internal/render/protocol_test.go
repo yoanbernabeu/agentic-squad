@@ -650,3 +650,21 @@ func TestPolicyThresholdsAreReadFromThePolicy(t *testing.T) {
 		}
 	}
 }
+
+// #53 AC10, from tests/spec_rounds.sh: another squad's policy written before #53 (the template
+// policy of then, tests/fixtures/policy.template.before-53.yaml) still renders, keeps its own
+// spec-rounds number, and gives the spec bot the same SOUL as today's template policy: the
+// rule's text is read from the policy at run time.
+func TestAnOldWordingPolicyStillRenders(t *testing.T) {
+	kit := kitDir(t)
+	profile := read(t, kit, "templates", ".factory", "project.yaml")
+	old := renderText(t, profile, read(t, kit, "tests", "fixtures", "policy.template.before-53.yaml"))
+	now := renderText(t, profile, read(t, kit, "templates", ".factory", "policy.yaml"))
+	policy := read(t, old, "policy.yaml")
+	if !strings.Contains(policy, "more than 2 round trips between spec and spec-review") || strings.Contains(strings.ToLower(policy), "stops converging") {
+		t.Errorf("the old-wording policy does not keep its own spec-rounds rule:\n%s", policy)
+	}
+	if read(t, old, "bots", "spec", "SOUL.md") != read(t, now, "bots", "spec", "SOUL.md") {
+		t.Error("with an old-wording policy, the spec SOUL differs from the template's")
+	}
+}

@@ -376,9 +376,7 @@ check "#46 AC16 — the factory-guard section of tests/test.sh is unchanged (fro
   "cmp -s '$GG/fg.now' '$KIT/tests/fixtures/46-test-factory-guard-section.sh'"
 check "#46 AC16 — every check of tests/trailer_placement.sh (AC<n> — ) and tests/guard_merge.sh (#48) ran and passed" \
   "grep -q '^  ✓ AC5 — ' '$TMP/checks.txt' && grep -q '^  ✓ #48 AC' '$TMP/checks.txt' && ! grep -qE '^  ✗ (AC[0-9]+ — |#48 AC)' '$TMP/checks.txt'"
-sed -n '/^T_SECTIONS="/,/"$/p' "$KIT/tests/test.sh" | tr -d '"' | sed 's/^T_SECTIONS=//' | tr -s ' \n' '  ' > "$GG/sections.txt"
 sed -n '/^T_GROUPS=(/,/^)/p' "$KIT/tests/test.sh" > "$GG/groups.txt"
-check "#46 AC17 — T_SECTIONS lists gitlab_guard right after gitlab_backend" "grep -qE '(^| )gitlab_backend gitlab_guard( |\$)' '$GG/sections.txt'"
 check "#46 AC17 — a T_GROUPS group runs gitlab_guard (not muted)" "grep -qE '[\" ]gitlab_guard[\" ]' '$GG/groups.txt'"
 check "#46 AC17 — tests/gitlab_guard.sh prints the heading 'factory-guard on GitLab CI (#46)'" \
   "grep -qxF 'echo \"factory-guard on GitLab CI (#46)\"' '$KIT/tests/gitlab_guard.sh'"

@@ -386,6 +386,14 @@ check "#71 AC10 — forge.py's usage header: factory:human-owned is reserved for
 check "#71 AC10 — forge.py's usage header: issue-claim, issue-take and issue-taken never treat an issue carrying factory:human-owned as free, whatever --without says" "fd ho-free"
 check "#71 AC10 — forge.py's usage header: the owner:topic paragraph is unchanged" "fd ho-owner-topic"
 check "#77 AC3 — forge.py usage header lists 'release-queue  -R <repo> --steps <labels> --without <labels>' and describes it" "fd release-queue"
+# #45 AC18, moved from tests/gitlab_backend.sh (#59 step 3): forge.py's docstring names the 4 newer verbs.
+python3 - "$KIT/squad/forge.py" > "$FG/gl-doc.txt" 2>/dev/null <<'PY' || true
+import ast, sys
+print(ast.get_docstring(ast.parse(open(sys.argv[1], encoding="utf-8").read())))
+PY
+check "#45 AC18 — the docstring lists comment-create, issue-create, cr-close and run-list with their arguments" \
+  "grep -qE '^ +comment-create +-R <repo> issue\\|pr <n> --body-file <file>' '$FG/gl-doc.txt' && grep -qE '^ +issue-create +-R <repo> --title <title> --body-file <file> \\[--label <labels>\\]' '$FG/gl-doc.txt' && grep -qE '^ +cr-close +-R <repo> <n>' '$FG/gl-doc.txt' && grep -qE '^ +run-list +-R <repo> \\[--branch <name>\\]' '$FG/gl-doc.txt'"
+check "#45 AC18 — the docstring no longer says 'Only GitHub is supported'" "[ -s '$FG/gl-doc.txt' ] && ! grep -q 'Only GitHub is supported' '$FG/gl-doc.txt'"
 
 # --- AC13: everything else passes -------------------------------------------------------------
 none_failed "#33 AC13 — every check of tests/test.sh before this one passes"

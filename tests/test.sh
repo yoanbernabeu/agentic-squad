@@ -23,7 +23,7 @@ pass=0; fail=0
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
 # that a group runs again only for what it leaves behind.
 t_run="${TEST_GROUP_RUN:-}"; t_quiet=""; t_section_fail=0; t_cwd0="$PWD"
-# Each check line is also kept, without colour, in $TMP/checks.txt (#63 and #60 AC16 read it).
+# Each check line is also kept, without colour, in $TMP/checks.txt (guard_merge and gitlab_guard read it).
 ok()  { [ -z "$t_quiet" ] || return 0; pass=$((pass + 1)); if [ -n "$t_run" ]; then printf '\036P%s\n' "$1"; else printf '  \033[32m✓\033[0m %s\n' "$1"; fi; printf '  ✓ %s\n' "$1" >> "$TMP/checks.txt"; }
 ko()  { [ -z "$t_quiet" ] || return 0; fail=$((fail + 1)); if [ -n "$t_run" ]; then printf '\036F%s\n' "$1"; else printf '  \033[31m✗\033[0m %s\n' "$1"; fi; printf '  ✗ %s\n' "$1" >> "$TMP/checks.txt"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else ko "$1"; fi; }
@@ -263,18 +263,16 @@ unset -f yq
 }
 
 # Then tests/squads_apart.sh, tests/forge_helper.sh, tests/automation_interval.sh,
-# tests/board_web.sh, tests/spec_rounds.sh, tests/agent_per_role.sh, tests/gitlab_backend.sh and
-# tests/gitlab_guard.sh. The trusted-comments rules of #16 (AC15-AC20) are in Go since #59 step 2:
+# tests/board_web.sh, tests/agent_per_role.sh and tests/gitlab_guard.sh. The trusted-comments rules of #16 (AC15-AC20) are in Go since #59 step 2:
 # internal/render TestRuleOnlyTrustedAuthorsAreReadInTheInstructions and the golden files; the
 # helper itself in the contract tests (step 1b).
 # --- Parallel run -----------------------------------------------------------------------------
 # The sections, in the order they print. section_<name> is a section above, <name> alone is
-# tests/<name>.sh. tests/guardrails/mutations.sh (#63, it reads the checks of every section in
-# $TMP/checks.txt), then tests/update_from_main.sh (it reads every check run before it), then
-# tests/no_past_state.sh come after them, in this shell, last.
+# tests/<name>.sh. tests/no_past_state.sh comes after them, in this shell, last. The guardrail
+# checks (#63) are in Go since #59 step 3: internal/guardrails.
 T_SECTIONS="base bot_account update yq guard trailer_placement guard_merge
   squads_apart forge_helper automation_interval
-  board_web spec_rounds agent_per_role gitlab_backend gitlab_guard gitlab_install squad_binary script_modes guardrails"
+  board_web agent_per_role gitlab_guard gitlab_install squad_binary script_modes"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
@@ -285,9 +283,6 @@ T_GROUPS=(
   "-base squads_apart forge_helper"
   "-base automation_interval"
   "-base board_web agent_per_role"
-  "-base spec_rounds"
-  "gitlab_backend"
-  "guardrails"
   "gitlab_install"
   "squad_binary script_modes"
   "base bot_account update yq"
@@ -307,13 +302,13 @@ t_cd() {
 # t_muted NAME: run a section with its checks and its output muted.
 t_muted() { t_cd "$1"; t_quiet=1; t_section "$1" > /dev/null 2>&1; t_quiet=""; }
 
-# t_sections_check: every tests/*.sh but test.sh, update_from_main.sh and no_past_state.sh is a section of
+# t_sections_check: every tests/*.sh but test.sh and no_past_state.sh is a section of
 # T_SECTIONS, and every section is a section_<name> function or a tests/<name>.sh file. Stops
 # with how to fix it, so that a new file never runs outside the groups or not at all.
 t_sections_check() {
   for t_f in "$KIT"/tests/*.sh; do
     t_s="$(basename "$t_f" .sh)"
-    case "$t_s" in test | update_from_main | no_past_state) continue ;; esac
+    case "$t_s" in test | no_past_state) continue ;; esac
     case " $(echo $T_SECTIONS) " in
       *" $t_s "*) ;;
       *) echo "tests/test.sh: tests/$t_s.sh is not a section: add $t_s to T_SECTIONS (in the order it prints) and to a group of T_GROUPS (see \"Parallel run\")" >&2; exit 2 ;;
@@ -408,8 +403,6 @@ esac
 if [ -n "$t_run" ]; then t_group; exit 0; fi
 t_sections_check
 if [ "$t_jobs" = 1 ]; then t_serial; else t_parallel; fi
-source "$KIT/tests/guardrails/mutations.sh"
-source "$KIT/tests/update_from_main.sh"
 source "$KIT/tests/no_past_state.sh"
 
 echo

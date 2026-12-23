@@ -6,8 +6,8 @@ list of files that differ) just after its `✗` line. That line says it is **not
 check**: read the diff, and if the change is intended, refresh the snapshot **by hand** with the
 steps below and commit it with the change, so the PR's diff shows it.
 
-The guardrails themselves are checked by name in `tests/guardrails.sh` (helpers and data in
-`tests/guardrails/`), with check names starting `guardrail: <id> — `. Those checks are **never
+The guardrails themselves are checked by name in `internal/guardrails` (Go), with check names
+starting `guardrail: <id> — `. Those checks are **never
 refreshed** with the snapshots: a change to them is a change to a guardrail, and it needs the
 owner (rule `guardrail-checks`). So a refreshed snapshot never hides a weakened guardrail: its
 named check still fails.
@@ -16,17 +16,17 @@ Until #60 ships, every refresh is by hand, as below. #60 will make the refresh m
 will refresh the same files the same way and never touch the guardrail checks.
 
 The steps run from the kit root. The `sh refresh` blocks are exactly what
-`tests/guardrails/mutations.sh` runs in its kit copies (#63 criteria 14-15).
+`internal/guardrails` (`TestGuardrailMutations`) runs in its kit copies (#63 criteria 14-15).
 
 ## `tests/fixtures/files.sha256`
 
 - **Read by:** `tests/forge_helper.sh` #33 AC3 (`squad/comments.py`) and #33 AC12
   (`tests/squads_apart.sh`); `tests/agent_per_role.sh` #38 AC17 and #38 AC23
-  (`install/bootstrap.sh`).
+  (`install/bootstrap.sh`); `internal/guardrails` `TestFilesSha256PinsTheThreeFiles` (#63 AC11).
 - **Produced by:** `sha256sum` of the three files, paths relative to the kit root, in this
   order: `install/bootstrap.sh`, `squad/comments.py`, `tests/squads_apart.sh`.
 - **Guardrail ids that back it:** `trusted-comments` (`squad/comments.py`, also checked by name
-  in `tests/guardrails.sh`). The other two lines back no guardrail id: `tests/squads_apart.sh`
+  in `internal/guardrails`). The other two lines back no guardrail id: `tests/squads_apart.sh`
   is a test file left untouched; `install/bootstrap.sh` also has the named #38 AC17 and AC23
   checks.
 - **Refresh by hand:**
@@ -45,11 +45,11 @@ sha256sum install/bootstrap.sh squad/comments.py tests/squads_apart.sh > tests/f
 
 ## S10: `tests/fixtures/policy.template.before-53.yaml`
 
-- **Read by:** `tests/spec_rounds.sh`, #53 AC2 "every other item unchanged" (compared) and #53
-  AC10 (read as an old-wording policy).
+- **Read by:** `internal/render` `TestAnOldWordingPolicyStillRenders` (#53 AC10, read as an
+  old-wording policy). The template policy itself is pinned whole in
+  `internal/guard/testdata/pinned.sha256`, which replaced #53 AC2's comparison (#59 step 3).
 - **Produced by:** a copy of `templates/.factory/policy.yaml` before #53.
 - **Guardrail ids that back it:** no guardrail id backs it.
 - **Refresh:** S10 is never refreshed: it is the template policy before #53, and #53 AC10 uses it
-  as an old-wording policy, which a refresh would destroy. A later legitimate change of another
-  template-policy item is added to the #53 AC2 check's known differences, in `tests/`.
+  as an old-wording policy, which a refresh would destroy.
 
