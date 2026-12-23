@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.28.1] - 2026-12-23
 
 ### Fixed
 - `install/squad-binary.sh` is executable, so the documented command runs as written. If you got
