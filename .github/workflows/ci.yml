@@ -18,6 +18,35 @@ jobs:
       - name: The kit's tests
         run: bash tests/test.sh
 
+  # The `squad` binary (#59): vet, format and its own tests.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: The Go tests
+        run: go test ./...
+
+  # `squad forge` against the kit's bash suite, every forge.py call going to the binary: the
+  # checks that fail must be exactly those of scripts/forge-parity.expected (#59, step 1).
+  parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml
+      - name: The kit's tests against squad forge
+        run: scripts/forge-parity.sh
+
   site:
     runs-on: ubuntu-24.04
     defaults:
