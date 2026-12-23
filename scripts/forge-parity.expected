@@ -1,0 +1,19 @@
+# (A line starting with "# " is a comment; every other line is a check name.)
+# Checks of tests/test.sh that test how squad/forge.py is built, not what it does: `squad forge`
+# cannot pass them, by design (#59, step 1). One exact check name per line; see
+# scripts/forge-parity.sh. Each goes away with the bash suite (step 3).
+#
+# The Go binary holds the GitLab adapter: there is no forge_gitlab.py to miss or to import.
+#33 AC5 — forge.json type gitlab in a home without forge_gitlab.py (#45 AC24): exit 3, empty stdout, one 'forge: ' line naming forge_gitlab.py, no gh call
+#45 AC24 — GitLab forge.json, no forge_gitlab.py: exit 3, empty stdout, exactly one 'forge: ' line naming forge_gitlab.py, no call
+#45 AC24 — control: a GitLab home whose forge_gitlab.py exits 99 on import exits 99 (the module is imported)
+# The helpers deps.py, owner.py and comments.py are ported into the binary: it runs no python3
+# process and does not read comments.py's TRUSTED.
+#36 AC1 — forge.py runs [python3, <home>/deps.py, -R, o/r, 12] as an argv list, no shell
+#36 AC6 — control: the trust test is comments.py's own (widening TRUSTED there makes the CONTRIBUTOR comment count)
+#54 AC6 — forge.py runs [python3, <home>/owner.py, -R, o/r, 12] as an argv list, no shell
+# Derived: these pass only when every check before them passes, so the ones above make them fail.
+#33 AC13 — every check of tests/test.sh before this one passes
+#60 AC16 — every check run before this file passed
+#63 AC14 — a reworded non-guardrail sentence passes the whole suite after a refresh by hand
+AC1 — every check printed before this section still passes

@@ -33,6 +33,22 @@ cd site && uv run --no-project --with pillow --with fonttools --with brotli pyth
                                                        # the share images
 ```
 
+### The `squad` binary (Go port, #59)
+
+The kit's tooling is being ported to Go, one step at a time. Step 1 is `squad forge <verb> ...`,
+the same verbs, outputs and exit codes as `squad/forge.py` (which the bots still call). Go 1.24
+or later, standard library only:
+
+```sh
+go build -o bin/squad ./cmd/squad     # the binary (not ./squad: that is the kit's folder)
+go test ./...                         # its tests: the forge contract on both adapters, the rules
+scripts/forge-parity.sh               # the bash suite with every forge.py call going to the binary
+```
+
+`squad forge` reads `forge.json` and keeps `claim.lock` and `taken.json` in its home: `SQUAD_HOME`,
+or the folder of the binary. The adapters run `gh` and `glab`, so their sign-in stays the
+credential.
+
 Commits follow `type: subject` (feat, fix, docs, refactor, test, chore), in English, in the
 imperative, and reference the issue they close.
 

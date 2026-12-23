@@ -1,0 +1,270 @@
+// Package cli is the `squad forge` command: it reads the arguments and forge.json, picks the
+// adapter and runs the verb, with forge.py's outputs and exit codes.
+package cli
+
+import (
+	"bytes"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/yoanbernabeu/agentic-squad/internal/forge"
+	"github.com/yoanbernabeu/agentic-squad/internal/forge/github"
+	"github.com/yoanbernabeu/agentic-squad/internal/forge/gitlab"
+	"github.com/yoanbernabeu/agentic-squad/internal/pyjson"
+	"github.com/yoanbernabeu/agentic-squad/internal/split"
+)
+
+// adapter is a Forge that also serves the split verbs.
+type adapter interface {
+	forge.Forge
+	SplitAdapter(e *forge.Env, repo string) split.Adapter
+}
+
+// Forge runs `squad forge <verb> -R <repo> [args]`: the exit code.
+func Forge(e *forge.Env, argv []string) int {
+	verb, repo, a, err := forge.Parse(argv)
+	if err != nil {
+		e.Errf("forge: %s\n%s\n", err, forge.Usage)
+		return 2
+	}
+	nested := strings.Count(repo, "/") > 1
+	kind, url, err := e.LoadConfig()
+	if err != nil {
+		if nested { // not valid on every forge: the arguments are wrong first
+			e.Errf("forge: "+forge.RepoMessage+"\n%s\n", pyjson.Repr(repo), forge.Usage)
+			return 2
+		}
+		e.Errf("forge: %s\n", err)
+		return 3
+	}
+	if nested && kind != "gitlab" {
+		e.Errf("forge: "+forge.RepoMessage+"\n%s\n", pyjson.Repr(repo), forge.Usage)
+		return 2
+	}
+	var f adapter
+	if kind == "gitlab" {
+		f = gitlab.New(url)
+	} else {
+		f = github.New()
+	}
+	switch verb {
+	case "issue-stale", "issue-locked-at":
+		if kind != "github" {
+			e.Errf("forge: %s: %s\n", verb, github.GitHubOnly)
+			return 3
+		}
+		if verb == "issue-stale" {
+			return github.Stale(e, repo, a)
+		}
+		return github.LockedAt(e, repo, a)
+	case "release-queue":
+		return releaseQueue(e, repo, a)
+	case "issue-claim":
+		return forge.Claim(e, f, repo, a)
+	case "issue-take":
+		return forge.Take(e, f, repo, a)
+	case "issue-taken":
+		return forge.Taken(e, f, repo, a)
+	case "split-check", "issue-split", "issue-part":
+		return splitVerb(e, f, verb, repo, a)
+	}
+	return f.Do(e, verb, repo, a)
+}
+
+func num(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+
+func splitVerb(e *forge.Env, f adapter, verb, repo string, a forge.Args) int {
+	fx := f.SplitAdapter(e, repo)
+	var out string
+	var err error
+	switch verb {
+	case "split-check":
+		out, err = split.SplitCheck(fx, num(a.S("parent")), num(a.S("comment_id")))
+	case "issue-part":
+		out, err = split.IssuePart(fx, num(a.S("n")))
+	default:
+		l := e.OpenLock(verb)
+		if l == nil {
+			return 1
+		}
+		l.Hold()
+		out, err = split.IssueSplit(fx, num(a.S("parent")))
+		l.Close()
+	}
+	switch x := err.(type) {
+	case nil:
+	case *split.Refused:
+		e.Errf("forge: %s: refused: %s\n", verb, x.Msg)
+		return 5
+	default:
+		msg := err.Error()
+		if msg == "" {
+			msg = "not found"
+		}
+		e.Errf("forge: %s: %s\n", verb, msg)
+		return 1
+	}
+	e.Outf("%s", out)
+	return 0
+}
+
+// --- The release queue: release-queue -------------------------------------------------------
+
+var (
+	releaseGo = regexp.MustCompile(`^<!-- factory:release-go head=([0-9a-f]{40}) -->$`)
+	anyHead   = regexp.MustCompile(`^--- (comment|review|inline) \S+ by @\S+ \(\S+\) at (\S+?)(?:,| on |$)`)
+	goTimeRe  = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$`)
+)
+
+// selfRead runs a read verb of this helper (the same forge.json, so the same adapter): its
+// stdout, or ok false.
+func selfRead(e *forge.Env, argv ...string) (string, bool) {
+	var out bytes.Buffer
+	child := *e
+	child.Stdin = nil
+	child.Stdout = &out
+	if Forge(&child, argv) != 0 || !utf8.Valid(out.Bytes()) {
+		return "", false
+	}
+	return out.String(), true
+}
+
+// goTime is a created_at in UTC, written YYYY-MM-DDTHH:MM:SSZ, fractions dropped.
+func goTime(v string) (string, bool) {
+	m := goTimeRe.FindStringSubmatch(v)
+	if m == nil {
+		return "", false
+	}
+	atoi := func(s string) int { n, _ := strconv.Atoi(s); return n }
+	loc := time.UTC
+	if m[7] != "Z" {
+		h, mi := atoi(m[7][1:3]), atoi(m[7][4:6])
+		if h > 23 || mi > 59 {
+			return "", false
+		}
+		off := h*3600 + mi*60
+		if m[7][0] == '-' {
+			off = -off
+		}
+		loc = time.FixedZone("", off)
+	}
+	y, mo, d, h, mi, s := atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4]), atoi(m[5]), atoi(m[6])
+	t := time.Date(y, time.Month(mo), d, h, mi, s, 0, loc)
+	if y < 1 || int(t.Month()) != mo || t.Day() != d || t.Hour() != h || t.Minute() != mi || t.Second() != s {
+		return "", false
+	}
+	return t.UTC().Format("2006-01-02T15:04:05Z"), true
+}
+
+// latestGo is the time and head of the latest trusted issue comment holding a release-go
+// marker; ok false when a comment's time cannot be read.
+func latestGo(out string) (when, head string, found, ok bool) {
+	lines := strings.Split(out, "\n")
+	current := ""
+	have := false
+	for i := 0; i < len(lines); {
+		if m := anyHead.FindStringSubmatch(lines[i]); m != nil && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "http") {
+			have = false
+			if m[1] == "comment" {
+				t, good := goTime(m[2])
+				if !good {
+					return "", "", false, false
+				}
+				current, have = t, true
+			}
+			i += 2
+			continue
+		}
+		if have {
+			if g := releaseGo.FindStringSubmatch(pyjson.Strip(lines[i])); g != nil {
+				when, head, found = current, g[1], true
+			}
+		}
+		i++
+	}
+	return when, head, found, true
+}
+
+func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
+	verb, steps, without := "release-queue", a.L("--steps"), a.L("--without")
+	raw, ok := selfRead(e, "issue-list", "-R", repo)
+	var issues []forge.Issue
+	if ok {
+		issues, ok = github.TakeIssues([]byte(raw))
+	}
+	if !ok {
+		e.Errf("forge: %s: could not list the open issues\n", verb)
+		return 1
+	}
+	byNum := map[int][]string{}
+	for _, it := range issues {
+		byNum[it.N] = it.Names // dict(): the last one wins
+	}
+	nums := make([]int, 0, len(byNum))
+	for n := range byNum {
+		nums = append(nums, n)
+	}
+	sort.Ints(nums)
+	type row struct {
+		when  string
+		n     int
+		head  string
+		label string
+	}
+	var rows []row
+	for _, n := range nums {
+		names := byNum[n]
+		owned := false
+		for _, x := range names {
+			if forge.Casefold(x) == forge.HumanOwned {
+				owned = true
+			}
+		}
+		if owned || forge.AnyIn(without, names) {
+			continue
+		}
+		label := ""
+		for _, x := range steps {
+			if forge.Contains(names, x) {
+				label = x
+				break
+			}
+		}
+		if label == "" {
+			continue
+		}
+		out, ok := selfRead(e, "comments", "-R", repo, "issue", strconv.Itoa(n))
+		var when, head string
+		var found bool
+		if ok {
+			when, head, found, ok = latestGo(out)
+		}
+		if !ok {
+			e.Errf("forge: %s: could not read the comments of #%d\n", verb, n)
+			return 1
+		}
+		if found {
+			rows = append(rows, row{when, n, head, label})
+		}
+	}
+	if len(rows) == 0 {
+		e.Errf("forge: %s: no topic holds a release Go\n", verb)
+		return 4
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].when != rows[j].when {
+			return rows[i].when < rows[j].when
+		}
+		return rows[i].n < rows[j].n
+	})
+	var b strings.Builder
+	for _, r := range rows {
+		b.WriteString("#" + strconv.Itoa(r.n) + " " + r.when + " " + r.head + " " + r.label + "\n")
+	}
+	e.Outf("%s", b.String())
+	return 0
+}
