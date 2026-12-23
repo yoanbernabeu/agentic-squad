@@ -1,8 +1,8 @@
 # Acceptance tests for #61: topics that wait for the owner (factory:needs-human) are skipped by
 # the input-label prechecks, and by a run started by hand. Sourced by tests/test.sh after
 # tests/automation_interval.sh and tests/lock_before_start.sh, whose render helpers (ai_render,
-# $AI/cmp.py), fake gh (tests/fixtures/lock-before-start/gh.py) and lb_* helpers it reuses. Uses
-# KIT, TMP, check/ok/ko and the rendered example project in $TMP/out.
+# $AI/cmp.py, $LB_OUT, $LB_R) it reuses. Uses KIT, TMP, check/ok/ko and the rendered example
+# project in $TMP/out.
 # Spec: specs/61-skip-needs-human-topics.md; AC numbers are its criteria.
 # "Byte-identical to v0.16.0" is checked against tests/fixtures/before-61/, frozen from the
 # v0.16.0 kit (never against git history): COMMON.md is a verbatim copy of squad/bots/COMMON.md,
@@ -21,7 +21,7 @@
 # factory:needs-human with --asked) and its clause in 'Topics that wait for other topics' stay.
 
 echo "Skip topics that wait for the owner (#61)"
-SN="$TMP/sn"; mkdir -p "$SN/bin" "$SN/r"
+SN="$TMP/sn"; mkdir -p "$SN/r"
 SN_FX="$KIT/tests/fixtures/before-61"
 SN_NH="--without factory:blocked,factory:human-owned,factory:needs-human"
 NHL=factory:needs-human
@@ -318,47 +318,8 @@ if [ -n "${SN_FREEZE:-}" ]; then
     done; echo '}'; } | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), indent=1))' > "$SN_FREEZE"
 fi
 
-# The fake gh: tests/fixtures/lock-before-start/gh.py, plus the `issue list --label <l> --json
-# labels -q <jq>` call of issue-count (the Relay precheck), answered from list.json with jq.
-cat > "$SN/count.py" <<'PY'
-import json, os, subprocess, sys
-D, A = os.environ["LB_DIR"], sys.argv[1:]
-with open(os.path.join(D, "log"), "a") as f:
-    f.write(" ".join(A) + "\n")
-assert len(A) == 12 and A[:3] == ["issue", "list", "-R"] and A[4:7] == ["--state", "open", "--label"] and A[8:11] == ["--json", "labels", "-q"], A
-want = A[7].split(",")
-items = json.load(open(os.path.join(D, "list.json")))
-got = [{"labels": [{"name": n} for n in i["labels"]]} for i in items
-       if i.get("state", "OPEN") == "OPEN" and all(w in i["labels"] for w in want)]
-sys.exit(subprocess.run(["jq", "-r", A[11]], input=json.dumps(got), text=True).returncode)
-PY
-cat > "$SN/bin/gh" <<SH
-#!/usr/bin/env bash
-if [ "\$1 \$2" = "issue list" ] && [ "\${9:-} \${10:-}" = "--json labels" ]; then exec python3 $(printf %q "$SN/count.py") "\$@"; fi
-exec python3 $(printf %q "$LB_FX/gh.py") "\$@"
-SH
-chmod +x "$SN/bin/gh"
-
-# sn_run <case> <run> <command as rendered in $TMP/out>: with `bash -c`, the case's home in place
-# of the rendered home, with the fake gh. Writes <run>.{out,err,rc,log} as lb does.
-sn_run() {
-  local d rc=0 n c="$3"; d=$(lb_d "$1"); n=$(wc -l < "$d/log")
-  c="${c//"$LB_OUT/forge.py"/"$d/home/forge.py"}"; printf '%s\n' "$c" > "$d/$2.pre"
-  LB_DIR="$d" PATH="$SN/bin:$PATH" bash -c "$c" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$2.rc"; tail -n +$((n + 1)) "$d/log" > "$d/$2.log"
-}
-sn_pre() { sn_run "$1" "$2" "$(lb_precheck "$3")"; }
+# The rendered commands of a SOUL (step 2, issue-taken, the gatekeeper's Input 2 claim).
 sn_soulcmd() { sn cmd "$LB_OUT" "$LB_R" "$@" 2>/dev/null; }
-sn_errx()  { cmp -s "$(lb_d "$1")/$2.err" <(printf '%s\n' "$3"); }        # stderr is exactly this line
-sn_qsame() { cmp -s "$(lb_d "$1")/q0" "$(lb_d "$1")/home/taken.json"; }
-# sn_skipped <case> <labels>: exit 4, stderr exactly 'no free issue with <labels>', no stdout,
-# no issue edit, taken.json byte-identical.
-sn_skipped() {
-  lb_rc "$1" r 4 && sn_errx "$1" r "forge: issue-take: no free issue with $2" && lb_noout "$1" r &&
-    [ "$(lb_edits "$1")" = 0 ] && sn_qsame "$1"
-}
-# sn_case7 <case> <labels...>: a fresh case, issue #7 with these labels, taken.json '{}' (kept in q0).
-sn_case7() { lb_case "$1"; lb_issue "$1" 7 OPEN "${@:2}"; lb_queue "$1" '{}'; cp "$(lb_d "$1")/home/taken.json" "$(lb_d "$1")/q0"; }
 
 # --- AC1-AC5: the prechecks ---------------------------------------------------------------------
 for b in $SN_BASES; do
@@ -382,49 +343,13 @@ for b in $SN_BASES; do
     "ai_ok sn-ac3-$b && python3 '$AI/cmp.py' triggers '$AI/r/sn-ac3-$b/squad/automations.yaml' '$AI_V09_TRIG,*/10 * * * *' && python3 -c 'import yaml,sys; a=yaml.safe_load(open(sys.argv[1]))[\"automations\"]; assert len(a)==11 and a[10][\"name\"].endswith(\"Stale locks\") and a[10][\"bot\"].endswith(\"gatekeeper\")' '$AI/r/sn-ac3-$b/squad/automations.yaml'"
 done
 
-# --- AC6-AC10: a topic waiting for the owner is never taken ------------------------------------
-k=0
-for t in "Qualify new topics|factory:intake|factory:intake" "Write or fix specs|$SC,$RS|$RS" "Write or fix specs|$SC,$RS|$SC" \
-  "Review specs|factory:spec-review|factory:spec-review" "Checkpoints|factory:gate|factory:gate" \
-  "Write acceptance tests|factory:ready-for-tests|factory:ready-for-tests" "Implement|$RFD|$RFD" \
-  "Code review|factory:in-review|factory:in-review" "Ship|factory:ready-to-release|factory:ready-to-release"; do
-  k=$((k + 1)); IFS='|' read -r name labs lab <<< "$t"
-  sn_case7 "sn6-$k" "$lab" "$NHL"; sn_pre "sn6-$k" r "$name"
-  check "#61 AC6 — $name: #7 with only $lab and factory:needs-human: the precheck exits 4, stderr exactly 'forge: issue-take: no free issue with $labs', no stdout, no issue edit, taken.json unchanged" \
-    "sn_skipped sn6-$k '$labs'"
-done
-lb_case sn7; lb_issue sn7 3 OPEN "$RFD" "$NHL"; lb_issue sn7 5 OPEN "$RFD"; sn_pre sn7 r Implement
-check "#61 AC7 — Implement precheck skips #3 (needs-human) and claims #5: prints exactly 'claimed #5', exit 0" "lb_rc sn7 r 0 && lb_out sn7 r 'claimed #5'"
-check "#61 AC7 — … the only edit adds factory:in-progress to #5, #3 is never edited, taken.json is exactly {\"$RFD\": [5]}" \
-  "lb_edits_are sn7 'issue edit 5 -R $LB_R --add-label $IP' && ! grep -q '^issue edit 3 ' '$(lb_d sn7)/log' && lb_q sn7 '{\"$RFD\": [5]}'"
-sn_case7 sn8 "$RFD" "$NHL" human:go; sn_pre sn8 r Implement
-check "#61 AC8 — Implement precheck, #7 with $RFD, factory:needs-human and human:go (relay not run yet): exit 4, no edit, as in AC6" \
-  "sn_skipped sn8 '$RFD'"
-sn_case7 sn9a "$RFD" "$BL"; sn_pre sn9a r Implement
-sn_case7 sn9b "$RFD" "$BL" "$NHL"; sn_pre sn9b r Implement
-check "#61 AC9 — Implement precheck, #7 with $RFD + factory:blocked: exit 4, no edit (blocked topics still excluded)" "sn_skipped sn9a '$RFD'"
-check "#61 AC9 — Implement precheck, #7 with $RFD + factory:blocked + factory:needs-human: exit 4, no edit" "sn_skipped sn9b '$RFD'"
-lb_case sn10; lb_issue sn10 7 OPEN factory:intake; sn_pre sn10 r "Qualify new topics"
-check "#61 AC10 — Qualify new topics precheck, #7 with only factory:intake: prints 'claimed #7', exit 0, adds factory:in-progress" \
-  "lb_rc sn10 r 0 && lb_out sn10 r 'claimed #7' && lb_edits_are sn10 'issue edit 7 -R $LB_R --add-label $IP'"
-
-# --- AC11-AC13: the relay still works, and the next role takes the topic after a Go -------------
-for d in human:go human:no-go; do
-  lb_case "sn11-$d"; lb_issue "sn11-$d" 7 OPEN "$RFD" "$NHL" "$d"; sn_pre "sn11-$d" r "Relay human decisions"
-  check "#61 AC11 — Relay human decisions precheck, #7 with $RFD, factory:needs-human and $d, not locked: exit 0 (the count is 1)" \
-    "lb_rc sn11-$d r 0 && grep -q '^issue list -R $LB_R --state open --label $NHL --json labels -q ' '$(lb_d "sn11-$d")/r.log'"
-done
-lb_case sn12; lb_issue sn12 7 OPEN "$RFD" "$NHL" human:go
-SN_GK2="$(sn_soulcmd gk2)"; sn_run sn12 r "${SN_GK2//<t>/7}"
+# --- AC6-AC13, AC18, AC19: the verbs on a topic waiting for the owner -------------------------
+# issue-take, issue-claim and issue-taken skipping or releasing factory:needs-human are in the Go
+# tests since #59 step 1b: the contract tables and TestRuleTakeSkipsNeedsHumanBlockedAndHumanOwned
+# (internal/cli). What stays here is the rendered text: the gatekeeper's Input 2 claim.
+SN_GK2="$(sn_soulcmd gk2)"
 check "#61 AC12 — the gatekeeper's Input 2 claim, as its rendered SOUL gives it, is 'issue-claim -R <repo> <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress'" \
   "[ \"\$SN_GK2\" = '$LB_F issue-claim -R $LB_R <t> --with $NHL --any human:go,human:no-go --lock $IP' ]"
-check "#61 AC12 — … run on #7 ($RFD, factory:needs-human, human:go): prints 'claimed #7', exit 0, adds factory:in-progress" \
-  "lb_rc sn12 r 0 && lb_out sn12 r 'claimed #7' && lb_edits_are sn12 'issue edit 7 -R $LB_R --add-label $IP'"
-lb_case sn13; lb_issue sn13 7 OPEN "$RFD"; sn_pre sn13 p Implement; sn_run sn13 t "$(sn_soulcmd taken dev)"
-check "#61 AC13 — #7 left by a relayed Go (labels exactly $RFD): the Implement precheck prints 'claimed #7', exit 0" \
-  "lb_rc sn13 p 0 && lb_out sn13 p 'claimed #7'"
-check "#61 AC13 — … then the rendered dev SOUL's issue-taken prints exactly '#7 $RFD', exit 0, and 7 is no longer in taken.json" \
-  "lb_rc sn13 t 0 && lb_out sn13 t '#7 $RFD' && lb_q sn13 '{\"$RFD\": []}'"
 
 # --- AC14-AC20: the bots' protocol -------------------------------------------------------------
 for b in $SN_BASES; do
@@ -444,31 +369,6 @@ for b in $SN_BASES; do
   check "#61 AC20 — $b: discovery's issue-claim and the gatekeeper's Input 2 issue-claim are byte-identical to v0.16.0" \
     "sn ac20 '$o' '$r' '$SN_FX/v0.16.0.json' $b"
 done
-SN_CLAIM=(issue-claim -R o/r 7 --with "$RFD" --without "$BL,$NHL" --lock "$IP")
-lb_case sn18a; lb_issue sn18a 7 OPEN "$RFD" "$NHL"; lb sn18a r "${SN_CLAIM[@]}"
-lb_case sn18b; lb_issue sn18b 7 OPEN "$RFD" "$BL" "$NHL"; lb sn18b r "${SN_CLAIM[@]}"
-lb_case sn18c; lb_issue sn18c 7 OPEN "$RFD"; lb sn18c r "${SN_CLAIM[@]}"
-check "#61 AC18 — the step 2 command of AC17 with --with $RFD, #7 with $RFD and factory:needs-human: exit 4, stderr exactly 'forge: issue-claim: #7 is not free (has factory:needs-human)', no stdout, no issue edit" \
-  "lb_rc sn18a r 4 && sn_errx sn18a r 'forge: issue-claim: #7 is not free (has $NHL)' && lb_noout sn18a r && [ \"\$(lb_edits sn18a)\" = 0 ]"
-check "#61 AC18 — … #7 with $RFD, factory:blocked and factory:needs-human: stderr exactly 'forge: issue-claim: #7 is not free (has factory:blocked)'" \
-  "lb_rc sn18b r 4 && sn_errx sn18b r 'forge: issue-claim: #7 is not free (has $BL)' && [ \"\$(lb_edits sn18b)\" = 0 ]"
-check "#61 AC18 — … #7 with only $RFD: prints 'claimed #7', exit 0" "lb_rc sn18c r 0 && lb_out sn18c r 'claimed #7'"
-SN_STEP2="$(sn_soulcmd step2 dev)"; SN_STEP2="${SN_STEP2//<n>/7}"; SN_STEP2="${SN_STEP2//<the input label the issue carries>/$RFD}"
-lb_case sn18r; lb_issue sn18r 7 OPEN "$RFD" "$NHL"; sn_run sn18r r "$SN_STEP2"
-check "#61 AC18 — the step 2 command as the rendered dev SOUL gives it (a hand-started dev run), #7 with $RFD and factory:needs-human: exit 4, 'is not free (has factory:needs-human)', no issue edit" \
-  "lb_rc sn18r r 4 && sn_errx sn18r r 'forge: issue-claim: #7 is not free (has $NHL)' && lb_noout sn18r r && [ \"\$(lb_edits sn18r)\" = 0 ]"
-sn_a19() { # case, then the issue-taken command (in $TMP/out's home)
-  lb_case "$1"; lb_issue "$1" 7 OPEN "$RFD" "$IP" "$NHL"; lb_queue "$1" "{\"$RFD\": [7]}"; sn_run "$1" r "$2"
-}
-sn_a19ok() {
-  lb_rc "$1" r 4 && [ "$(tail -n 1 "$(lb_d "$1")/r.err")" = "forge: issue-taken: nothing taken for $RFD" ] &&
-    lb_edits_are "$1" "issue edit 7 -R $LB_R --remove-label $IP" && lb_labels "$1" 7 "$RFD" "$NHL" && lb_q "$1" "{\"$RFD\": []}"
-}
-sn_a19 sn19 "$LB_F issue-taken -R $LB_R --any $RFD $SN_NH --lock $IP"
-check "#61 AC19 — the dev's issue-taken of AC14, taken.json [7], #7 with $RFD, factory:in-progress and factory:needs-human: exit 4, stderr ends 'nothing taken for $RFD', one edit removing the lock, #7 keeps $RFD and factory:needs-human, 7 dropped" \
-  "sn_a19ok sn19"
-sn_a19 sn19r "$(sn_soulcmd taken dev)"
-check "#61 AC19 — the same with the issue-taken command read from the rendered dev SOUL" "sn_a19ok sn19r"
 
 # --- AC21-AC24: docs and wording ---------------------------------------------------------------
 for b in $SN_BASES; do
