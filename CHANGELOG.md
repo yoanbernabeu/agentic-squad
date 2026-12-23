@@ -3,6 +3,58 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.28.0] - 2026-12-23
+
+### Added
+- A `squad` binary, the first step of the Go port: `squad forge <verb>` does what `forge.py`
+  does, with the same 33 verbs, flags, outputs and exit codes, on GitHub and GitLab. It still
+  runs `gh` and `glab`, so the server's sign-in stays the credential. A contract recorded from
+  `forge.py` (1764 cases, both forges) holds it to the same output byte for byte.
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59),
+  [#81](https://github.com/yoanbernabeu/agentic-squad/pull/81),
+  [#82](https://github.com/yoanbernabeu/agentic-squad/pull/82))
+- Each release now ships the binary for Linux and macOS, amd64 and arm64
+  (`squad_<version>_<os>_<arch>.tar.gz`, with `SHA256SUMS`). `install/squad-binary.sh` fetches the
+  one for your server, checks it against `SHA256SUMS` and installs it in the kit's `bin/`; sync
+  copies it into the squad's home. `squad version` prints its version.
+  ([#83](https://github.com/yoanbernabeu/agentic-squad/pull/83))
+- `forge.py` hands over to the binary when it is there: the bots' commands do not change. It
+  falls back to Python when the binary is missing or cannot start, or when `SQUAD_FORGE_PYTHON=1`
+  is set.
+
+### Changed
+- Cheaper, faster squads by default (for new installs, through the templates).
+  ([#84](https://github.com/yoanbernabeu/agentic-squad/pull/84))
+  - **A model per role.** The template's `project.yaml` sets `roles`: spec, tests and dev keep
+    `model` (Opus); spec-review and review run `claude-sonnet-5-5`; the gatekeeper, po, discovery
+    and release run `claude-haiku-5-5`. Delete the `roles:` block (or one entry) to keep one
+    model.
+  - **Test discipline.** Bots run the project's test command in full once per hand-off, never a
+    second time in a fresh clone, run only the affected part while iterating, and keep a
+    parallel-jobs limit set in `commands.test` (for example `TEST_JOBS=3`).
+  - **Fewer escalations, same safety.** In the default policy, `large-diff` no longer counts the
+    tests folder, `dev-attempts` allows 5 attempts, and several rules at one checkpoint make one
+    question. A rule you already approved on a topic is not asked again unless what it covers
+    changed. The release Go and the guard, security and data rules are unchanged.
+  - **Topic state.** Each role leaves a short "Topic state" comment at hand-over; the next one
+    reads it, and what follows it, instead of the whole thread.
+  - **Small topics.** po treats a change of clearly more than about 500 lines outside the tests
+    as a large topic, to be split, and spec keeps each topic to the smallest piece that ships.
+- The template's default model is `claude-opus-5-6`.
+  ([#85](https://github.com/yoanbernabeu/agentic-squad/pull/85))
+
+### Notes
+- Upgrading: run "update" then "sync" as usual. On a server updated from v0.27.0 or older, the
+  update runs the old `update.sh`, which does not fetch the binary: once, after the update, run
+  `~/agentic-squad/install/squad-binary.sh` as the server user, then sync. Later updates fetch
+  it themselves. Without the binary, everything keeps running on Python.
+- To force Python, set `SQUAD_FORGE_PYTHON=1`.
+- The new defaults apply to new installs (the templates). Your `.factory/` is yours: to adopt
+  them, copy the `roles:` block of `templates/.factory/project.yaml` and the changes you want
+  from `templates/.factory/policy.yaml` into your own `.factory/`, then sync. The role
+  instructions (test discipline, topic state, small topics) come with the update.
+- `install/bootstrap.sh` still defaults `SQUAD_MODEL` to `claude-opus-5-5`.
+
 ## [0.27.0] - 2026-12-23
 
 ### Added
