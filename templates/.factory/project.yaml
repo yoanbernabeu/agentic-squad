@@ -61,6 +61,12 @@ roles:
 paths:
   specs: specs/                   # only the spec bot writes here
   tests: tests/                   # only the tests bot writes here
+  # Tests next to the code? Give a list: an item ending in / is a folder, any other item a pattern
+  # on the whole path (* and ? within one folder, a ** folder any number of folders). Copy the
+  # kit's factory-guard.yml into your repo before you use a list. docs/configuration.md has it all.
+  # tests:
+  #   - tests/
+  #   - "**/*_test.go"
   protected:                      # nobody in the squad edits these
     - .github/
     - .factory/
