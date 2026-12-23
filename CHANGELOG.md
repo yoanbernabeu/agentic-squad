@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-24
+
 ### Added
 - `paths.tests` takes a list of folders and patterns, for tests that live next to the code, such
   as Go's `_test.go` files: `[tests/, "**/*_test.go"]`. An item ending in `/` is a folder; any
@@ -62,7 +64,6 @@ from its first release.
 - A server must run this release before a profile with a list is synced: v0.29.0 renders a list as
   Python's text of the list (`['tests/', '**/*_test.go']`) in every bot's instructions, and its own
   check does not refuse it.
-
 - **Update as usual: `update.sh check`, then `update.sh apply`, then ask each squad's foreman to
   "sync".** Your kit's own `update.sh` runs this release's `squad/render.py`, which installs this
   release's binary (checked) and checks your squads with it, so one update is enough. Tested from
