@@ -86,7 +86,8 @@ if what == "ac1":
 elif what == "ac2-exact":
     d = yaml.safe_load(text(sys.argv[2]))
     w = {i["id"]: i.get("when") for i in d["process"]}
-    assert w["dev-attempts"] == "dev cannot make the tests pass after 3 attempts", w["dev-attempts"]
+    # dev-attempts: 5 attempts since the cheaper-defaults change (was 3).
+    assert w["dev-attempts"] == "dev cannot make the tests pass after 5 attempts", w["dev-attempts"]
     assert w["review-rounds"] == "more than 2 round trips between review and dev", w["review-rounds"]
 
 elif what == "ac2-rest":
@@ -99,7 +100,13 @@ elif what == "ac2-rest":
             assert o == n, sec
             continue
         assert [i.get("id") for i in o] == [i.get("id") for i in n], f"ids of {sec}"
+        # Known later differences (the cheaper-defaults change): dev-attempts allows 5 attempts,
+        # large-diff leaves the tests folder out.
+        known = {"dev-attempts": ("after 3 attempts", "after 5 attempts"),
+                 "large-diff": ("lines, excluding generated", "lines, excluding {{tests}} (its fixtures included), generated")}
         for a, b in zip(o, n):
+            if a.get("id") in known:
+                a = dict(a, when=a["when"].replace(*known[a["id"]]))
             if a.get("id") != "spec-rounds":
                 assert a == b, f"{sec}/{a.get('id')} changed"
 
@@ -143,7 +150,7 @@ elif what == "policy-edit":
         elif "between review and dev" in l:
             l = l.replace("more than 2", "more than 4")
         elif "dev cannot make the tests pass" in l:
-            l = l.replace("after 3 attempts", "after 6 attempts")
+            l = l.replace("after 5 attempts", "after 6 attempts")
         out.append(l)
     open(dst, "w", encoding="utf-8").write("\n".join(out))
 
@@ -161,7 +168,7 @@ sr() { python3 "$SR/sr.py" "$@"; }
 # --- The template policy -----------------------------------------------------------------------
 check "#53 AC1 — template policy: one spec-rounds item, first in process, only id and when, with the new wording and ceiling 5" \
   "sr ac1 '$SR_TPL_POLICY' '$SR_LINE'"
-check "#53 AC2 — template policy: dev-attempts and review-rounds keep their exact wording" \
+check "#53 AC2 — template policy: dev-attempts (5 attempts) and review-rounds keep their exact wording" \
   "sr ac2-exact '$SR_TPL_POLICY'"
 # #63: a failing snapshot check prints its diff just after its ✗ line (tests/snapshot_diff.py).
 SNAP="$KIT/tests/snapshot_diff.py"
@@ -285,8 +292,8 @@ check "#53 AC14 — docs/bots/spec.md no longer says 'third round'" "! grep -qi 
 check "#53 AC14 — docs/bots/review.md Asks you: rule review-rounds in .factory/policy.yaml, default 'more than 2 round trips'" \
   "sr item-has '$D/review.md' '- **Asks you:**' 'review-rounds' '.factory/policy.yaml' 'more than 2 round trips'"
 check "#53 AC14 — docs/bots/review.md no longer says 'third round'" "! grep -qi 'third round' '$D/review.md'"
-check "#53 AC14 — docs/bots/dev.md Asks you: rule dev-attempts in .factory/policy.yaml, default '3 attempts'" \
-  "sr item-has '$D/dev.md' '- **Asks you:**' 'dev-attempts' '.factory/policy.yaml' '3 attempts'"
+check "#53 AC14 — docs/bots/dev.md Asks you: rule dev-attempts in .factory/policy.yaml, default '5 attempts'" \
+  "sr item-has '$D/dev.md' '- **Asks you:**' 'dev-attempts' '.factory/policy.yaml' '5 attempts'"
 check "#53 AC14 — docs/bots/spec-review.md Reads: its own earlier verdicts on the PR, only to tag points" \
   "sr item-has '$D/spec-review.md' '- **Reads:**' 'its own earlier verdicts' 'tag'"
 check "#53 AC14 — docs/bots/spec-review.md Reads no longer ends with 'Nothing else.'" \

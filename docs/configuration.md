@@ -52,16 +52,24 @@ where it pays:
 | `gatekeeper` (both automations), `po`, `discovery`, `release` | `claude-haiku-5-5` | They read labels, apply written rules and follow a script; every hard call goes to you anyway. |
 
 The gatekeeper writes more comments than any other role (a checkpoint, a relayed decision): on a
-smaller model, the same topic costs far less. To put every role back on one model, delete the whole `roles:` block of
-your `project.yaml` (or any entry of it, for that role alone), then **sync**. A profile without
-`roles` keeps one agent and one model for everything.
+smaller model, the same topic costs far less. To put every role back on one model, delete the
+whole `roles:` block of your `project.yaml` (or one entry of it, for that role alone), then
+**sync**. A profile without `roles` keeps one agent and one model for everything.
 
-A single override, for instance a review on another model:
+Two other forms, neither of them the default. A review on another model:
 
 ```yaml
 roles:
   review:
     model: claude-fable-5-2
+```
+
+The gatekeeper's two automations back on a larger model, the other roles on `model`:
+
+```yaml
+roles:
+  gatekeeper:
+    model: claude-sonnet-5-5
 ```
 
 A role's `workers` key changes only the workers it starts (for instance
