@@ -2,9 +2,7 @@
 # factory:human-owned). Sourced by tests/test.sh. Uses KIT, TMP and check/ok/ko only: it renders
 # the example profile itself (as tests/owner_topic.sh does), so it runs alone as well.
 # Spec: specs/71-owner-takes-over-topic.md. Every check name starts with "#71 ACn".
-# No network: every forge call goes to the stateful fake `gh` of
-# tests/fixtures/lock-before-start/gh.py, first in PATH, one state folder per case (the home
-# pattern of tests/lock_before_start.sh).
+# No network.
 #
 # "Before this change" (criteria 1 and 4) is read from a frozen copy of today's render, committed
 # under tests/fixtures/human-owned/ (the example profile rendered with --clone /clone --kit /kit,
@@ -14,7 +12,7 @@
 # the factory:human-owned line, as produced.
 
 echo "The owner takes a topic over (#71)"
-HO_D="$TMP/ho"; mkdir -p "$HO_D/bin" "$HO_D/run"
+HO_D="$TMP/ho"; mkdir -p "$HO_D"
 HO_FX="$KIT/tests/fixtures/human-owned"
 HO_FX54="$KIT/tests/fixtures/render.before-54"
 HO_OUT="$HO_D/out"
@@ -27,74 +25,8 @@ python3 "$KIT/squad/render.py" --project "$HO_D/p" --out "$HO_OUT" --clone /clon
 mkdir -p "$HO_D/ac4"; (cd "$HO_D/ac4" && python3 "$KIT/squad/render.py" --project "$HO_D/p" --out @OUT@ --clone /clone --kit /kit > /dev/null 2>&1 < /dev/null) || true
 HO_SUP="$(yq -r '.support_label' "$KIT/examples/la-douloureuse/.factory/project.yaml")"
 HO_F="python3 $HO_OUT/forge.py"
-printf '#!/usr/bin/env bash\nexec python3 %q "$@"\n' "$KIT/tests/fixtures/lock-before-start/gh.py" > "$HO_D/bin/gh"; chmod +x "$HO_D/bin/gh"
-
-# --- Helpers: the home and the fake gh (as tests/lock_before_start.sh) -------------------------
-cat > "$HO_D/st.py" <<'PY'
-import json, os, sys
-op = sys.argv[1]
-if op == "set":
-    # set <file> <n> <OPEN|CLOSED> [labels...]
-    f, n, state, labels = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:]
-    data = json.load(open(f))
-    if f.endswith("issues.json"):
-        data[n] = {"state": state, "labels": labels}
-    else:
-        data = [i for i in data if str(i["number"]) != n] + [{"number": int(n), "state": state, "labels": labels}]
-    json.dump(data, open(f, "w"))
-elif op == "sync":
-    d = sys.argv[2]
-    s = json.load(open(os.path.join(d, "issues.json")))
-    json.dump([{"number": int(n), "state": i["state"], "labels": i["labels"]} for n, i in s.items()],
-              open(os.path.join(d, "list.json"), "w"))
-elif op == "qis":
-    got = json.load(open(sys.argv[2]))
-    assert got == json.loads(sys.argv[3]), got
-elif op == "labels":
-    got = json.load(open(sys.argv[2]))[sys.argv[3]]["labels"]
-    assert sorted(got) == sorted(sys.argv[4:]), got
-else:
-    raise SystemExit(f"unknown {op}")
-PY
-ho_case() {
-  local d="$HO_D/run/$1"; rm -rf "$d"; mkdir -p "$d/home"
-  [ -f "$KIT/squad/forge.py" ] && cp "$KIT/squad/forge.py" "$d/home/forge.py"
-  printf '{"type": "github", "url": "https://github.com"}\n' > "$d/home/forge.json"
-  echo '{}' > "$d/issues.json"; echo '[]' > "$d/list.json"; : > "$d/log"
-}
-ho_d() { echo "$HO_D/run/$1"; }
-ho_issue() { local d; d=$(ho_d "$1"); python3 "$HO_D/st.py" set "$d/issues.json" "${@:2}"; python3 "$HO_D/st.py" set "$d/list.json" "${@:2}"; }
-ho_sync()  { python3 "$HO_D/st.py" sync "$(ho_d "$1")"; }
-ho_queue() { local q; q="$(ho_d "$1")/home/taken.json"; printf '%s\n' "$2" > "$q"; chmod 600 "$q"; }
-# ho <case> <run> <forge.py args...>: one call in the case's home; <run>.{out,err,rc,log}.
-ho() {
-  local d rc=0 n; d=$(ho_d "$1"); n=$(wc -l < "$d/log")
-  LB_DIR="$d" PATH="$HO_D/bin:$PATH" python3 "$d/home/forge.py" "${@:3}" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$2.rc"; tail -n +$((n + 1)) "$d/log" > "$d/$2.log"
-}
+# ho_precheck <name>: the rendered precheck of that automation.
 ho_precheck() { yq -r ".automations[] | select(.name == \"$1\") | .precheck" "$HO_OUT/automations.yaml"; }
-# ho_pre <case> <run> <name>: the rendered precheck with `bash -c`, the case's home in place of the
-# rendered one, with the fake gh.
-ho_pre() {
-  local d rc=0 n pre; d=$(ho_d "$1"); n=$(wc -l < "$d/log")
-  pre="$(ho_precheck "$3")"; pre="${pre//"$HO_OUT/forge.py"/"$d/home/forge.py"}"
-  printf '%s\n' "$pre" > "$d/$2.pre"
-  LB_DIR="$d" PATH="$HO_D/bin:$PATH" bash -c "$pre" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$2.rc"; tail -n +$((n + 1)) "$d/log" > "$d/$2.log"
-}
-ho_rc()     { [ "$(cat "$(ho_d "$1")/$2.rc")" = "$3" ]; }
-ho_out()    { cmp -s "$(ho_d "$1")/$2.out" <(printf '%s\n' "$3"); }
-ho_noout()  { [ ! -s "$(ho_d "$1")/$2.out" ]; }
-ho_errx()   { cmp -s "$(ho_d "$1")/$2.err" <(printf '%s\n' "$3"); }        # stderr is exactly this line
-ho_nocall() { [ ! -s "$(ho_d "$1")/$2.log" ]; }
-ho_noedit() { ! grep -q '^issue edit' "$(ho_d "$1")/$2.log"; }
-ho_edits_are() { cmp -s <(grep '^issue edit' "$(ho_d "$1")/$2.log") <(printf '%s\n' "${@:3}"); }
-ho_log()    { cmp -s "$(ho_d "$1")/$2.log" <(printf '%s\n' "${@:3}"); }
-ho_q()      { python3 "$HO_D/st.py" qis "$(ho_d "$1")/home/taken.json" "$2"; }
-ho_labels() { python3 "$HO_D/st.py" labels "$(ho_d "$1")/issues.json" "${@:2}"; }
-ho_reserved() { # case run: exit 2, no gh call at all, stderr names the label and 'reserved'
-  ho_rc "$1" "$2" 2 && ho_nocall "$1" "$2" && grep -qF -- "$HO" "$(ho_d "$1")/$2.err" && grep -qi reserved "$(ho_d "$1")/$2.err"
-}
 
 # --- Text checks on the render, the kit and the docs ------------------------------------------
 cat > "$HO_D/t.py" <<'PY'
@@ -447,114 +379,11 @@ check "#71 AC4 — the rendered automations.yaml: ten prechecks gain ',factory:h
 check "#71 AC4 — the head comment is the frozen one with '(not blocked)' become '(not blocked, not human-owned, not waiting for a human)' (Technical impact, #61 AC5), in the render and in squad/automations.yaml" \
   "ho_t auto-head '$HO_FX/automations.before-71.yaml'"
 
-# --- AC5: the prechecks skip a human-owned topic ----------------------------------------------
-k=0
-for t in "${HO_TAKERS[@]}"; do
-  k=$((k + 1)); name="${t%%|*}"; labs="${t#*|}"; L="${labs%%,*}"; c="a5-$k"
-  ho_case "$c-a"; ho_issue "$c-a" 3 OPEN "$L" "$HO"; ho_queue "$c-a" '{"x": [1]}'; cp "$(ho_d "$c-a")/home/taken.json" "$(ho_d "$c-a")/q0"
-  ho_pre "$c-a" r "$name"
-  check "#71 AC5 (a) — $name: #3 with $L and factory:human-owned → exit 4, no issue edit, taken.json unchanged" \
-    "ho_rc $c-a r 4 && ho_noedit $c-a r && cmp -s '$(ho_d "$c-a")/q0' '$(ho_d "$c-a")/home/taken.json'"
-  ho_case "$c-b"; ho_issue "$c-b" 3 OPEN "$L" "$HO" "$BL"; ho_pre "$c-b" r "$name"
-  check "#71 AC5 (b) — $name: #3 with $L, factory:human-owned and factory:blocked → exit 4, no issue edit" \
-    "ho_rc $c-b r 4 && ho_noedit $c-b r"
-  ho_case "$c-c"; ho_issue "$c-c" 3 OPEN "$L" "$HO"; ho_issue "$c-c" 5 OPEN "$L"; ho_pre "$c-c" r "$name"
-  check "#71 AC5 (c) — $name: #3 with $L and factory:human-owned, #5 with $L only → exit 0, stdout 'claimed #5', the only edit adds factory:in-progress to #5" \
-    "ho_rc $c-c r 0 && ho_out $c-c r 'claimed #5' && ho_edits_are $c-c r 'issue edit 5 -R $HO_REPO --add-label $IP'"
-  ho_case "$c-d"; ho_issue "$c-d" 3 OPEN "$L" "$HO" "$IP"; ho_pre "$c-d" r "$name"
-  check "#71 AC5 (d) — $name: #3 with $L, factory:human-owned and factory:in-progress → exit 4, no issue edit" \
-    "ho_rc $c-d r 4 && ho_noedit $c-d r"
-done
-ho_case a5disc; ho_pre a5disc r 'Triage feedback'
-check "#71 AC5 — Triage feedback: the logged gh issue list holds '--search label:$HO_SUP -label:$HO_SUP:triaged,factory:blocked,factory:human-owned --json number -q .[0].number'" \
-  "grep '^issue list ' '$(ho_d a5disc)/r.log' | grep -qF -- '--search label:$HO_SUP -label:$HO_SUP:triaged,$BL,$HO --json number -q .[0].number'"
-ho_case a5relay; ho_pre a5relay r 'Relay human decisions'
-check "#71 AC5 — Relay human decisions: the logged gh issue list holds '--label factory:needs-human' and a -q text with 'select(any(.labels[]; .name == \"factory:in-progress\" or .name == \"factory:human-owned\") | not)'" \
-  "grep '^issue list ' '$(ho_d a5relay)/r.log' | grep -F -- '--label factory:needs-human' | grep -qF -- 'select(any(.labels[]; .name == \"$IP\" or .name == \"$HO\") | not)'"
-
-# --- AC6: issue-claim refuses a human-owned issue ---------------------------------------------
-ho_a6() { # case, labels of #7 (open), then -- and the issue-claim options
-  local c="$1"; shift
-  local labels=(); while [ "$1" != -- ]; do labels+=("$1"); shift; done; shift
-  ho_case "$c"; ho_issue "$c" 7 OPEN "${labels[@]}"; ho "$c" r issue-claim -R o/r 7 "$@"
-}
-ho_a6ok() { ho_rc "$1" r 4 && ho_errx "$1" r "forge: issue-claim: #7 is not free (has $HO)" && ho_noout "$1" r && ho_noedit "$1" r; }
-HO_NOTFREE="exit 4, stderr exactly 'forge: issue-claim: #7 is not free (has factory:human-owned)', empty stdout, no edit"
-ho_a6 a6gen factory:gate "$HO" -- --with factory:gate --lock "$IP"
-check "#71 AC6 — issue-claim -R o/r 7 --with <L> --lock factory:in-progress, no --without, #7 with <L> (factory:gate) and factory:human-owned: $HO_NOTFREE" "ho_a6ok a6gen"
-ho_a6 a6rfd "$RFD" "$HO" -- --with "$RFD" --lock "$IP"
-check "#71 AC6 — the same with <L> = factory:ready-for-dev (protocol step 2): $HO_NOTFREE" "ho_a6ok a6rfd"
-ho_a6 a6relay factory:needs-human human:go "$HO" -- --with factory:needs-human --any human:go,human:no-go --lock "$IP"
-check "#71 AC6 — the relay's claim (--with factory:needs-human --any human:go,human:no-go) on #7 with factory:needs-human, human:go and factory:human-owned: $HO_NOTFREE" "ho_a6ok a6relay"
-ho_a6 a6disc "$HO_SUP" "$HO" -- --with "$HO_SUP" --without "$HO_SUP:triaged" --lock "$IP"
-check "#71 AC6 — discovery's claim (--with $HO_SUP --without $HO_SUP:triaged) on #7 with $HO_SUP and factory:human-owned: $HO_NOTFREE" "ho_a6ok a6disc"
-ho_a6 a6bl "$RFD" "$HO" "$BL" -- --with "$RFD" --lock "$IP"
-check "#71 AC6 — #7 also carries factory:blocked (no --without): the reason is still 'has factory:human-owned'" "ho_a6ok a6bl"
-ho_a6 a6blw "$RFD" "$HO" "$BL" -- --with "$RFD" --without "$BL" --lock "$IP"
-check "#71 AC6 — #7 also carries factory:blocked, --without factory:blocked: the reason is still 'has factory:human-owned' (checked before every reason but closed)" "ho_a6ok a6blw"
-ho_a6 a6ip "$RFD" "$HO" "$IP" -- --with "$RFD" --lock "$IP"
-check "#71 AC6 — #7 also carries factory:in-progress: the reason is still 'has factory:human-owned' (not 'locked by')" "ho_a6ok a6ip"
-ho_a6 a6miss "$HO" -- --with "$RFD" --lock "$IP"
-check "#71 AC6 — #7 carries factory:human-owned but not <L>: the reason is 'has factory:human-owned' (before 'missing <L>')" "ho_a6ok a6miss"
-ho_a6 a6wo "$RFD" "$HO" -- --with "$RFD" --without "$BL,$HO" --lock "$IP"
-check "#71 AC6 — --without also lists factory:human-owned: the same stderr" "ho_a6ok a6wo"
-ho_case a6closed; ho_issue a6closed 7 CLOSED "$RFD" "$HO"; ho a6closed r issue-claim -R o/r 7 --with "$RFD" --lock "$IP"
-check "#71 AC6 — a closed #7 with factory:human-owned still gives '(closed)': exit 4, no edit" \
-  "ho_rc a6closed r 4 && ho_errx a6closed r 'forge: issue-claim: #7 is not free (closed)' && ho_noedit a6closed r"
-ho_case a6free; ho_issue a6free 7 OPEN "$RFD"; ho a6free r issue-claim -R o/r 7 --with "$RFD" --lock "$IP"
-check "#71 AC6 — an open #7 with <L> and no factory:human-owned is claimed as today: exit 0, 'claimed #7', one edit adding factory:in-progress" \
-  "ho_rc a6free r 0 && ho_out a6free r 'claimed #7' && ho_edits_are a6free r 'issue edit 7 -R o/r --add-label $IP'"
-
-# --- AC7: issue-take never locks a human-owned issue ------------------------------------------
-ho_case a7; ho_issue a7 3 OPEN "$RFD" "$HO"; ho_issue a7 5 OPEN "$RFD"
-ho a7 r issue-take -R o/r --any "$RFD" --lock "$IP"
-check "#71 AC7 — issue-take --any factory:ready-for-dev --lock factory:in-progress (no --without), #3 human-owned and #5 free: exit 0, 'claimed #5', adds factory:in-progress to #5 only, taken.json {\"factory:ready-for-dev\": [5]}" \
-  "ho_rc a7 r 0 && ho_out a7 r 'claimed #5' && ho_edits_are a7 r 'issue edit 5 -R o/r --add-label $IP' && ho_q a7 '{\"$RFD\": [5]}'"
-ho_case a7b; ho_issue a7b 3 OPEN "$RFD" "$HO"; ho a7b r issue-take -R o/r --any "$RFD" --lock "$IP"
-check "#71 AC7 — the same with #3 alone: exit 4, no issue edit" "ho_rc a7b r 4 && ho_noedit a7b r"
-
-# --- AC8: issue-taken drops a topic taken over after its precheck -----------------------------
-ho_a8() { # case, queue, then issue-taken's extra options
-  local c="$1" q="$2"; shift 2
-  ho_case "$c"; ho_issue "$c" 7 OPEN "$RFD" "$IP" "$HO"; ho_issue "$c" 5 OPEN "$RFD" "$IP"; ho_queue "$c" "$q"
-  ho "$c" r issue-taken -R o/r --any "$RFD" "$@" --lock "$IP"
-}
-ho_a8one() { ho_rc "$1" r 4 && ho_noout "$1" r && ho_log "$1" r 'issue view 7 -R o/r --json state,labels' "issue edit 7 -R o/r --remove-label $IP" && ho_labels "$1" 7 "$RFD" "$HO" && ho_q "$1" "{\"$RFD\": []}"; }
-ho_a8 a8w '{"factory:ready-for-dev": [7]}' --without "$BL,$HO"
-check "#71 AC8 — taken.json [7], #7 now with factory:ready-for-dev, factory:in-progress and factory:human-owned, --without factory:blocked,factory:human-owned: releases factory:in-progress (the release call of a topic blocked after its take, no other label change), drops 7, nothing on stdout, exit 4" \
-  "ho_a8one a8w"
-ho_a8 a8n '{"factory:ready-for-dev": [7]}'
-check "#71 AC8 — the same with --without omitted" "ho_a8one a8n"
-ho_a8 a8two '{"factory:ready-for-dev": [5, 7]}' --without "$BL,$HO"
-check "#71 AC8 — taken.json [5, 7], #5 still its own: releases #7, then prints '#5 factory:ready-for-dev' and exits 0" \
-  "ho_rc a8two r 0 && ho_out a8two r '#5 $RFD' && ho_edits_are a8two r 'issue edit 7 -R o/r --remove-label $IP' && ho_labels a8two 7 '$RFD' '$HO' && ho_labels a8two 5 '$RFD' '$IP' && ho_q a8two '{\"$RFD\": []}'"
-ho_a8 a8twon '{"factory:ready-for-dev": [5, 7]}'
-check "#71 AC8 — the same with --without omitted: releases #7, prints '#5 factory:ready-for-dev', exit 0" \
-  "ho_rc a8twon r 0 && ho_out a8twon r '#5 $RFD' && ho_edits_are a8twon r 'issue edit 7 -R o/r --remove-label $IP'"
-
-# --- AC9: only the owner adds or removes the label --------------------------------------------
-# Each refusal in its own case: a call that is not refused (today) must not change the next one's state.
-ho_a9() { local c="a9-$1"; shift; ho_case "$c"; ho_issue "$c" 7 OPEN "$RFD" "$HO" "$IP"; ho_queue "$c" '{"factory:ready-for-dev": [7]}'; ho "$c" r "$@"; }
-ho_a9 1 issue-labels -R o/r 7 --add "$HO"
-ho_a9 2 issue-labels -R o/r 7 --add "$RFD,Factory:Human-Owned"
-ho_a9 3 issue-labels -R o/r 7 --remove "$HO"
-ho_a9 4 issue-labels -R o/r 7 --remove "$IP,FACTORY:HUMAN-OWNED" --add factory:in-review
-ho_a9 5 issue-claim -R o/r 7 --with "$RFD" --lock "$HO"
-ho_a9 6 issue-take -R o/r --any "$RFD" --lock "$HO"
-ho_a9 7 issue-taken -R o/r --any "$RFD" --lock "$HO"
-check "#71 AC9 — issue-labels -R o/r 7 --add factory:human-owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-1 r"
-check "#71 AC9 — issue-labels -R o/r 7 --add factory:ready-for-dev,Factory:Human-Owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-2 r"
-check "#71 AC9 — issue-labels -R o/r 7 --remove factory:human-owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-3 r"
-check "#71 AC9 — issue-labels -R o/r 7 --remove factory:in-progress,FACTORY:HUMAN-OWNED --add factory:in-review: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-4 r"
-check "#71 AC9 — issue-claim -R o/r 7 --with factory:ready-for-dev --lock factory:human-owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-5 r"
-check "#71 AC9 — issue-take -R o/r --any factory:ready-for-dev --lock factory:human-owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-6 r"
-check "#71 AC9 — issue-taken -R o/r --any factory:ready-for-dev --lock factory:human-owned: exit 2, no gh call, stderr names factory:human-owned and 'reserved'" "ho_reserved a9-7 r"
-ho_case a9-8; ho_issue a9-8 7 OPEN "$RFD" "$IP" "$HO"; ho a9-8 r issue-labels -R o/r 7 --remove "$RFD,$IP" --add factory:in-review
-check "#71 AC9 — issue-labels -R o/r 7 --remove factory:ready-for-dev,factory:in-progress --add factory:in-review on an issue with factory:human-owned is not refused: exit 0, one edit call" \
-  "ho_rc a9-8 r 0 && ho_log a9-8 r 'issue edit 7 -R o/r --remove-label $RFD,$IP --add-label factory:in-review'"
-ho_case a9ot; ho a9ot r issue-labels -R o/r 7 --add owner:topic
-check "#71 AC9 — the owner:topic refusal and its message are unchanged (exit 2, no gh call, today's message)" \
-  "ho_rc a9ot r 2 && ho_nocall a9ot r && grep -qxF \"forge: issue-labels: the label 'owner:topic' (owner:topic) is reserved for the owner, who adds it by hand\" '$(ho_d a9ot)/r.err'"
+# --- AC5-AC9: the verbs on a human-owned topic ------------------------------------------------
+# issue-take, issue-claim and issue-taken skipping or releasing factory:human-owned, and the label
+# reserved to the owner, are in the Go tests since #59 step 1b: the contract tables (_usage,
+# issue-claim, issue-take, issue-taken) and TestRuleHumanOwnedIsNeverFreeAndReserved
+# (internal/cli). The run of AC19 (a hand-over, then the next precheck) is covered there too.
 
 # --- AC10: documented in the helper -----------------------------------------------------------
 check "#71 AC10 — forge.py's usage header: factory:human-owned is reserved for the owner; issue-labels --add and --remove and the --lock of the lock verbs refuse it" "ho_t doc-reserved"
@@ -587,13 +416,6 @@ check "#71 AC16 — \"Topics that wait for other topics\": today's paragraph wor
 check "#71 AC17 — gatekeeper and release: step 1 of each waiting-topics scan keeps 'the open issues labelled \`factory:blocked\` and not \`factory:human-owned\`'" "ho_t scan"
 check "#71 AC18 — gatekeeper Input 2: 'factory:needs-human **and** human:go or human:no-go, and not factory:in-progress or factory:human-owned'" "ho_t input2"
 check "#71 AC19 — every role SOUL: the shared rules let a run that already held factory:in-progress finish its step (comments, PR work, hand-over or escalation) and release its lock, the only exception" "ho_t section:run-under-way"
-ho_case a19; ho_issue a19 7 OPEN "$RFD" "$IP" "$HO"
-ho a19 hand issue-labels -R o/r 7 --remove "$RFD,$IP" --add factory:in-review
-cp "$(ho_d a19)/issues.json" "$(ho_d a19)/after-hand.json"; ho_sync a19; ho_pre a19 next 'Code review'
-check "#71 AC19 — #7 with factory:ready-for-dev, factory:in-progress and factory:human-owned: the dev run's hand-over (issue-labels --remove factory:ready-for-dev,factory:in-progress --add factory:in-review) exits 0" \
-  "ho_rc a19 hand 0 && python3 '$HO_D/st.py' labels '$(ho_d a19)/after-hand.json' 7 factory:in-review '$HO'"
-check "#71 AC19 — … then the Code review precheck on #7 alone (factory:in-review, factory:human-owned) exits 4 with no issue edit" \
-  "ho_rc a19 next 4 && ho_noedit a19 next"
 check "#71 AC20 — discovery step 5: when the duplicated opportunity #<t> carries factory:human-owned, comment only on the feedback issue (link #<t>), add triaged, no comment on #<t>, no issue-body edit of #<t>" "ho_t discovery"
 check "#71 AC20 — discovery step 5: its other cases are unchanged (the hand-over, the body read and the one-line link)" "ho_t discovery-kept '$HO_SUP'"
 check "#71 AC21 — no forge.py issue-labels command and no --add, --remove or --lock value in the rendered SOULs, automations.yaml and FLOW.md names factory:human-owned" "ho_t no-label-cmd"

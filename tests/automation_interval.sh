@@ -1,11 +1,10 @@
 # Acceptance tests for #40: owners choose how often the squad looks for work, and two runs never
 # take the same issue (forge.py issue-claim). Sourced by tests/test.sh after tests/forge_helper.sh.
 # Uses KIT, TMP and check/ok/ko from tests/test.sh. Spec: specs/40-automation-interval.md.
-# Needs python3 with PyYAML, yq v4 and jq (the fake gh applies `-q` with jq, as gh does). No
-# network: every forge call goes to a fake `gh` first in PATH. AC numbers are the spec's criteria.
+# Needs python3 with PyYAML and yq v4. No network. AC numbers are the spec's criteria.
 
 echo "Automation interval and issue claim (#40)"
-AI="$TMP/ai"; mkdir -p "$AI/bin" "$AI/run" "$AI/r"
+AI="$TMP/ai"; mkdir -p "$AI/run" "$AI/r"
 AI_FX="$KIT/tests/fixtures"
 AI_CLONE=/home/orca/projects/la-douloureuse
 AI_KITP=/home/orca/agentic-squad
@@ -242,158 +241,11 @@ check "AC6 — every_minutes: 1: the foreman's step 5 still passes --trigger \"<
   "ai_ok ac2-1 && ai_ok ac2-ref && step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md' | grep -qF -- '--trigger \"<trigger>\"' && [ \"\$(step5 '$AI/r/ac2-1/squad/bots/foreman/SOUL.md')\" = \"\$(step5 '$AI/r/ac2-ref/squad/bots/foreman/SOUL.md')\" ]"
 check "AC6 — squad/apply.sh passes no --trigger" "! grep -q -- '--trigger' '$KIT/squad/apply.sh'"
 
-# --- The fake gh of the claim -----------------------------------------------------------------
-# State in $CL_STATE: first line OPEN or CLOSED, then one label per line. Every call is logged
-# in $CL_LOG, one line per call (its arguments joined by spaces).
-# `issue view`: sleeps $CL_SLEEP (0 by default), then exits $CL_VIEW_RC when set, else prints the
-#   issue as gh does ({"labels": [{...,"name": ...}], "state": ...}).
-# `issue edit ... --add-label <l>`: exits $CL_EDIT_RC when set, else appends <l> to the state.
-# `issue list ... --json labels -q <jq>`: prints $CL_LIST (a JSON array) through `jq -r <jq>`.
-cat > "$AI/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${CL_LOG:-/dev/null}"
-if [ "$1 $2" = "issue view" ]; then
-  sleep "${CL_SLEEP:-0}"
-  [ -n "${CL_VIEW_RC:-}" ] && { echo "gh: authentication required" >&2; exit "$CL_VIEW_RC"; }
-  python3 - "$CL_STATE" <<'PY'
-import json, sys
-rows = [l.strip() for l in open(sys.argv[1]) if l.strip()]
-print(json.dumps({"labels": [{"id": f"L{i}", "name": n, "description": "", "color": "ededed"}
-                             for i, n in enumerate(rows[1:])], "state": rows[0]}))
-PY
-  exit 0
-fi
-if [ "$1 $2" = "issue edit" ]; then
-  [ -n "${CL_EDIT_RC:-}" ] && { echo "gh: edit failed" >&2; exit "$CL_EDIT_RC"; }
-  while [ $# -gt 0 ]; do
-    if [ "$1" = --add-label ]; then printf '%s\n' "$2" | tr , '\n' >> "$CL_STATE"; shift; fi
-    shift
-  done
-  echo "https://github.com/o/r/issues/7"
-  exit 0
-fi
-if [ "$1 $2" = "issue list" ]; then
-  q=""; while [ $# -gt 0 ]; do if [ "$1" = -q ]; then q="$2"; shift; fi; shift; done
-  printf '%s' "$CL_LIST" | jq -r "$q"
-  exit $?
-fi
-echo "fake gh: unexpected call: $*" >&2
-exit 99
-STUB
-chmod +x "$AI/bin/gh"
-
-# cl_home <dir>: a squad home with forge.py (when it exists) and a GitHub forge.json, no claim.lock.
-cl_home() {
-  rm -rf "$1"; mkdir -p "$1"
-  [ -f "$KIT/squad/forge.py" ] && cp "$KIT/squad/forge.py" "$1/forge.py"
-  cp "$KIT/squad/comments.py" "$1/comments.py"
-  printf '{"type": "github", "url": "https://github.com"}\n' > "$1/forge.json"
-}
-CLH="$AI/home"; cl_home "$CLH"
-# cl_state <case> <OPEN|CLOSED> [labels...]: a fresh state file and an empty log for the case.
-cl_state() { local n="$1" s="$2"; shift 2; { echo "$s"; printf '%s\n' "$@"; } > "$AI/run/$n.state"; : > "$AI/run/$n.log"; }
-# cl <case> <forge.py args...>: one claim (or any verb) with the fake gh; CL_* reach it.
-cl() {
-  local n="$1" rc=0; shift
-  CL_STATE="$AI/run/$n.state" CL_LOG="$AI/run/$n.log" PATH="$AI/bin:$PATH" \
-    python3 "${CL_HOME:-$CLH}/forge.py" "$@" > "$AI/run/$n.out" 2> "$AI/run/$n.err" < /dev/null || rc=$?
-  echo "$rc" > "$AI/run/$n.rc"
-}
-cl_rc()     { [ "$(cat "$AI/run/$1.rc")" = "$2" ]; }
-cl_edits()  { grep -c '^issue edit' "$AI/run/$1.log" || true; }
-cl_calls()  { grep -c . "$AI/run/$1.log" || true; }
-cl_noedit() { [ "$(cl_edits "$1")" = 0 ]; }
-cl_taken()  { cl_rc "$1" 4 && cl_noedit "$1" && [ ! -s "$AI/run/$1.out" ] && grep -qxF "forge: issue-claim: #7 is not free ($2)" "$AI/run/$1.err"; }
-cl_won()    { cl_rc "$1" 0 && grep -qxF 'claimed #7' "$AI/run/$1.out" && [ "$(cl_edits "$1")" = 1 ]; }
-CLAIM_DEV=(issue-claim -R o/r 7 --with factory:ready-for-dev --lock factory:in-progress)
-
-# --- AC7: the verb issue-claim ----------------------------------------------------------------
-cl_state c7a OPEN factory:ready-for-dev
-cl c7a "${CLAIM_DEV[@]}"
-check "AC7 — free issue: issue-claim prints 'claimed #7' and exits 0" "cl_rc c7a 0 && grep -qxF 'claimed #7' '$AI/run/c7a.out'"
-check "AC7 — free issue: it reads with 'gh issue view 7 -R o/r --json state,labels', then runs 'gh issue edit 7 -R o/r --add-label factory:in-progress', nothing else" \
-  "cmp -s '$AI/run/c7a.log' <(printf '%s\n' 'issue view 7 -R o/r --json state,labels' 'issue edit 7 -R o/r --add-label factory:in-progress')"
-check "AC7 — the lock file claim.lock is created next to forge.py, mode 0600" \
-  "[ -f '$CLH/claim.lock' ] && [ \"\$(stat -c %a '$CLH/claim.lock')\" = 600 ]"
-# Another process holds an exclusive flock on claim.lock for 2 s: the claim waits for it.
-cl_state c7w OPEN factory:ready-for-dev
-cl_wait() {
-  rm -f "$AI/run/c7w.ready"
-  python3 -c 'import fcntl, os, sys, time
-f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(2)' \
-    "$CLH/claim.lock" "$AI/run/c7w.ready" &
-  local holder=$! i
-  for i in $(seq 50); do [ -e "$AI/run/c7w.ready" ] && break; sleep 0.1; done
-  local t0 t1; t0=$(date +%s%N); cl c7w "${CLAIM_DEV[@]}"; t1=$(date +%s%N)
-  wait "$holder"
-  echo $(( (t1 - t0) / 1000000 )) > "$AI/run/c7w.ms"
-}
-cl_wait
-check "AC7 — the claim waits for an exclusive fcntl.flock on claim.lock held by another process" \
-  "cl_rc c7w 0 && [ \$(cat '$AI/run/c7w.ms') -ge 1500 ]"
-# Not free: the first reason that applies, exit 4, no edit, nothing on stdout.
-cl_state c7closed CLOSED factory:ready-for-dev
-cl c7closed "${CLAIM_DEV[@]}"
-check "AC7 — closed issue: exit 4, 'forge: issue-claim: #7 is not free (closed)', only the read" "cl_taken c7closed closed && [ \"\$(cl_calls c7closed)\" = 1 ]"
-cl_state c7closed2 CLOSED factory:in-progress
-cl c7closed2 "${CLAIM_DEV[@]}"
-check "AC7 — closed comes first: a closed, locked issue without the --with label is 'closed'" "cl_taken c7closed2 closed"
-cl_state c7miss OPEN factory:intake
-cl c7miss "${CLAIM_DEV[@]}"
-check "AC7 — missing --with label: exit 4, '(missing factory:ready-for-dev)'" "cl_taken c7miss 'missing factory:ready-for-dev'"
-cl_state c7miss2 OPEN a
-cl c7miss2 issue-claim -R o/r 7 --with a,b,c --lock factory:in-progress
-check "AC7 — --with requires every label: with a,b,c on an issue with a only, '(missing b)'" "cl_taken c7miss2 'missing b'"
-cl_state c7any OPEN factory:needs-human factory:in-progress
-cl c7any issue-claim -R o/r 7 --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress
-check "AC7 — no --any label: '(none of human:go,human:no-go)', before the lock" "cl_taken c7any 'none of human:go,human:no-go'"
-cl_state c7has OPEN x a b factory:in-progress
-cl c7has issue-claim -R o/r 7 --with x --without b,a --lock factory:in-progress
-check "AC7 — --without: the first label present in the order given, '(has b)', before the lock" "cl_taken c7has 'has b'"
-cl_state c7lock OPEN factory:ready-for-dev factory:in-progress
-cl c7lock "${CLAIM_DEV[@]}"
-check "AC7 — locked issue: exit 4, '(locked by factory:in-progress)'" "cl_taken c7lock 'locked by factory:in-progress'"
-cl_state c7lock2 OPEN x mine
-cl c7lock2 issue-claim -R o/r 7 --with x --lock mine
-check "AC7 — the lock label is the --lock value: '(locked by mine)'" "cl_taken c7lock2 'locked by mine'"
-cl_state c7free OPEN x human:no-go
-cl c7free issue-claim -R o/r 7 --with x --any human:go,human:no-go --without y,z --lock l
-check "AC7 — free with --any and --without satisfied: exit 0, one edit adding the --lock label" \
-  "cl_won c7free && grep -qxF 'issue edit 7 -R o/r --add-label l' '$AI/run/c7free.log'"
-# Forge failures: exit 1 whatever gh returned.
-for code in 1 4 8; do
-  cl_state "c7rd$code" OPEN factory:ready-for-dev
-  CL_VIEW_RC=$code cl "c7rd$code" "${CLAIM_DEV[@]}"
-  check "AC7 — the read fails with gh exit $code: exit 1, no gh issue edit" "cl_rc c7rd$code 1 && cl_noedit c7rd$code"
-  cl_state "c7ed$code" OPEN factory:ready-for-dev
-  CL_EDIT_RC=$code cl "c7ed$code" "${CLAIM_DEV[@]}"
-  check "AC7 — the edit fails with gh exit $code: exit 1, no 'claimed #7'" "cl_rc c7ed$code 1 && ! grep -q 'claimed' '$AI/run/c7ed$code.out'"
-done
-# Usage and config errors: 2 and 3, no gh call.
-cl_usage() { local n="$1"; shift; cl_state "$n" OPEN factory:ready-for-dev; cl "$n" "$@"; }
-cl_usage c7u1 issue-claim -R o/r 7 --with factory:ready-for-dev
-cl_usage c7u2 issue-claim -R o/r 07 --with factory:ready-for-dev --lock factory:in-progress
-cl_usage c7u3 issue-claim -R o/r 7 --with 'bad label' --lock factory:in-progress
-cl_usage c7u4 issue-claim -R o/r 7 --with factory:ready-for-dev --lock a,b
-cl_usage c7u5 issue-claim -R o/r 7 --with factory:ready-for-dev --without 'x y' --lock factory:in-progress
-cl_usage c7u6 issue-claim -R o/r 7 --lock factory:in-progress
-cl_usage c7u7 issue-claim -R o/r 7 --with factory:ready-for-dev --lock factory:in-progress --bogus x
-cl_usage c7u8 issue-claim -R o/r --with factory:ready-for-dev --lock factory:in-progress
-cl_usage c7u9 issue-claim -R o/r 7 --with factory:ready-for-dev --any , --lock factory:in-progress
-cl_usage2() { cl_rc "$1" 2 && [ "$(cl_calls "$1")" = 0 ] && grep -q '^forge: ' "$AI/run/$1.err" && ! grep -q 'unknown verb' "$AI/run/$1.err" && ! grep -q 'unexpected argument .--without' "$AI/run/$1.err"; }
-check "AC7 — usage: --lock missing → exit 2, no gh call" "cl_usage2 c7u1"
-check "AC7 — usage: <n> '07' → exit 2, no gh call" "cl_usage2 c7u2"
-check "AC7 — usage: a --with label with a space → exit 2, no gh call" "cl_usage2 c7u3"
-check "AC7 — usage: --lock is one label, 'a,b' → exit 2, no gh call" "cl_usage2 c7u4"
-check "AC7 — usage: a --without label with a space → exit 2, no gh call" "cl_usage2 c7u5"
-check "AC7 — usage: --with missing → exit 2, no gh call" "cl_usage2 c7u6"
-check "AC7 — usage: an unknown option → exit 2, no gh call" "cl_usage2 c7u7"
-check "AC7 — usage: <n> missing → exit 2, no gh call" "cl_usage2 c7u8"
-check "AC7 — usage: --any ',' → exit 2, no gh call" "cl_usage2 c7u9"
-cl_home "$AI/nocfg"; rm -f "$AI/nocfg/forge.json"
-cl_state c7cfg OPEN factory:ready-for-dev
-CL_HOME="$AI/nocfg" cl c7cfg "${CLAIM_DEV[@]}"
-check "AC7 — config: no forge.json → exit 3, no gh call" "cl_rc c7cfg 3 && [ \"\$(cl_calls c7cfg)\" = 0 ]"
+# --- AC7-AC12: issue-claim and issue-count ---------------------------------------------------
+# The verbs themselves (AC7-AC12: claim, races, forge failures, relay, triaged, issue-count) are in
+# the Go tests since #59 step 1b: the issue-claim and issue-count contract tables and the rules
+# tests of internal/cli (claim.lock, concurrent claims). What stays: forge.py's docstring and the
+# rendered Relay precheck.
 cat > "$AI/doc.py" <<'PY'
 import ast, re, sys
 doc = " ".join(ast.get_docstring(ast.parse(open(sys.argv[1], encoding="utf-8").read())).split())
@@ -418,87 +270,6 @@ check "AC7 — docstring: issue-claim --with requires every label, unlike issue-
 check "AC7 — docstring: exit 4 means 'not free'" "python3 '$AI/doc.py' '$KIT/squad/forge.py' four"
 check "AC7 — docstring: issue-claim never passes the forge's exit code through, a failed read or edit exits 1" "python3 '$AI/doc.py' '$KIT/squad/forge.py' one"
 
-# --- AC8: two runs, one issue: exactly one wins -----------------------------------------------
-# cl_race <case> <args...>: two claims started at the same time from the same home, against one
-# state file and one log (issue view sleeps 1 s). Results in <case>-a and <case>-b.
-cl_race() {
-  local n="$1"; shift
-  local st="$AI/run/$n.state" lg="$AI/run/$n.log" p1 p2 r1=0 r2=0
-  CL_SLEEP=1 CL_STATE="$st" CL_LOG="$lg" PATH="$AI/bin:$PATH" python3 "$CLH/forge.py" "$@" \
-    > "$AI/run/$n-a.out" 2> "$AI/run/$n-a.err" < /dev/null & p1=$!
-  CL_SLEEP=1 CL_STATE="$st" CL_LOG="$lg" PATH="$AI/bin:$PATH" python3 "$CLH/forge.py" "$@" \
-    > "$AI/run/$n-b.out" 2> "$AI/run/$n-b.err" < /dev/null & p2=$!
-  wait "$p1" || r1=$?; wait "$p2" || r2=$?
-  echo "$r1" > "$AI/run/$n-a.rc"; echo "$r2" > "$AI/run/$n-b.rc"
-}
-# cl_one_wins <case> [reason of the loser]: one exits 0 with 'claimed #7', the other 4 (with the
-# reason when given), and the log holds exactly one issue edit.
-cl_one_wins() {
-  local n="$1" a b
-  a=$(cat "$AI/run/$n-a.rc"); b=$(cat "$AI/run/$n-b.rc")
-  [ "$(cl_edits "$n")" = 1 ] || return 1
-  if [ "$a" = 0 ] && [ "$b" = 4 ]; then w=a; l=b; elif [ "$a" = 4 ] && [ "$b" = 0 ]; then w=b; l=a; else return 1; fi
-  grep -qxF 'claimed #7' "$AI/run/$n-$w.out" || return 1
-  [ -z "${2:-}" ] || grep -qxF "forge: issue-claim: #7 is not free ($2)" "$AI/run/$n-$l.err"
-}
-cl_state c8 OPEN factory:ready-for-dev
-cl_race c8 "${CLAIM_DEV[@]}"
-check "AC8 — two concurrent claims of a free issue: one exits 0, the other 4 'locked by factory:in-progress', one gh issue edit" \
-  "cl_one_wins c8 'locked by factory:in-progress'"
-cl_state c8b OPEN factory:ready-for-dev factory:in-progress
-CL_SLEEP=1 cl c8b "${CLAIM_DEV[@]}"
-check "AC8 — an issue already locked: the claim exits 4 and logs no edit" "cl_taken c8b 'locked by factory:in-progress'"
-
-# --- AC9: a forge failure is never "taken" ----------------------------------------------------
-cl_state c9a OPEN factory:ready-for-dev
-CL_VIEW_RC=4 cl c9a "${CLAIM_DEV[@]}"
-check "AC9 — gh exits 4 on issue view (auth required): the claim exits 1, not 4, no edit, no 'claimed #7'" \
-  "cl_rc c9a 1 && cl_noedit c9a && ! grep -q 'claimed #7' '$AI/run/c9a.out'"
-cl_state c9b OPEN factory:ready-for-dev
-CL_EDIT_RC=4 cl c9b "${CLAIM_DEV[@]}"
-check "AC9 — free issue, gh exits 4 on issue edit: the claim exits 1, not 4, no 'claimed #7'" \
-  "cl_rc c9b 1 && [ \"\$(cl_edits c9b)\" = 1 ] && ! grep -q 'claimed #7' '$AI/run/c9b.out'"
-
-# --- AC10: relay is guarded the same way ------------------------------------------------------
-CLAIM_RELAY=(issue-claim -R o/r 7 --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress)
-cl_state c10 OPEN factory:needs-human human:go
-cl_race c10 "${CLAIM_RELAY[@]}"
-check "AC10 — needs-human + human:go, two concurrent relay claims: one exits 0, the other 4, one edit" "cl_one_wins c10"
-cl_state c10b OPEN factory:needs-human
-cl c10b "${CLAIM_RELAY[@]}"
-check "AC10 — needs-human only: exit 4 '(none of human:go,human:no-go)', no edit" "cl_taken c10b 'none of human:go,human:no-go'"
-cl_state c10c OPEN factory:needs-human human:no-go factory:in-progress
-cl c10c "${CLAIM_RELAY[@]}"
-check "AC10 — needs-human + human:no-go + in-progress: exit 4, no edit" "cl_taken c10c 'locked by factory:in-progress'"
-cl_state c10d CLOSED factory:needs-human human:go
-cl c10d "${CLAIM_RELAY[@]}"
-check "AC10 — a closed issue: exit 4 '(closed)', no edit" "cl_taken c10d closed"
-
-# --- AC11: a triaged feedback issue is not free -----------------------------------------------
-CLAIM_FB=(issue-claim -R o/r 7 --with support --without support:triaged --lock factory:in-progress)
-cl_state c11a OPEN support support:triaged
-cl c11a "${CLAIM_FB[@]}"
-check "AC11 — support + support:triaged: exit 4 '(has support:triaged)', no edit" "cl_taken c11a 'has support:triaged'"
-cl_state c11b OPEN support
-cl c11b "${CLAIM_FB[@]}"
-check "AC11 — support only: exit 0, one edit" "cl_won c11b"
-
-# --- AC12: relay's precheck skips a locked issue ----------------------------------------------
-AI_TWO_ONE='[{"labels":[{"name":"factory:needs-human"},{"name":"human:go"},{"name":"factory:in-progress"}]},{"labels":[{"name":"factory:needs-human"},{"name":"human:go"}]}]'
-AI_TWO_LOCK='[{"labels":[{"name":"factory:needs-human"},{"name":"human:go"},{"name":"factory:in-progress"}]},{"labels":[{"name":"factory:in-progress"},{"name":"factory:needs-human"},{"name":"human:go"}]}]'
-COUNT_RELAY=(issue-count -R o/r --with factory:needs-human --any human:go,human:no-go)
-cl_state c12a OPEN; CL_LIST="$AI_TWO_ONE" cl c12a "${COUNT_RELAY[@]}" --without factory:in-progress
-cl_state c12b OPEN; CL_LIST="$AI_TWO_LOCK" cl c12b "${COUNT_RELAY[@]}" --without factory:in-progress
-cl_state c12c OPEN; CL_LIST="$AI_TWO_ONE" cl c12c "${COUNT_RELAY[@]}"
-check "AC12 — issue-count --without factory:in-progress: one of two needs-human + human:go issues locked → prints 1" \
-  "cl_rc c12a 0 && [ \"\$(cat '$AI/run/c12a.out')\" = 1 ]"
-check "AC12 — issue-count --without factory:in-progress: both locked → prints 0" "cl_rc c12b 0 && [ \"\$(cat '$AI/run/c12b.out')\" = 0 ]"
-check "AC12 — issue-count --without: one gh issue list --label call, no --search" \
-  "grep -q '^issue list -R o/r --state open --label factory:needs-human --json labels -q ' '$AI/run/c12a.log' && [ \"\$(cl_calls c12a)\" = 1 ] && ! grep -q -- '--search' '$AI/run/c12a.log'"
-check "AC12 — issue-count without --without: argv unchanged, counts 2" \
-  "cmp -s '$AI/run/c12c.log' <(printf '%s\n' 'issue list -R o/r --state open --label factory:needs-human --json labels -q [.[] | select(any(.labels[]; .name == \"human:go\" or .name == \"human:no-go\"))] | length') && [ \"\$(cat '$AI/run/c12c.out')\" = 2 ]"
-cl_state c12u OPEN; cl c12u "${COUNT_RELAY[@]}" --without 'a b'
-check "AC12 — issue-count --without 'a b' → exit 2, no gh call" "cl_usage2 c12u"
 check "AC12 — the rendered Relay precheck is 'python3 <home>/forge.py issue-count … --without factory:in-progress,factory:human-owned | grep -qv '^0\$'' (#71 AC3)" \
   "[ \"\$(yq -r '.automations[] | select(.name == \"Relay human decisions\") | .precheck' '$TMP/out/automations.yaml')\" = \"python3 $TMP/out/forge.py issue-count -R $AI_R --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'\" ]"
 

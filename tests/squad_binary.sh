@@ -99,6 +99,14 @@ echo '{"type": "github", "url": "https://github.com"}' > "$H/forge.json"
 rm -f "$SB/sq.log" "$SB/gh.log"; sb_forge SQUAD_FORGE_PYTHON=1
 check "handover: SQUAD_FORGE_PYTHON=1 runs forge.py's own code" \
   "[ \"\$(cat '$SB/f.rc')\" = 0 ] && [ ! -e '$SB/sq.log' ] && grep -q '^gh issue view 3 -R o/r' '$SB/gh.log'"
+# The Python fallback on GitLab (#59 step 1b: the forge.py suites are gone, the Go contract
+# tests cover the verbs; this only checks that forge_gitlab.py still runs).
+printf '#!/usr/bin/env bash\necho "glab $*" >> "%s/glab.log"\necho "{}"\n' "$SB" > "$SB/gh/glab"; chmod +x "$SB/gh/glab"
+echo '{"type": "gitlab", "url": "https://gitlab.example.com"}' > "$H/forge.json"
+rm -f "$SB/sq.log" "$SB/glab.log"; sb_forge SQUAD_FORGE_PYTHON=1
+check "handover: SQUAD_FORGE_PYTHON=1 runs forge.py's own code on GitLab too (glab api, no binary)" \
+  "[ ! -e '$SB/sq.log' ] && grep -q '^glab api --hostname gitlab.example.com https://gitlab.example.com/api/v4/projects/o%2Fr/issues/3$' '$SB/glab.log'"
+echo '{"type": "github", "url": "https://github.com"}' > "$H/forge.json"
 chmod -x "$H/bin/squad"; rm -f "$SB/sq.log" "$SB/gh.log"; sb_forge
 check "handover: a binary that cannot be run (not executable) falls back to Python" \
   "[ \"\$(cat '$SB/f.rc')\" = 0 ] && [ ! -e '$SB/sq.log' ] && grep -q '^gh issue view' '$SB/gh.log'"

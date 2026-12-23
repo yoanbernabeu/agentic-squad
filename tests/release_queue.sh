@@ -390,55 +390,10 @@ check "#77 AC3 — forge.py usage header lists 'release-queue  -R <repo> --steps
   "grep -qx usage '$RQ/verb.txt' && grep -qx described '$RQ/verb.txt'"
 check "#77 AC3 — forge.py verb table: release-queue, no positional, --steps and --without required <labels>" \
   "grep -qx table '$RQ/verb.txt'"
-rq_case ac3 base
-rq_run ac3 nosteps "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" --without "$RQ_WITHOUT"
-rq_run ac3 nowithout "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" --steps "$RQ_STEPS"
-rq_run ac3 extra "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" 80 --steps "$RQ_STEPS" --without "$RQ_WITHOUT"
-rq_run ac3 dash "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" --steps -x --without "$RQ_WITHOUT"
-rq_run ac3 badlab "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" --steps 'a b' --without "$RQ_WITHOUT"
-for t in nosteps nowithout extra dash badlab; do
-  check "#77 AC3 — release-queue usage error ($t): exit 2, no forge call (the verb is known)" \
-    "rc_is ac3 $t 2 && nocall ac3 $t && noout ac3 $t && ! grep -q 'unknown verb' '$RQ/c/ac3/$t.err'"
-done
-rq_run ac3 nocfg "$RQ/nocfg" "$RQ/bin" release-queue -R "$RQ_R" --steps "$RQ_STEPS" --without "$RQ_WITHOUT"
-check "#77 AC3 — release-queue with no forge.json: exit 3, no forge call" "rc_is ac3 nocfg 3 && nocall ac3 nocfg && noout ac3 nocfg"
-rq_case ac3x extra; rq_q ac3x q
-check "#77 AC3 — never an issue carrying factory:human-owned in any letter case (#89 Factory:Human-Owned), nor one with no --steps label (#79)" \
-  "rc_is ac3x q 0 && ! grep -qE '^#(79|83|89) ' '$RQ/c/ac3x/q.out'"
-check "#77 AC3 — <label> is the first --steps label, in --steps order, the issue carries (#90: factory:ready-for-tests before factory:gate)" \
-  "grep -qx \"\$(L 90 10:40:00Z 90 factory:ready-for-tests)\" '$RQ/c/ac3x/q.out'"
-check "#77 AC3 — release-queue only reads" "reads_only ac3x q"
-rq_case ac3f base; : > "$RQ/c/ac3f/listfail"; rq_q ac3f q
-check "#77 AC3 — the list read fails: exit 1, nothing on stdout" "rc_is ac3f q 1 && noout ac3f q"
-
-# =============================================================================================
-# AC4: release-queue on GitHub
-# =============================================================================================
-rq_case ac4 base; rq_q ac4 q
-check "#77 AC4 — GitHub: exit 0, exactly #80, #78, #81, #87 (Go order, tie by number, latest marker, the others left out)" \
-  "rc_is ac4 q 0 && out_is ac4 q \"\$L80\" \"\$L78\" \"\$L81\" \"\$L87\""
-check "#77 AC4 — GitHub: the latest marker of #87 counts (not the earlier head)" \
-  "rc_is ac4 q 0 && ! grep -qF \"\$(hd 87-early)\" '$RQ/c/ac4/q.out' && grep -qF \"\$(hd 87)\" '$RQ/c/ac4/q.out'"
-check "#77 AC4 — GitHub: #82 (--without), #83 (human-owned), #84, #85 (untrusted), #86 (39 characters), #88 (marker in a longer line) are left out" \
-  "rc_is ac4 q 0 && ! grep -qE '^#(82|83|84|85|86|88) ' '$RQ/c/ac4/q.out'"
-check "#77 AC4 — GitHub: the fake gh records no call that writes" "reads_only ac4 q"
-rq_case ac4n nomarker; rq_q ac4n q
-check "#77 AC4 — GitHub: no issue holding a marker: exit 4, nothing printed" "rc_is ac4n q 4 && noout ac4n q"
-rq_case ac4f base; echo 87 > "$RQ/c/ac4f/commentsfail"; rq_q ac4f q
-check "#77 AC4 — GitHub: the comments of one issue cannot be read: exit 1, nothing on stdout" "rc_is ac4f q 1 && noout ac4f q"
-
-# =============================================================================================
-# AC5: release-queue on GitLab
-# =============================================================================================
-rq_case ac5 base; st "$RQ/c/ac5" system 84 08:10:00 84; rq_gq ac5 q
-check "#77 AC5 — GitLab: the same four lines, byte for byte, as on GitHub (notes with milliseconds)" \
-  "rc_is ac5 q 0 && rc_is ac4 q 0 && cmp -s '$RQ/c/ac5/q.out' '$RQ/c/ac4/q.out' && out_is ac5 q \"\$L80\" \"\$L78\" \"\$L81\" \"\$L87\""
-check "#77 AC5 — GitLab: only glab api calls, never gh, no write" "gl_reads_only ac5 q && ! grep -q '^gh ' '$RQ/c/ac5/q.log'"
-check "#77 AC5 — GitLab: a system note holding a marker is never read as one (#84 left out)" "rc_is ac5 q 0 && ! grep -q '^#84 ' '$RQ/c/ac5/q.out'"
-rq_case ac5n nomarker; rq_gq ac5n q
-check "#77 AC5 — GitLab: no issue holding a marker: exit 4, nothing printed" "rc_is ac5n q 4 && noout ac5n q && ! grep -q '^gh ' '$RQ/c/ac5n/q.log'"
-rq_case ac5f base; echo 87 > "$RQ/c/ac5f/commentsfail"; rq_gq ac5f q
-check "#77 AC5 — GitLab: the notes of one issue cannot be read: exit 1, nothing on stdout" "rc_is ac5f q 1 && noout ac5f q"
+# The verb itself (AC3's usage, config, order and failures, AC4 on GitHub, AC5 on GitLab, the
+# queue runs of AC15 and AC16) is in the Go tests since #59 step 1b: the release-queue contract
+# table and TestReleaseQueueOrdersByGoAndTrustsOnlyTrustedComments (internal/cli). What stays:
+# forge.py's docstring and verb table, and the rendered text.
 
 # =============================================================================================
 # AC6: release works on the head of the queue only
@@ -676,20 +631,12 @@ check "#77 AC14 — scenario: a fixture re-frozen after the merge of main differ
 # =============================================================================================
 # AC15: a new Go re-records the commit and takes its turn
 # =============================================================================================
-rq_case ac15 base; st "$RQ/c/ac15" go 80 10:30:00 80b; rq_q ac15 q
-check "#77 AC15 — a second marker on #80 at 10:30:00Z: the queue prints #78, #81, #87, then #80 with its new head" \
-  "rc_is ac15 q 0 && out_is ac15 q \"\$L78\" \"\$L81\" \"\$L87\" \"\$(L 80 10:30:00Z 80b $RTR)\""
 check "#77 AC15 — gatekeeper SOUL: on a Go to a criterion-13 escalation, the relay records a new factory:release-go head=<H>" \
   "rq has '$SRC_GK' 'the Go is recorded on \`<H>\`' '<!-- factory:release-go head='"
 
 # =============================================================================================
 # AC16: a topic waiting for a human leaves the queue and comes back at its Go time
 # =============================================================================================
-rq_case ac16 base; st "$RQ/c/ac16" label 80 add "$NH"; rq_q ac16 nh
-st "$RQ/c/ac16" label 80 remove "$NH"; rq_q ac16 back
-check "#77 AC16 — #80 with factory:needs-human: the first line is #78" "rc_is ac16 nh 0 && head -1 '$RQ/c/ac16/nh.out' | grep -qxF \"\$L78\""
-check "#77 AC16 — the label removed, no new marker: #80 first again, with its earlier Go time" \
-  "rc_is ac16 back 0 && head -1 '$RQ/c/ac16/back.out' | grep -qxF \"\$L80\""
 check "#77 AC16 — the release SOUL's queue command leaves out factory:needs-human (--without)" \
   "rq has '$RQ/one.src.md' '--without factory:needs-human,factory:blocked'"
 
