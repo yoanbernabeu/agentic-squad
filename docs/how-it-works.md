@@ -28,6 +28,12 @@ whether an issue carries its label. If one does, the precheck takes the oldest f
 the bot's label (not locked, not blocked, not waiting for a human) and locks it with
 `factory:in-progress` before the bot starts. The bot then works on that issue, does its part and hands over by changing the label.
 
+At each hand-over, the bot also posts a short **topic state** (`### 📌 <bot> — Topic state`, at
+most 12 lines: where the topic stands, the decisions taken with their links, what comes next).
+The next bot reads that state and what came after it instead of the whole thread, and goes back
+to an older comment only when it needs one. Only comments from trusted authors are read, as for
+every comment.
+
 ## The roles
 
 Each bot has its own page in [The squad](squad.md).
