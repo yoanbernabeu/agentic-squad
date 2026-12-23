@@ -1,0 +1,83 @@
+# Rendered by squad/render.py for your-org/your-repo. Edit the kit, not this file.
+# The squad's automations, created by the foreman with `orca-ide automations create`.
+# No Orca account needed: every bot runs on a schedule, and its precheck (a free `forge.py` call,
+# no agent involved) only wakes it up when there is work. Precheck exits 0 → the run happens;
+# anything else → the run is skipped. The precheck of a bot that locks its topic also takes the
+# oldest free topic with the bot's input label (not blocked, not human-owned, not waiting for a
+# human) and locks it with factory:in-progress before the run starts (`forge.py issue-take`); the
+# bot then asks for the topic taken for it (`forge.py issue-taken`). "Run now" in Orca and
+# `orca automations run` skip the precheck: such a run takes a topic itself with
+# `forge.py issue-claim`.
+# "Stale locks" (the gatekeeper's, last) only reads: `forge.py issue-stale` prints the locks older
+# than lock_timeout_hours that wait for the owner, or on which the owner decided; it exits 4 when
+# there is nothing to do, or when the check is off (lock_timeout_hours: 0).
+defaults:
+  runs_in: new
+  model: claude-opus-5-6
+  timezone: Europe/Paris
+automations:
+- bot: discovery
+  name: Triage feedback
+  trigger: '*/10 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-next -R your-org/your-repo --with support --without support:triaged,factory:blocked,factory:human-owned | grep -q .
+  prompt: 'Feedback issues are waiting to be triaged. Apply your SOUL.md: group them, check the code, open opportunities.'
+  model: claude-haiku-5-5
+- bot: po
+  name: Qualify new topics
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:intake --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: A topic is waiting in factory:intake. Apply your SOUL.md to the oldest one.
+  model: claude-haiku-5-5
+- bot: spec
+  name: Write or fix specs
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned,factory:needs-human --lock
+    factory:in-progress
+  prompt: A spec is to write (factory:ready-for-spec) or to fix (factory:spec-changes). Apply your SOUL.md to the oldest one.
+- bot: spec-review
+  name: Review specs
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:spec-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: A spec is waiting for review (factory:spec-review). Apply your SOUL.md, in a fresh context.
+  model: claude-sonnet-5-5
+- bot: gatekeeper
+  name: Checkpoints
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:gate --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: A topic is at a checkpoint (factory:gate). Apply the policy as your SOUL.md says.
+  model: claude-haiku-5-5
+- bot: gatekeeper
+  name: Relay human decisions
+  trigger: '*/2 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-count -R your-org/your-repo --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0$'
+  prompt: A human decided (human:go or human:no-go) on a factory:needs-human topic. Relay the decision as your SOUL.md says.
+  model: claude-haiku-5-5
+- bot: tests
+  name: Write acceptance tests
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:ready-for-tests --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: 'Acceptance tests are to write (factory:ready-for-tests). Apply your SOUL.md: the Red phase is mandatory.'
+- bot: dev
+  name: Implement
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:ready-for-dev --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: 'Code is to write (factory:ready-for-dev). Apply your SOUL.md: never touch the tests or the spec.'
+- bot: review
+  name: Code review
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:in-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: A PR is waiting for review (factory:in-review). Apply your SOUL.md, in a fresh context.
+  model: claude-sonnet-5-5
+- bot: release
+  name: Ship
+  trigger: '*/3 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-take -R your-org/your-repo --any factory:ready-to-release --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+  prompt: A topic is ready to ship (factory:ready-to-release, after human:go). Apply your SOUL.md.
+  model: claude-haiku-5-5
+- bot: gatekeeper
+  name: Stale locks
+  trigger: '*/10 * * * *'
+  precheck: python3 /home/orca/.squad/forge.py issue-stale -R your-org/your-repo --lock factory:in-progress --hours 6 --inputs factory:intake,factory:ready-for-spec,factory:spec-changes,factory:spec-review,factory:gate,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:ready-to-release,support
+    --asked factory:needs-human --go human:go --no-go human:no-go
+  prompt: Locks older than the limit wait for the owner, or the owner decided on one. Apply your SOUL.md.
+  model: claude-haiku-5-5
