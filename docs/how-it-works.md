@@ -68,7 +68,9 @@ A bot may ask for you on top of the policy. It may never skip a rule.
 ## Large topics are split
 
 A topic that is a whole feature (size L: more than 5 success items, 3 or more independent parts,
-or the instructions of 4 or more bots) is not built as one piece. `po` proposes a split into 3
+the instructions of 4 or more bots, or clearly more than about 500 changed lines of code outside
+the tests) is not built as one piece. Spec too keeps each topic small, and proposes a cut when it
+cannot. `po` proposes a split into 3
 to 5 ordered sub-topics, and you answer **one** question for the whole feature. On your Go, the
 forge helper (`forge.py issue-split`) creates the sub-topics from exactly the plan you approved,
 writes their `Part of #n` and `Depends on #n` lines itself, and sends them to spec; the original

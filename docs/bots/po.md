@@ -94,6 +94,11 @@ every topic, and calls it **large** (size L) when at least one of these holds:
 - it has **3 or more independent parts**, each shippable and testable on its own;
 - it changes the instructions of **4 or more** bots (`squad/bots/<role>/SOUL.md`) or
   `squad/bots/COMMON.md`.
+- its code change would clearly exceed about **500 changed lines** outside the tests folder
+  (tests and fixtures do not count).
+
+The PO aims at small topics: when a smaller first step solves the problem, it recommends that
+step and leaves the rest out of scope.
 
 For a large topic, the PO posts a **split plan** in place of the brief: the brief's fields, plus
 one fenced block opened by ```` ```factory-split ````. The block is one JSON object with the keys
