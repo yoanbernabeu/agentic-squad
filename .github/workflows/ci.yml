@@ -12,7 +12,8 @@ jobs:
   # The kit's tests, all in Go since #59 step 3: vet, format, the tests (the binary, the render,
   # the guardrails, factory-guard, the shell the kit keeps), then the upgrade proofs on the real
   # released kits, and a check that no test wrote in the checkout.
-  go:
+  # Named kit: branch protection on main requires a check of that name.
+  kit:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
