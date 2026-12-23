@@ -2,25 +2,17 @@
 # the gatekeeper's "Stale locks" automation (`forge.py issue-stale`, `forge.py issue-locked-at`).
 # Sourced by tests/test.sh after tests/agent_per_role.sh, before tests/no_past_state.sh. Uses KIT,
 # TMP and check/ok/ko from tests/test.sh. Spec: specs/35-stale-lock-escalation.md. Needs python3
-# with PyYAML, yq v4 and jq. No network: a stateful fake `gh` (tests/fixtures/stale-lock/gh.py)
-# and a fake `glab` come first in PATH and log every call. Every check name starts with "#35 ACn",
-# or "#35 review-2" for the owner-taken topics of the second review (no criterion in the spec).
+# with PyYAML. Every check name starts with "#35 ACn", or "#35 review-2" for the owner-taken
+# topics of the second review (no criterion in the spec).
 #
-# The render checks (criteria 1-4, 6, 23) are in Go since #59 step 2 (internal/render).
-# "The reference" of criterion 24 is a frozen copy of the render before this change,
-# committed under tests/fixtures/render.before-35/ (as #30 does), not the merge base the spec
-# names: no test reads the kit's history (#37). It was rendered once by squad/render.py before
-# #35, from a working directory holding the profile as ld/, with exactly
-#   python3 <kit>/squad/render.py --project ld --out squad --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad
-# for the example (every file of --out), the template and the prefixed example (bot_prefix: ld;
-# automations.yaml and bots/ only), from main 5c6b27c, #35 aside. Its files match the
-# render.before-38.sha256 of 5c6b27c (that manifest now holds #35's render, refreshed by hand).
-# It is refreshed by hand as tests/fixtures/SNAPSHOTS.md S11 says (#63).
+# In Go since #59: the render checks (criteria 1-6, 23: internal/render), the verbs issue-stale
+# and issue-locked-at (the contract tables, internal/cli), and the prefixed names (the golden
+# files). The frozen render.before-35 copy that criterion 24 compared with is gone (#59 step 2):
+# its lock rule is a named guardrail check (lock-protocol, tests/guardrails.sh). What stays: the
+# SOUL rules, on the render of the example, and the docs.
 
 echo "Stale locks (#35)"
-SL="$TMP/sl"; mkdir -p "$SL/bin" "$SL/c" "$SL/r" "$SL/run" "$SL/home"
-SL_FX="$KIT/tests/fixtures/stale-lock"
-SL_REF="$KIT/tests/fixtures/render.before-35"
+SL="$TMP/sl"; mkdir -p "$SL/r" "$SL/run"
 SL_R=yoanbernabeu/la-douloureuse
 SL_CLONE=/home/orca/projects/la-douloureuse
 SL_KITP=/home/orca/agentic-squad
@@ -34,81 +26,6 @@ SL_ROLES="dev discovery gatekeeper po release review spec spec-review tests"
 H=squad   # the home as the rendered text names it (--out squad, from the case's directory)
 SL_PRE="python3 $H/forge.py issue-stale -R $SL_R --lock $IP --hours 6 --inputs $SL_INPUTS,support --asked $NH --go $HG --no-go $HN"
 SL_PROMPT='Locks older than the limit wait for the owner, or the owner decided on one. Apply your SOUL.md.'
-
-# --- Fakes and the home -----------------------------------------------------------------------
-cat > "$SL/bin/gh" <<STUB
-#!/bin/sh
-exec python3 "$SL_FX/gh.py" "\$@"
-STUB
-cat > "$SL/bin/glab" <<'STUB'
-#!/bin/sh
-printf 'glab %s\n' "$*" >> "${SL_DIR:-/dev/null}/log"
-echo "glab: no network in tests" >&2
-exit 1
-STUB
-chmod +x "$SL/bin/gh" "$SL/bin/glab"
-for f in "$KIT"/squad/*.py; do cp "$f" "$SL/home/"; done
-printf '{"type": "github", "url": "https://github.com"}\n' > "$SL/home/forge.json"
-
-# sl_case <case>: a fresh state folder for the fake gh.
-sl_case() { rm -rf "$SL/c/$1"; mkdir -p "$SL/c/$1"; : > "$SL/c/$1/log"; }
-st() { local c="$1"; shift; python3 "$SL_FX/st.py" "$SL/c/$c" "$@"; }
-# sl <case> <tag> <forge.py args...>: runs the home's forge.py with the fake gh; writes
-# <tag>.out, <tag>.err, <tag>.rc and <tag>.log (the calls of this run only) in the case folder.
-sl() {
-  local c="$1" t="$2" d="$SL/c/$1" rc=0 before; shift 2
-  before=$(wc -l < "$d/log")
-  (cd "$d" && SL_DIR="$d" PATH="$SL/bin:$PATH" python3 "${SL_HOME:-$SL/home}/forge.py" "$@") \
-    > "$d/$t.out" 2> "$d/$t.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$t.rc"
-  tail -n +$((before + 1)) "$d/log" > "$d/$t.log"
-}
-# sls <case> <tag> [hours] [inputs]: issue-stale with the automation's arguments.
-sls() { sl "$1" "$2" issue-stale -R "$SL_R" --lock "$IP" --hours "${3:-6}" --inputs "${4:-$SL_INPUTS,support}" --asked "$NH" --go "$HG" --no-go "$HN"; }
-sla() { sl "$1" "$2" issue-locked-at -R "$SL_R" "$3" --lock "$IP"; }
-sl_rc() { [ "$(cat "$SL/c/$1/$2.rc")" = "$3" ]; }
-sl_noout() { [ ! -s "$SL/c/$1/$2.out" ]; }
-sl_err() { [ "$(cat "$SL/c/$1/$2.err")" = "$3" ]; }
-sl_calls() { grep -c "${3:-.}" "$SL/c/$1/$2.log" || true; }
-sl_nocall() { [ ! -s "$SL/c/$1/$2.log" ]; }
-sl_noedit() { ! grep -q '^issue edit' "$SL/c/$1/$2.log"; }
-sl_events_call() { grep -qx "api --paginate repos/$SL_R/issues/$3/events" "$SL/c/$1/$2.log"; }
-sl_comments_call() { grep -qx "api --paginate repos/$SL_R/issues/$3/comments" "$SL/c/$1/$2.log"; }
-sl_labels() { python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))[sys.argv[2]]["labels"]))' "$SL/c/$1/issues.json" "$2"; }
-sl_list_call="issue list -R $SL_R --state open --label $IP --limit 1000 --json number,labels"
-
-# sl_out <case> <tag> <line>...: stdout is exactly these lines, an age N matching N-1, N or N+1.
-cat > "$SL/lines.py" <<'PY'
-import sys
-got = open(sys.argv[1], encoding="utf-8").read()
-want = sys.argv[2:]
-assert got.endswith("\n") or not want, "no newline at the end"
-g = got.split("\n")[:-1] if got else []
-assert len(g) == len(want), f"{len(g)} lines: {g!r}, want {want!r}"
-for x, y in zip(g, want):
-    xs, ys = x.split(" "), y.split(" ")
-    assert len(xs) == len(ys) == 5, f"{x!r} is not 5 fields"
-    for i, (a, b) in enumerate(zip(xs, ys)):
-        if i == 3 and b != "-":
-            assert a.isdigit() and abs(int(a) - int(b)) <= 1, f"age {a!r}, want {b}"
-        else:
-            assert a == b, f"{x!r} != {y!r}"
-PY
-sl_out() { local c="$1" t="$2"; shift 2; python3 "$SL/lines.py" "$SL/c/$c/$t.out" "$@"; }
-
-# Comment bodies, as the SOULs post them (criteria 15, 17, 20, and an ordinary escalation).
-sl_esc() { # role bot set age label
-  printf '### 🛡️ Needs a human\n**Rule:** none: stale lock  ·  **Question:** %s (`%s`) has held `factory:in-progress` on this issue since %s (%s): release the lock?\n**Context:** No bot removes a lock it did not set, so this issue waits for you. Last trusted comment: none. Before you say Go, check in Orca that no `%s` run is still working on it.\n**If `human:go`:** the lock is removed and the issue goes back to `%s`, where %s takes it again  ·  **If `human:no-go`:** the lock stays and nothing else changes; this lock is not raised again\n<!-- factory:next=%s -->\n<!-- factory:stale-lock=%s -->\n' \
-    "$1" "$2" "$3" "$4" "$2" "$5" "$1" "$5" "$3"
-}
-sl_marker() { # set [next]: a comment holding only the markers
-  [ -n "${2:-}" ] && printf 'Some text.\n<!-- factory:next=%s -->\n' "$2"
-  printf '<!-- factory:stale-lock=%s -->\n' "$1"
-}
-sl_decided() { printf '### 🛡️ gatekeeper — Decision relayed\nHuman decision: No-go, the lock stays; it will not be raised again\n<!-- factory:stale-decided=%s -->\n' "$1"; }
-sl_relay() { printf '### 🛡️ gatekeeper — Stale lock\n`factory:in-progress` has been held since %s (7 h 00 min) while an earlier question waits.\n<!-- factory:stale-relay=%s -->\n' "$1" "$1"; }
-sl_question() { printf '### 🛡️ Needs a human\n**Rule:** `review-rounds`  ·  **Question:** go on?\n<!-- factory:next=%s -->\n' "$1"; }
-slc() { local c="$1" n="$2" a="$3"; shift 3; "$@" | st "$c" comment "$n" "$a" > /dev/null; }
 
 # --- Renders ----------------------------------------------------------------------------------
 # sl_render <case> <base: example|template|prefixed> [extra project.yaml text]: $SL/r/<case>/ld
@@ -127,7 +44,6 @@ sl_render() {
       --clone "$SL_CLONE" --kit "$SL_KITP") > "$SL/run/$n.out" 2> "$SL/run/$n.err" < /dev/null || rc=$?
   echo "$rc" > "$SL/run/$n.rc"
 }
-sl_rok() { [ "$(cat "$SL/run/$1.rc")" = 0 ] && [ -f "$SL/r/$1/squad/automations.yaml" ] && ! grep -q Traceback "$SL/run/$1.err"; }
 
 cat > "$SL/cmp.py" <<'PY'
 import ast, os, re, sys, yaml
@@ -139,18 +55,7 @@ def read(p):
 def autos(p):
     return yaml.safe_load(read(p))["automations"]
 
-def blocked_norm(line):
-    return re.sub(r"[\s.;]", "", line)
-
-if mode == "blocked-line":
-    # blocked-line REF NEW SENT: the Blocked topics line alone is the reference's plus SENT
-    ref, new, sent = sys.argv[2:5]
-    pick = lambda p: [l for l in read(p).split("\n") if l.startswith("A topic labelled `factory:blocked`")]
-    r, n = pick(ref), pick(new)
-    assert len(r) == len(n) == 1, (len(r), len(n))
-    assert n[0].count(sent) == 1, "the sentence is not there once"
-    assert blocked_norm(n[0].replace(sent, "")) == blocked_norm(r[0]), "the rest of the paragraph changed"
-elif mode == "field":
+if mode == "field":
     # field FILE index key: prints the key of an automation
     print(autos(sys.argv[2])[int(sys.argv[3])][sys.argv[4]])
 elif mode == "docstring":
@@ -243,24 +148,11 @@ sls_t() { python3 "$SL/soul.py" "$@"; }
 # (AC5) and the SOUL rules (AC13-AC24), on the render of the example.
 sl_render ref example
 SL_EX="$SL/r/ref/squad"
-sl_hours() { [ "$(slp field "$SL/r/$1/squad/automations.yaml" 10 precheck)" = "${SL_PRE/--hours 6/--hours $2}" ]; }
-sl_render ac3-0 example "lock_timeout_hours: 0"
-sl_render ac4-pre prefixed   # the prefixed gatekeeper SOUL (AC14, AC20, review 2)
 
 # --- AC5: off means no scan -------------------------------------------------------------------
-sl_case ac5
-sl_pre_run() { # render case, state case: runs the eleventh precheck with bash -c from the render's folder
-  local r="$1" c="$2" d="$SL/c/$2" rc=0 pre
-  pre="$(slp field "$SL/r/$r/squad/automations.yaml" 10 precheck)" || return 1
-  (cd "$SL/r/$r" && SL_DIR="$d" PATH="$SL/bin:$PATH" bash -c "$pre") > "$d/pre.out" 2> "$d/pre.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/pre.rc"; cp "$d/log" "$d/pre.log"
-}
-st ac5 issue 3 OPEN "$RFD,$IP"; st ac5 event 3 labeled "$IP" 30000 > /dev/null
-sl_pre_run ac3-0 ac5 || true
-check "#35 AC5 — lock_timeout_hours: 0: the eleventh automation is still rendered, with --hours 0" "sl_rok ac3-0 && sl_hours ac3-0 0"
-check "#35 AC5 — its precheck (bash -c) exits 4, nothing on stdout, stderr 'forge: issue-stale: the check is off (--hours 0)'" \
-  "sl_rc ac5 pre 4 && sl_noout ac5 pre && sl_err ac5 pre 'forge: issue-stale: the check is off (--hours 0)'"
-check "#35 AC5 — the fake gh logged no call (a stale lock was there)" "sl_nocall ac5 pre"
+# In Go since #59 step 2: lock_timeout_hours: 0 still renders the eleventh automation with
+# --hours 0 (internal/render TestLockTimeoutGoesToStaleLocks), and issue-stale --hours 0 exits 4
+# with no forge call (the issue-stale contract table, "--hours 0: off, no call").
 
 # --- AC7-AC12, AC18, AC21-AC23, AC30-AC32: the verbs issue-stale and issue-locked-at ----------
 # Their grammar, calls, times, cases, failures, the worked example, the multi-run scenarios (state
@@ -274,7 +166,6 @@ check "#35 AC7 — forge.py's docstring says issue-stale exits 3 on a GitLab for
 
 # --- AC13-AC17, AC19, AC20, AC22, AC24, AC32: the gatekeeper's SOUL -------------------------
 GK="$SL_EX/bots/gatekeeper/SOUL.md"
-GKP="$SL/r/ac4-pre/squad/bots/ld-gatekeeper/SOUL.md"
 SLI="python3 $H/forge.py issue-labels -R $SL_R <n>"
 check "#35 AC13 — the rendered gatekeeper SOUL has an 'Input 3: stale locks' section" "sls_t has '$GK' 3"
 check "#35 AC13 — Input 3 holds the automation's command, --hours 6 filled" "sls_t has '$GK' 3 \"\$SL_PRE\""
@@ -288,7 +179,6 @@ for row in "factory:intake|po" "factory:ready-for-spec|spec" "factory:spec-chang
   check "#35 AC14 — Input 3's table: \`${row%%|*}\` → ${row#*|}" "sls_t row '$GK' 3 '${row%%|*}' '${row#*|}'"
 done
 check "#35 AC14 — Input 3's table: '-' → 'a role I cannot tell'" "sls_t hasi '$GK' 3 'a role I cannot tell'"
-check "#35 AC14 — bot_prefix: ld: the bot names shown in Input 3 carry the prefix (ld-)" "sls_t has '$GKP' 3 'ld-'"
 check "#35 AC15 — escalate: the comment first, then exactly '$SLI --add factory:needs-human'" \
   "sls_t cmd '$GK' 3 '$SLI --add factory:needs-human' && sls_t first-then '$GK' 3 '$SLI --add factory:needs-human'"
 SL_T1='### 🛡️ Needs a human'
@@ -332,7 +222,6 @@ check "#35 AC20 — escalate-relay: the '### 🛡️ gatekeeper — Stale lock' 
 check "#35 AC20 — the notice says a later human:go/human:no-go 'answers the earlier question, not the lock'" "sls_t hasn '$GK' 3 'answers the earlier question, not the lock'"
 check "#35 AC20 — the notice names the gatekeeper's relay as a possible holder (\`gatekeeper\`), and 'a role I cannot tell' for '-'" \
   "sls_t has '$GK' 3 '\`gatekeeper\`' && sls_t hasi '$GK' 3 'a role I cannot tell'"
-check "#35 AC20 — bot_prefix: ld: the relay holder is named \`ld-gatekeeper\`" "sls_t has '$GKP' 3 '\`ld-gatekeeper\`'"
 check "#35 AC20 — a Go in Orca: first exactly 'python3 $H/forge.py issue-locked-at -R $SL_R <n> --lock factory:in-progress'" \
   "sls_t has '$GK' 3 'python3 $H/forge.py issue-locked-at -R $SL_R <n> --lock factory:in-progress'"
 check "#35 AC20 — Same lock: exactly '$SLI --remove factory:in-progress' (nothing after the lock)" "sls_t cmd '$GK' 3 '$SLI --remove factory:in-progress'"
@@ -341,16 +230,11 @@ check "#35 AC20 — unknown <set>: the lock is removed only by hand, once no run
 check "#35 AC22 — Input 3 holds the fixed string 'answers the earlier question, not the lock' and the Stale lock template" \
   "sls_t hasn '$GK' 3 'answers the earlier question, not the lock' && sls_t has '$GK' 3 '### 🛡️ gatekeeper — Stale lock'"
 check "#35 AC24 — Input 3: the scan never removes factory:in-progress except on the owner's Go" "sls_t sent '$GK' 3 'never' 'factory:in-progress' 'Go'"
-SL_RULE='only `issue-claim` and the precheck'"'"'s `issue-take` add `factory:in-progress`'
 for r in $SL_ROLES; do
   check "#35 AC24 — bots/$r/SOUL.md holds the criterion 24 sentence once, with the owner $SL_OWNER" \
     "[ \"\$(grep -cF \"\$SL_SENT\" '$SL_EX/bots/$r/SOUL.md')\" = 1 ] && [ \"\$(grep -oF \"\$SL_SENT\" '$SL_EX/bots/$r/SOUL.md' | wc -l)\" = 1 ]"
 done
-check "#35 AC24 — the gatekeeper's Blocked topics paragraph is the reference's plus the sentence" \
-  "slp blocked-line '$SL_REF/example/bots/gatekeeper/SOUL.md' '$GK' \"\$SL_SENT\""
 check "#35 AC24 — the foreman's SOUL does not hold it" "! grep -qF 'stale-lock scan' '$SL_EX/bots/foreman/SOUL.md'"
-check "#35 AC24 — COMMON.md's rule '$SL_RULE' is unchanged" \
-  "[ \"\$(grep -F \"\$SL_RULE\" '$SL_EX/bots/dev/SOUL.md')\" = \"\$(grep -F \"\$SL_RULE\" '$SL_REF/example/bots/dev/SOUL.md')\" ] && [ -n \"\$(grep -F \"\$SL_RULE\" '$SL_EX/bots/dev/SOUL.md')\" ]"
 check "#35 AC24 — squad/bots/COMMON.md holds the sentence with {{owner}} (not filled)" \
   "grep -qF \"\$SL_SENT_RAW\" '$KIT/squad/bots/COMMON.md'"
 check "#35 AC32 — Input 3 holds the issue-locked-at command, 'Not the same lock' and 'no label change' in that paragraph" \
@@ -458,5 +342,3 @@ check "#35 review-2 — squad/bots/gatekeeper/SOUL.md: Input 3 holds the owner-t
   "python3 '$SL/ho.py' '$KIT/squad/bots/gatekeeper/SOUL.md' \"\$SL_HO_LINE\""
 check "#35 review-2 — the rendered gatekeeper SOUL (example): Input 3 holds the sentence exactly once, directly after the 'The scan takes no lock' bullet" \
   "python3 '$SL/ho.py' '$GK' \"\$SL_HO_LINE\""
-check "#35 review-2 — the rendered gatekeeper SOUL (bot_prefix: ld): the same" \
-  "python3 '$SL/ho.py' '$GKP' \"\$SL_HO_LINE\""

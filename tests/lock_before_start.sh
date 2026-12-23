@@ -75,10 +75,6 @@ lb_case() {
 lb_d() { echo "$LB/run/$1"; }
 # lb_issue <case> <n> <OPEN|CLOSED> [labels...]: in the state file and in the list view.
 lb_issue() { local d; d=$(lb_d "$1"); python3 "$LB/lb.py" set "$d/issues.json" "${@:2}"; python3 "$LB/lb.py" set "$d/list.json" "${@:2}"; }
-lb_state() { python3 "$LB/lb.py" set "$(lb_d "$1")/issues.json" "${@:2}"; }   # state only (the list view lags)
-lb_list()  { python3 "$LB/lb.py" set "$(lb_d "$1")/list.json" "${@:2}"; }     # list view only
-lb_sync()  { python3 "$LB/lb.py" sync "$(lb_d "$1")"; }
-lb_set()   { local d; d=$(lb_d "$1"); printf '%s\n' "${@:3}" > "$d/$2"; }      # a switch of the fake gh
 lb_queue() { local q; q="$(lb_d "$1")/home/taken.json"; printf '%s\n' "$2" > "$q"; chmod 600 "$q"; }
 # lb <case> <run> <forge.py args...>: one call in the case's home. Writes <run>.{out,err,rc} and
 # <run>.log, the gh calls of this run only.
@@ -87,36 +83,10 @@ lb() {
   LB_DIR="$d" PATH="$LB/bin:$PATH" python3 "$d/home/forge.py" "${@:3}" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
   echo "$rc" > "$d/$2.rc"; tail -n +$((n + 1)) "$d/log" > "$d/$2.log"
 }
-# lb_bg <case> <run> <args...>: the same, to start in the background (no per-run log).
-lb_bg() {
-  local d rc=0; d=$(lb_d "$1")
-  LB_DIR="$d" PATH="$LB/bin:$PATH" python3 "$d/home/forge.py" "${@:3}" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$2.rc"
-}
-# lb_precheck <name>: the rendered precheck of that automation, as Orca would run it.
-lb_precheck() { yq -r ".automations[] | select(.name == \"$1\") | .precheck" "$LB_OUT/automations.yaml"; }
-# lb_pre <case> <run> <name>: that precheck with `bash -c`, the case's home in place of the
-# rendered home (the precheck names {{squad_home}}/forge.py), with the fake gh.
-lb_pre() {
-  local d rc=0 n pre; d=$(lb_d "$1"); n=$(wc -l < "$d/log")
-  pre="$(lb_precheck "$3")"; pre="${pre//"$LB_OUT/forge.py"/"$d/home/forge.py"}"
-  printf '%s\n' "$pre" > "$d/$2.pre"
-  LB_DIR="$d" PATH="$LB/bin:$PATH" bash -c "$pre" > "$d/$2.out" 2> "$d/$2.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$2.rc"; tail -n +$((n + 1)) "$d/log" > "$d/$2.log"
-}
 lb_rc()     { [ "$(cat "$(lb_d "$1")/$2.rc")" = "$3" ]; }
 lb_out()    { cmp -s "$(lb_d "$1")/$2.out" <(printf '%s\n' "$3"); }             # stdout is exactly this line
-lb_noout()  { [ ! -s "$(lb_d "$1")/$2.out" ]; }
-lb_err()    { grep -qxF -- "$3" "$(lb_d "$1")/$2.err"; }                          # stderr holds this line
-lb_noerr()  { [ ! -s "$(lb_d "$1")/$2.err" ]; }
-lb_log()    { local d; d=$(lb_d "$1"); cmp -s "$d/$2.log" <(printf '%s\n' "${@:3}"); }   # this run's calls, exactly
 lb_nocall() { [ ! -s "$(lb_d "$1")/$2.log" ]; }
-lb_edits()  { grep -c '^issue edit' "$(lb_d "$1")/${2:-log}" || true; }
-lb_edits_are() { local d; d=$(lb_d "$1"); cmp -s <(grep '^issue edit' "$d/log") <(printf '%s\n' "${@:2}"); }
 lb_q()      { python3 "$LB/lb.py" qis "$(lb_d "$1")/home/taken.json" "$2"; }      # the queue is exactly
-lb_noq()    { [ ! -e "$(lb_d "$1")/home/taken.json" ]; }
-lb_labels() { python3 "$LB/lb.py" labels "$(lb_d "$1")/issues.json" "${@:2}"; }
-lb_usage()  { lb_rc "$1" "$2" 2 && lb_nocall "$1" "$2" && grep -q '^forge: ' "$(lb_d "$1")/$2.err" && ! grep -q 'unknown verb' "$(lb_d "$1")/$2.err"; }
 V7="issue view 7 -R o/r --json state,labels"; V9="issue view 9 -R o/r --json state,labels"
 LIST_RFD="issue list -R o/r --state open --label $RFD --limit 1000 --json number,labels"
 TAKE=(issue-take -R o/r --any "$RFD" --without "$BL" --lock "$IP")
@@ -135,38 +105,14 @@ check "AC2 — docstring: for issue-take, exit 4 means 'no free issue'" "python3
 check "AC12 — docstring lists 'issue-taken -R <repo> --any <labels> [--without <labels>] --lock <label>'" "python3 '$LB/lb.py' doc '$LB_FORGE' taken-verb"
 
 # --- AC21: every locking precheck takes the topic ---------------------------------------------
-LB_TAKERS=("Qualify new topics|factory:intake" "Write or fix specs|$SC,$RS" "Review specs|factory:spec-review"
-  "Checkpoints|factory:gate" "Write acceptance tests|factory:ready-for-tests" "Implement|$RFD"
-  "Code review|factory:in-review" "Ship|factory:ready-to-release")
-k=0
-for t in "${LB_TAKERS[@]}"; do
-  k=$((k + 1)); name="${t%%|*}"; labs="${t#*|}"; first="${labs%%,*}"; last="${labs##*,}"
-  # #61 AC1 and #71 AC2, combined (decision on #61): the --without list is exactly
-  # factory:blocked,factory:human-owned,factory:needs-human.
-  want="$LB_F issue-take -R $LB_R --any $labs --without $BL,$HOW,factory:needs-human --lock $IP"
-  check "AC21 — $name: the rendered precheck is exactly 'python3 <home>/forge.py issue-take -R <repo> --any $labs --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71, no pipe)" \
-    "[ \"\$(lb_precheck '$name')\" = '$want' ]"
-  c="a21-$k"
-  lb_case "$c-free"; lb_issue "$c-free" 6 OPEN "$first"; lb_issue "$c-free" 4 OPEN "$last"; lb_pre "$c-free" r "$name"
-  check "AC21 — $name: with bash -c, exits 0 when an issue with its label is free, and locks the oldest (#4)" \
-    "lb_rc $c-free r 0 && lb_edits_are $c-free 'issue edit 4 -R $LB_R --add-label $IP'"
-  lb_case "$c-none"; lb_pre "$c-none" r "$name"
-  lb_case "$c-busy"; lb_issue "$c-busy" 3 OPEN "$first" "$IP"; lb_issue "$c-busy" 5 OPEN "$last" "$BL"; lb_pre "$c-busy" r "$name"
-  check "AC21 — $name: non-zero when no issue has its label, and when only locked or blocked ones do; no issue edit" \
-    "[ -s '$(lb_d "$c-none")/r.log' ] && ! lb_rc $c-none r 0 && ! lb_rc $c-busy r 0 && [ \"\$(lb_edits $c-none)\" = 0 ] && [ \"\$(lb_edits $c-busy)\" = 0 ]"
-  lb_case "$c-fail"; lb_issue "$c-fail" 4 OPEN "$last"; lb_set "$c-fail" listrc 1; lb_pre "$c-fail" r "$name"
-  check "AC21 — $name: non-zero when gh fails, no issue edit" "! lb_rc $c-fail r 0 && [ \"\$(lb_edits $c-fail)\" = 0 ]"
-done
-# The Triage feedback precheck against the frozen v0.9.0 render (tests/fixtures/automations.v0.9.0.*)
-# went with #59 step 2: the render is checked in Go (internal/render, golden files), and its
-# precheck by #61 AC2 (tests/skip_needs_human.sh).
-check "AC21 — Relay human decisions keeps its precheck byte for byte (#40's), but ',factory:human-owned' after factory:in-progress (#71)" \
-  "[ \"\$(lb_precheck 'Relay human decisions')\" = \"$LB_F issue-count -R $LB_R --with factory:needs-human --any human:go,human:no-go --without $IP,$HOW | grep -qv '^0\\\$'\" ]"
-# "The first ten automations keep their bots, names, prompts, triggers and order" (frozen v0.9.0
-# example) went with #59 step 2 too: the golden automations.yaml holds them, and the eleventh,
-# Stale locks, is checked by #61 AC3 (tests/skip_needs_human.sh).
-check "AC21 — exactly nine prechecks still name factory:blocked" \
-  "[ \"\$(yq -r '.automations[].precheck' '$LB_OUT/automations.yaml' | grep -c 'factory:blocked')\" = 9 ]"
+# In Go since #59 step 2: each locking precheck is exactly issue-take of its labels, never of a
+# blocked, human-owned or needs-human topic, Triage feedback's and the relay's prechecks, nine
+# prechecks naming factory:blocked (internal/render TestEveryLockingPrecheckTakesItsTopic), and
+# what issue-take does when run (TestTakeLocksTheOldestFreeIssueAndQueuesIt,
+# TestTakeSaysWhenNothingIsFree, TestRuleTakeSkipsNeedsHumanBlockedAndHumanOwned, the issue-take
+# contract table). The first ten automations against the frozen v0.9.0 render
+# (tests/fixtures/automations.v0.9.0.*) went with #59 step 2 too: the golden automations.yaml
+# holds them (internal/render).
 
 # --- AC22-AC28: the text ----------------------------------------------------------------------
 cat > "$LB/text.py" <<'PY'
@@ -357,7 +303,6 @@ PY
 lb_t() { python3 "$LB/text.py" "$@"; }
 check "AC22 — squad/automations.yaml: the head comment says a locking bot's precheck takes the oldest free topic and locks it before the run starts, and that 'Run now' skips the precheck" \
   "lb_t header '$KIT/squad/automations.yaml'"
-check "AC22 — the rendered automations.yaml: the same in its head comment" "lb_t header '$LB_OUT/automations.yaml'"
 check "AC23 — every rendered role SOUL: the issue protocol's first step finds the topic taken for you with 'forge.py issue-taken -R <repo> --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress' (#61, #71), before today's step 1" \
   "LB_WO=factory:blocked,factory:human-owned,factory:needs-human lb_t first '$LB_OUT' '$LB_R'"
 check "AC23 — the first step: exit 0 → yours, already locked, do not claim, go to 'Do your work'; exit 4 → 'Run now', take one with issue-claim, only in this case; exit 1 → forge error, quote it, stop, no label change" \
@@ -377,18 +322,7 @@ check "AC24 — discovery keeps its issue-claim and names no issue-taken" "lb_t 
 check "AC25 — FLOW.md rule 5: the lock is taken by the precheck (forge.py issue-take) before the bot starts, or by the bot (forge.py issue-claim), under the same file lock" \
   "lb_t flow '$LB_OUT' '$LB_R'"
 
-# --- AC26: a sync keeps the queue -------------------------------------------------------------
-LB26="$LB/r26"; rm -rf "$LB26"; mkdir -p "$LB26/p"; cp -R "$KIT/examples/la-douloureuse/.factory" "$LB26/p/"
-lb_render26() { python3 "$KIT/squad/render.py" --project "$LB26/p" --out "$LB26/home" --clone /home/orca/projects/la-douloureuse --kit /home/orca/agentic-squad > /dev/null 2>&1; }
-lb_a26() {
-  lb_render26 || return 1
-  printf '{"factory:ready-for-dev": [7, 9], "%s": [15]}\n' "$SKEY" > "$LB26/home/taken.json"; chmod 600 "$LB26/home/taken.json"
-  printf 'held\n' > "$LB26/home/claim.lock"; chmod 600 "$LB26/home/claim.lock"
-  cp -p "$LB26/home/taken.json" "$LB26/taken0"; cp -p "$LB26/home/claim.lock" "$LB26/claim0"
-  lb_render26 || return 1
-  cmp -s "$LB26/taken0" "$LB26/home/taken.json" && cmp -s "$LB26/claim0" "$LB26/home/claim.lock"
-}
-check "AC26 — rendering the example again into the same --out keeps taken.json and claim.lock byte-identical" "lb_a26"
+# --- AC26: a sync keeps the queue: internal/render TestRenderReplacesBotsAndKeepsTheRest (#59).
 
 # --- AC27-AC28: docs --------------------------------------------------------------------------
 # The hand edit of criterion 28 (docs/troubleshooting.md), as the spec gives it (AC28).

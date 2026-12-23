@@ -117,8 +117,7 @@ PY
 # --- AC1: absent key, v0.9.0 triggers, one known difference ----------------------------------
 # AC1 compared each profile's automations.yaml with the frozen v0.9.0 renders
 # (tests/fixtures/automations.v0.9.0.*): they went with #59 step 2, the render is checked in Go
-# (internal/render, golden files). v0.9.0's ten triggers stay below for tests/skip_needs_human.sh.
-AI_V09_TRIG="*/10 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/2 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *,*/3 * * * *"
+# (internal/render, golden files). The template render stays for AC19 below.
 ai_render ac1-template-1 template
 
 # --- AC2-AC6: the render ----------------------------------------------------------------------
@@ -156,14 +155,10 @@ check "AC7 — docstring: issue-claim --with requires every label, unlike issue-
 check "AC7 — docstring: exit 4 means 'not free'" "python3 '$AI/doc.py' '$KIT/squad/forge.py' four"
 check "AC7 — docstring: issue-claim never passes the forge's exit code through, a failed read or edit exits 1" "python3 '$AI/doc.py' '$KIT/squad/forge.py' one"
 
-check "AC12 — the rendered Relay precheck is 'python3 <home>/forge.py issue-count … --without factory:in-progress,factory:human-owned | grep -qv '^0\$'' (#71 AC3)" \
-  "[ \"\$(yq -r '.automations[] | select(.name == \"Relay human decisions\") | .precheck' '$TMP/out/automations.yaml')\" = \"python3 $TMP/out/forge.py issue-count -R $AI_R --with factory:needs-human --any human:go,human:no-go --without factory:in-progress,factory:human-owned | grep -qv '^0\$'\" ]"
-
 # --- AC13-AC17: the rendered instructions -----------------------------------------------------
-# The example with support_label: feedback, rendered to an absolute --out (the SOULs name its forge.py).
-mkdir -p "$AI/r/fb/ld"; cp -R "$KIT/examples/la-douloureuse/.factory" "$AI/r/fb/ld/"
-sed -i 's/^support_label: .*/support_label: feedback/' "$AI/r/fb/ld/.factory/project.yaml"
-python3 "$KIT/squad/render.py" --project "$AI/r/fb/ld" --out "$AI/r/fb/squad" --clone "$AI_CLONE" --kit "$AI_KITP" > /dev/null 2>&1 || true
+# The rendered Relay precheck (AC12) and support_label's feedback label in every SOUL (AC15,
+# AC16) are in Go since #59 step 2: TestEveryLockingPrecheckTakesItsTopic and
+# TestSupportLabelNamesTheFeedbackLabel (internal/render).
 cat > "$AI/soul.py" <<'PY'
 import pathlib, re, sys
 out, repo, what = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -284,21 +279,6 @@ elif what.startswith("disc-release:"):
     assert releases(p), "cannot-understand path: no issue-labels removing the lock and adding triaged"
     m = re.search(r"issue-labels[^`]*--remove[^`]*factory:in-progress[^`]*|issue-labels[^`]*--add[^`]*triaged[^`]*--remove[^`]*factory:in-progress[^`]*", p)
     assert m and m.start() < p.index("issue-close"), "the lock is not removed before issue-close"
-elif what == "disc-step1":
-    s = item(own("discovery"), r"1\. ")
-    assert re.search(r"`factory:`[^.]*without the `feedback` label", s), f"step 1: {s}"
-    assert "support" not in s, "step 1 names support"
-elif what == "disc-step5":
-    s = item(own("discovery"), r"5\. ")
-    assert re.search(r"(without|never|not)[^.]{0,120}`feedback`(?!:)", s), f"step 5: {s}"
-    assert "support" not in s, "step 5 names support"
-elif what.startswith("topic:"):
-    bot = what.split(":", 1)[1]
-    t = norm(own(bot))
-    want = "A topic is an issue with at least one `factory:` label and without the `feedback` label"
-    assert want in t, f"{bot}: topic definition"
-    sent = t[t.index(want):].split(". ", 1)[0]
-    assert "support" not in sent
 elif what == "flow":
     r5 = item((out / "FLOW.md").read_text(encoding="utf-8"), r"5\. ")
     assert "forge.py issue-claim" in r5 and "factory:in-progress" in r5, r5
@@ -306,7 +286,7 @@ else:
     raise SystemExit(f"unknown {what}")
 PY
 ai_soul() { python3 "$AI/soul.py" "$1" "$AI_R" "$2"; }
-AI_OUT="$TMP/out"; AI_FB="$AI/r/fb/squad"
+AI_OUT="$TMP/out"
 check "AC13 — every rendered role SOUL: the claim step (step 2, or the next one after #41's first step) claims with 'forge.py issue-claim -R <repo> <n> --with <one input label> --without factory:blocked,factory:needs-human --lock factory:in-progress'; exit 4 → back to the step that takes the oldest, else end with no comment and no label change" "ai_soul '$AI_OUT' step2"
 check "AC13 — no issue-labels command in a rendered SOUL, FLOW.md or automations.yaml adds factory:in-progress" "ai_soul '$AI_OUT' noadd"
 check "AC13 — control: the scan catches 'issue-labels … --add factory:in-progress'" "ai_soul '$AI_OUT' noadd-control"
@@ -315,11 +295,6 @@ check "AC14 — gatekeeper human:go: one issue-labels removes factory:needs-huma
 check "AC14 — gatekeeper human:no-go: removes factory:needs-human,human:no-go,factory:in-progress before issue-close" "ai_soul '$AI_OUT' gk-nogo"
 check "AC15 — discovery claims each feedback issue with 'issue-claim … --with support --without support:triaged --lock factory:in-progress' before reading; exit 4 → skip" "ai_soul '$AI_OUT' disc-claim:support"
 check "AC15 — discovery removes factory:in-progress in the issue-labels that adds support:triaged (step 5 and 'cannot understand', before issue-close)" "ai_soul '$AI_OUT' disc-release:support"
-check "AC15 — support_label: feedback: the discovery claim uses --with feedback --without feedback:triaged" "ai_soul '$AI_FB' disc-claim:feedback && ai_soul '$AI_FB' disc-release:feedback"
-check "AC16 — support_label: feedback: discovery step 1, open opportunities have a factory: label and not the feedback label (no 'support')" "ai_soul '$AI_FB' disc-step1"
-check "AC16 — support_label: feedback: discovery step 5 handles a duplicate only against an issue without the feedback label (no 'support')" "ai_soul '$AI_FB' disc-step5"
-check "AC16 — support_label: feedback: gatekeeper, 'A topic is an issue with at least one \`factory:\` label and without the \`feedback\` label'" "ai_soul '$AI_FB' topic:gatekeeper"
-check "AC16 — support_label: feedback: release step 6, the same topic definition" "ai_soul '$AI_FB' topic:release"
 check "AC17 — rule 5 of the rendered FLOW.md names forge.py issue-claim as the way to take the factory:in-progress lock" "ai_soul '$AI_OUT' flow"
 
 # --- AC18-AC20: docs and template -------------------------------------------------------------

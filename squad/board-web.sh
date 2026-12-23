@@ -12,8 +12,17 @@
 # BOARD_PORT  the port to listen on, the first time (default: the first free one from 8787,
 #             skipping the ports of the other squads' boards on this server). Kept afterwards.
 # BOARD_HOST  the address to listen on (default: this server's Tailscale IPv4, `tailscale ip -4`).
+#
+# When <kit>/bin/squad is there and has `board-web` (the Go port, #59), this whole script is
+# handed over to it: `squad board-web --kit <kit> <mode>` does the same work, with the same
+# outputs, files and exit codes. The code below runs when there is no binary, when it cannot be
+# started or predates `board-web`, and when SQUAD_BOARD_WEB_SHELL=1 is set.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$KIT/bin/squad"
+if [ "${SQUAD_BOARD_WEB_SHELL:-}" != 1 ] && [ -f "$BIN" ] && "$BIN" board-web --help >/dev/null 2>&1; then
+  exec "$BIN" board-web --kit "$KIT" -- "$@"
+fi
 OUT="${SQUAD_HOME:-$HOME/.squad}"
 WEB="$OUT/board-web"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

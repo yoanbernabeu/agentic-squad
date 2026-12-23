@@ -14,9 +14,10 @@ export SQUAD_FORGE_PYTHON=1
 # Likewise render.py and render.sh run their own code: `squad render` is tested in Go, and
 # internal/cli tests the handover.
 export SQUAD_RENDER_PYTHON=1
-# And apply.sh, agents.sh and update.sh: `squad apply`, `squad agents` and `squad update` are
-# tested in Go, internal/cli tests the handover and the updates across kits.
-export SQUAD_APPLY_SHELL=1 SQUAD_AGENTS_SHELL=1 SQUAD_UPDATE_SHELL=1
+# And apply.sh, agents.sh, update.sh and board-web.sh: `squad apply`, `squad agents`,
+# `squad update` and `squad board-web` are tested in Go, internal/cli tests the handover and the
+# updates across kits.
+export SQUAD_APPLY_SHELL=1 SQUAD_AGENTS_SHELL=1 SQUAD_UPDATE_SHELL=1 SQUAD_BOARD_WEB_SHELL=1
 pass=0; fail=0
 # In a group's own process, TEST_GROUP_RUN is the folder of the parallel run (internal): each
 # check is written as a mark, and the merge prints it. t_quiet mutes the checks of a section
@@ -374,7 +375,7 @@ none_failed_before_section "AC20 — every check before this section still passe
 # tests/no_past_state.sh come after them, in this shell, last.
 T_SECTIONS="base bot_account update yq guard trailer_placement guard_merge comments
   close_feedback squads_apart owner_topic forge_helper topic_deps automation_interval
-  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install squad_binary guardrails"
+  lock_before_start skip_needs_human board_web spec_rounds agent_per_role gitlab_backend gitlab_guard declared_checks split_topics human_owned stale_lock release_queue gitlab_install squad_binary script_modes guardrails"
 # The groups, longest first. A group is one process with its own mktemp -d $TMP, which runs its
 # sections in order. A section written -<name> runs first with its checks muted, for what it
 # leaves behind (files in $TMP, variables, functions): -base for the renders in $TMP/out and
@@ -395,7 +396,7 @@ T_GROUPS=(
   "-base stale_lock"
   "-base release_queue"
   "gitlab_install"
-  "squad_binary"
+  "squad_binary script_modes"
   "base bot_account update yq"
   "-base guard trailer_placement guard_merge gitlab_guard"
 )

@@ -4,16 +4,21 @@
 # rendered in $TMP/out (by section_base). Spec: specs/77-release-go-holds-after-update.md; every
 # check name starts with "#77 ACn", n being the spec's criterion. Needs python3 with PyYAML, yq v4.
 #
-# No network: a stateful fake `gh` and a fake `glab` (tests/fixtures/77-release-queue/gh.py and
-# glab.py, on the state written by st.py there) come first in PATH and log every call. Git
-# scenarios run in throwaway repos under $TMP, where the moved main is the remote-tracking ref
-# that RQ_OM names. No line runs git on the kit, and no test compares with the code before this
-# change: what must not change is compared with frozen copies in tests/fixtures/77-release-queue/
-# (the #30 pattern). #37 AC4 (criterion 22): every string matching its scan pattern is built from
-# pieces (RQ_MB, RQ_OM) or read from the rendered SOULs.
+# No network: a stateful fake `gh` (tests/fixtures/77-release-queue/gh.py, on the state written by
+# st.py there) comes first in PATH and logs every call. Git scenarios run in throwaway repos under
+# $TMP, where the moved main is the remote-tracking ref that RQ_OM names. No line runs git on the
+# kit, and no test compares with the code before this change. #37 AC4 (criterion 22): every
+# string matching its scan pattern is built from pieces (RQ_MB, RQ_OM) or read from the rendered
+# SOULs.
+#
+# Go covers the rest (#59): the release-queue verb (internal/cli TestReleaseQueueOrdersByGo...,
+# the contract tables, internal/forge TestParseRefuses), and the render of every SOUL and FLOW.md
+# for the template and GitLab profiles (internal/render TestRenderMatchesTheGoldenFiles,
+# TestEveryPlaceholderIsFilled). What stays: the SOUL texts, the scenarios that run their
+# commands, and the safety rules.
 
 echo "Release Go in order, and the Go holds when only main came in (#77)"
-RQ="$TMP/rq"; mkdir -p "$RQ/bin" "$RQ/c" "$RQ/home" "$RQ/glhome" "$RQ/g" "$RQ/x"
+RQ="$TMP/rq"; mkdir -p "$RQ/bin" "$RQ/c" "$RQ/home" "$RQ/g" "$RQ/x"
 RQ_FX="$KIT/tests/fixtures/77-release-queue"
 RQ_OUT="$TMP/out"
 RQ_MB="merge""-base"; RQ_OM="origin""/main"; RQ_M="ma""in"
@@ -37,7 +42,6 @@ RQ_UPD_H='### 🚀 release — Update from main before release'
 RQ_HOLDS_SENT='The Go given on `<A>` holds for `<H>`: only `main` came in'
 RQ_QUESTION='Release Go for #<n>? The Go given on `<A7>` does not hold for `<H7>`: <reason>.'
 RQ_ALWAYS='then **always** the `release` rule → escalate'
-RQ_ISSUE_TAKEN_LINE="$(cat "$RQ_FX/release.issue-taken.md")"
 
 # rq_sub TEXT: TEXT rendered with the example profile, {{squad_home}} being $RQ_OUT.
 rq_sub() {
@@ -206,18 +210,8 @@ else:
 PY
 rq() { python3 "$RQ/rq.py" "$@"; }
 
-# --- Renders ----------------------------------------------------------------------------------
-# The example is $TMP/out (section_base). A GitLab profile, as tests/gitlab_backend.sh makes one.
-mkdir -p "$RQ/glp"; cp -R "$KIT/examples/la-douloureuse/.factory" "$RQ/glp/"
-python3 - "$RQ/glp/.factory/project.yaml" <<'PY'
-import sys, yaml
-f = sys.argv[1]; d = yaml.safe_load(open(f, encoding="utf-8"))
-d["repo"] = "grp/sub/proj"; d["forge"] = {"type": "gitlab", "url": "https://git.example.com:8443/gitlab"}
-open(f, "w", encoding="utf-8").write(yaml.safe_dump(d, sort_keys=False, allow_unicode=True, width=200))
-PY
-RQ_GL="$RQ/glout"
-python3 "$KIT/squad/render.py" --project "$RQ/glp" --out "$RQ_GL" > "$RQ/glrender.out" 2>&1 || true
-
+# --- Renders ---------------------------------------------------------------------------------
+# The example is $TMP/out (section_base).
 SRC_REL="$KIT/squad/bots/release/SOUL.md"; SRC_GK="$KIT/squad/bots/gatekeeper/SOUL.md"
 SRC_REV="$KIT/squad/bots/review/SOUL.md"; SRC_DEV="$KIT/squad/bots/dev/SOUL.md"
 SRC_TST="$KIT/squad/bots/tests/SOUL.md"
@@ -232,54 +226,13 @@ cat > "$RQ/bin/gh" <<STUB
 #!/bin/sh
 exec python3 "$RQ_FX/gh.py" "\$@"
 STUB
-cat > "$RQ/bin/glab" <<STUB
-#!/bin/sh
-exec python3 "$RQ_FX/glab.py" "\$@"
-STUB
-# On GitLab, gh must never be called: a fake that logs and fails.
-mkdir -p "$RQ/glbin"; cp "$RQ/bin/glab" "$RQ/glbin/glab"
-cat > "$RQ/glbin/gh" <<'STUB'
-#!/bin/sh
-printf 'gh %s\n' "$*" >> "$RQ_DIR/log"
-exit 1
-STUB
-chmod +x "$RQ/bin/gh" "$RQ/bin/glab" "$RQ/glbin/gh" "$RQ/glbin/glab"
-for f in "$KIT"/squad/*.py; do cp "$f" "$RQ/home/"; cp "$f" "$RQ/glhome/"; done
+chmod +x "$RQ/bin/gh"
+for f in "$KIT"/squad/*.py; do cp "$f" "$RQ/home/"; done
 printf '{"type": "github", "url": "https://github.com"}\n' > "$RQ/home/forge.json"
-printf '{"type": "gitlab", "url": "https://git.example.com"}\n' > "$RQ/glhome/forge.json"
-mkdir -p "$RQ/nocfg"; for f in "$KIT"/squad/*.py; do cp "$f" "$RQ/nocfg/"; done
 
 st() { python3 "$RQ_FX/st.py" "$@"; }
-hd() { st head "$1"; }
 # rq_case CASE OP: a fresh state folder written by st.py OP.
 rq_case() { rm -rf "$RQ/c/$1"; mkdir -p "$RQ/c/$1"; : > "$RQ/c/$1/log"; st "$RQ/c/$1" "$2"; }
-# rq_run CASE TAG HOME BIN ARGS...: forge.py of HOME with the fakes of BIN; writes TAG.out,
-# TAG.err, TAG.rc and TAG.log (the calls of this run) in the case folder.
-rq_run() {
-  local c="$1" t="$2" h="$3" b="$4" d="$RQ/c/$1" rc=0 before; shift 4
-  before=$(wc -l < "$d/log")
-  (cd "$d" && RQ_DIR="$d" PATH="$b:$PATH" python3 "$h/forge.py" "$@") > "$d/$t.out" 2> "$d/$t.err" < /dev/null || rc=$?
-  echo "$rc" > "$d/$t.rc"
-  tail -n +$((before + 1)) "$d/log" > "$d/$t.log"
-}
-rq_q()  { rq_run "$1" "$2" "$RQ/home" "$RQ/bin" release-queue -R "$RQ_R" --steps "$RQ_STEPS" --without "$RQ_WITHOUT"; }
-rq_gq() { rq_run "$1" "$2" "$RQ/glhome" "$RQ/glbin" release-queue -R "$RQ_R" --steps "$RQ_STEPS" --without "$RQ_WITHOUT"; }
-rc_is() { [ "$(cat "$RQ/c/$1/$2.rc" 2>/dev/null)" = "$3" ]; }
-noout() { [ -f "$RQ/c/$1/$2.out" ] && [ ! -s "$RQ/c/$1/$2.out" ]; }
-nocall() { [ -f "$RQ/c/$1/$2.log" ] && [ ! -s "$RQ/c/$1/$2.log" ]; }
-# Every call of the run is a read: issue list, issue view, or a gh api read (no method, no field).
-reads_only() {
-  [ -s "$RQ/c/$1/$2.log" ] && ! grep -vE '^(issue (list|view)( |$)|api (--paginate )?repos/[^ ]+$)' "$RQ/c/$1/$2.log" | grep -q .
-}
-gl_reads_only() {
-  [ -s "$RQ/c/$1/$2.log" ] && ! grep -v '^glab api --hostname git\.example\.com https://git\.example\.com/api/v4/' "$RQ/c/$1/$2.log" | grep -q . &&
-    ! grep -q -- '--method' "$RQ/c/$1/$2.log"
-}
-# out_is CASE TAG LINE...: stdout is exactly these lines.
-out_is() { local c="$1" t="$2"; shift 2; [ "$(cat "$RQ/c/$c/$t.out")" = "$(printf '%s\n' "$@")" ] && [ "$(tail -c1 "$RQ/c/$c/$t.out" | od -An -c | tr -d ' ')" = '\n' ]; }
-L() { printf '#%s %sT%s %s %s' "$1" "$RQ_DAY" "$2" "$(hd "$3")" "$4"; }
-L80="$(L 80 10:00:00Z 80 $RTR)"; L78="$(L 78 10:05:00Z 78 $RTR)"
-L81="$(L 81 10:05:00Z 81 factory:ready-for-dev)"; L87="$(L 87 10:20:00Z 87 $RTR)"
 
 # --- Git scenarios ----------------------------------------------------------------------------
 # rgit: git with a fixed identity and no user or system config (nothing exported: the later
@@ -333,8 +286,6 @@ check "#77 AC1 — gatekeeper SOUL: the ls-remote read runs in the reference clo
   "rq has '$SRC_GK' 'git -C {{clone}} ls-remote origin refs/heads/<branch>'"
 check "#77 AC1 — gatekeeper SOUL: when the commit cannot be read, escalate under release without the line and marker, saying so in **Context**" \
   "rq sent '$SRC_GK' 'could not be read' 'commit'"
-check "#77 AC1 — rendered gatekeeper SOUL holds the read, **Commit:** and the marker, no {{" \
-  "rq has '$OUT_GK' 'ls-remote origin refs/heads/<branch>' '**Commit:**' '<!-- factory:release-ask head=' && nocurly '$OUT_GK'"
 # Scenario: the command from the rendered SOUL, {{clone}} being a throwaway clone.
 RQ_H1=none
 { G="$RQ/g/ac1-origin"; rm -rf "$G"; mkdir -p "$G"; rg init -q --bare
@@ -363,8 +314,6 @@ check "#77 AC2 — gatekeeper SOUL: the PR comment is posted with forge.py comme
   "rq has '$SRC_GK' 'python3 {{squad_home}}/forge.py comment-create -R {{repo}} pr <pr> --body-file <file>' 'Release Go recorded'"
 check "#77 AC2 — gatekeeper SOUL: with no factory:release-ask marker in the last escalation, no release-go marker and no PR comment" \
   "rq sent '$SRC_GK' 'factory:release-ask' '\\bno\\b' 'factory:release-go'"
-check "#77 AC2 — rendered gatekeeper SOUL: the sentence names Yoan, no {{" \
-  "rq has '$OUT_GK' \"\$RQ_RECORDED_OUT\" && nocurly '$OUT_GK'"
 
 # =============================================================================================
 # AC3: the verb release-queue
@@ -388,8 +337,6 @@ for n in mod.body:
 PY
 check "#77 AC3 — forge.py usage header lists 'release-queue  -R <repo> --steps <labels> --without <labels>' and describes it" \
   "grep -qx usage '$RQ/verb.txt' && grep -qx described '$RQ/verb.txt'"
-check "#77 AC3 — forge.py verb table: release-queue, no positional, --steps and --without required <labels>" \
-  "grep -qx table '$RQ/verb.txt'"
 # The verb itself (AC3's usage, config, order and failures, AC4 on GitHub, AC5 on GitLab, the
 # queue runs of AC15 and AC16) is in the Go tests since #59 step 1b: the release-queue contract
 # table and TestReleaseQueueOrdersByGoAndTrustsOnlyTrustedComments (internal/cli). What stays:
@@ -403,20 +350,11 @@ check "#77 AC6 — release SOUL: a section '## One release at a time' right afte
 check "#77 AC6 — the section holds the release-queue command, word for word" "rq has '$RQ/one.src.md' \"\$RQ_QCMD\""
 check "#77 AC6 — the section holds the issue-claim command of case 5, word for word" "rq has '$RQ/one.src.md' \"\$RQ_CLAIM\""
 check "#77 AC6 — the section runs before step 1, for the topic <t> issue-taken gave" "rq sent '$RQ/one.src.md' 'before step 1|step 1' '<t>'"
-check "#77 AC6 — rendered: the section, its command and its claim command, no {{" \
-  "rq has '$RQ/one.out.md' \"\$(rq_sub \"\$RQ_QCMD\")\" \"\$(rq_sub \"\$RQ_CLAIM\")\" && nocurly '$RQ/one.out.md'"
 check "#77 AC6 — the six cases, in order: needs-human, exit 1, exit 4 or no marker, #<t> first, #<h> ready-to-release claimed, otherwise wait" \
   "rq items '$RQ/one.src.md' '=factory:needs-human&&=--remove factory:in-progress' '\\bexit 1\\b' '\\bexit 4\\b&&=factory:release-go' '=#<t>' '=issue-claim&&=<h>' '=### 🚀 release — Waiting for #<h>&&=<!-- factory:release-wait behind=<h> -->'"
 check "#77 AC6 — case 1 removes only the lock of <t>, with issue-labels <t> --remove factory:in-progress" "rq has '$RQ/one.src.md' \"\$RQ_UNLOCK\""
 check "#77 AC6 — case 6 posts 'Waiting for #<h>' at most once per <h> (factory:release-wait marker)" \
   "rq has '$RQ/one.src.md' '### 🚀 release — Waiting for #<h>' '<!-- factory:release-wait behind=<h> -->'"
-check "#77 AC6 — the release SOUL's issue-taken line is unchanged (frozen copy)" "grep -qxF \"\$RQ_ISSUE_TAKEN_LINE\" '$SRC_REL'"
-# Scenario: the first line is #80 although the precheck would take #78 (the lowest number).
-rq_case ac6 base; rq_q ac6 q
-cp -R "$RQ/home" "$RQ/home6"; rm -f "$RQ/home6/taken.json"
-rq_run ac6 take "$RQ/home6" "$RQ/bin" issue-take -R "$RQ_R" --any "$RTR" --without factory:blocked,factory:human-owned,$NH --lock "$IP"
-check "#77 AC6 — scenario: the queue's first line is #80, while the precheck takes #78" \
-  "rc_is ac6 q 0 && [ \"\$(head -1 '$RQ/c/ac6/q.out' | cut -d' ' -f1)\" = '#80' ] && grep -qx 'claimed #78' '$RQ/c/ac6/take.out'"
 # Scenario (case 1): <t> = #78 with factory:needs-human, head #80: release removes #78's lock and
 # claims #80, with the commands of the rendered section.
 rq_case ac6b base; st "$RQ/c/ac6b" label 78 add "$NH"; st "$RQ/c/ac6b" label 78 add "$IP"
@@ -452,7 +390,6 @@ check "#77 AC7 — release SOUL: H and M are read with git rev-parse in a worker
   "rq has '$SRC_REL' 'git rev-parse origin/<branch>' 'git rev-parse origin/{{release_branch}}' 'git fetch origin'"
 check "#77 AC7 — release SOUL no longer holds 'CI is green and it is mergeable. Otherwise, escalate without merging anything.'" \
   "rq lacks '$SRC_REL' 'CI is green and it is mergeable. Otherwise, escalate without merging anything.' && rq has '$SRC_REL' \"\$RQ_UPD_H\""
-check "#77 AC7 — rendered release SOUL: the is-ancestor test with the release branch, no {{" "rq has '$OUT_REL' \"\$RQ_ISA_OUT\" && nocurly '$OUT_REL'"
 # Scenario: the is-ancestor test from the rendered SOUL.
 rq grab "$OUT_REL" "git $RQ_MB --is-ancestor \\S+ <H>" > "$RQ/ac7.cmd" 2> /dev/null || true
 isa() { # isa H: exit code of the rendered test in $G
@@ -478,8 +415,6 @@ check "#77 AC8 — release SOUL: cr-merge as today, and a refused cr-merge escal
 check "#77 AC8 — release SOUL: release never merges a head that is not covered" "rq sent '$SRC_REL' '\\bnever\\b' 'merge' 'covered'"
 check "#77 AC8 — release SOUL: release never merges on a CI that is not green" "rq sent '$SRC_REL' '\\bnever\\b' 'merge' 'CI' 'not green'"
 check "#77 AC8 — release SOUL still holds '**What I don't do:** merge without \`human:go\`'" "rq has '$SRC_REL' '**What I don'\"'\"'t do:** merge without \`human:go\`'"
-check "#77 AC8 — rendered release SOUL: cr-checks, none: CI not green, none: PR not mergeable, no {{" \
-  "rq has '$OUT_REL' \"\$(rq_sub 'python3 {{squad_home}}/forge.py cr-checks -R {{repo}} <pr>')\" 'none: CI not green' 'none: PR not mergeable' && nocurly '$OUT_REL'"
 
 # =============================================================================================
 # AC9: the release marker is not a hand-off
@@ -517,8 +452,6 @@ SH
 sed -i "s/@MB@/$RQ_MB/g" "$RQ/fp.expected"
 rq fpblock "$SRC_REV" > "$RQ/fp.src"
 check "#77 AC11 — review SOUL holds the sh block of criterion 11, line for line" "cmp -s '$RQ/fp.src' '$RQ/fp.expected'"
-check "#77 AC11 — rendered review SOUL: the block with the release branch, no {{" \
-  "[ -s '$RQ/fp.sh' ] && grep -qF '<H> $RQ_OM)' '$RQ/fp.sh' && nocurly '$OUT_REV'"
 check "#77 AC11 — review SOUL: the block runs in a worker on the topic's branch after git fetch origin, changing and pushing nothing" \
   "rq sent '$SRC_REV' 'worker' 'git fetch origin' && rq hasi '$SRC_REV' 'Release Go check'"
 # (a) main changes lines far from the topic's, shifts them, changes other files
@@ -614,8 +547,6 @@ check "#77 AC13 — gatekeeper SOUL: the four reasons" \
   "rq has '$SRC_GK' 'the topic'\"'\"'s own changes differ in <files>' 'no release Go check names this commit' 'the approved commit is not in the branch history' 'CI is not green'"
 check "#77 AC13 — gatekeeper SOUL: the If human:go and If human:no-go texts" \
   "rq has '$SRC_GK' 'the Go is recorded on \`<H>\` and the topic goes to release' 'the topic and its PR are closed as not planned'"
-check "#77 AC13 — rendered gatekeeper SOUL: the holds command and the Question, no {{" \
-  "rq has '$OUT_GK' \"\$(rq_sub \"\$RQ_HOLDCMD\")\" \"\$RQ_QUESTION\" && nocurly '$OUT_GK'"
 
 # =============================================================================================
 # AC14: a re-frozen fixture alone needs a new Go
@@ -643,10 +574,6 @@ check "#77 AC16 — the release SOUL's queue command leaves out factory:needs-hu
 # =============================================================================================
 # AC17: a topic whose update fails twice
 # =============================================================================================
-for r in dev tests; do
-  check "#77 AC17 — $r SOUL: the 'After 2 hand-offs' paragraph of #60 is unchanged (frozen copy)" \
-    "awk '/^\\*\\*After 2 hand-offs\\.\\*\\*/{on=1} on && /^\\*\\*Conflicts in specs or a protected path\\.\\*\\*/{exit} on' '$KIT/squad/bots/$r/SOUL.md' | cmp -s - '$RQ_FX/$r.after-2-hand-offs.md'"
-done
 check "#77 AC17 — dev and tests SOULs keep the rule 'none: update from main not finished after 2 hand-offs'" \
   "rq has '$SRC_DEV' 'none: update from main not finished after 2 hand-offs' && rq has '$SRC_TST' 'none: update from main not finished after 2 hand-offs'"
 
@@ -660,34 +587,21 @@ check "#77 AC18 — dev SOUL: step 3 (dev-attempts) applies as today" "rq has '$
 # =============================================================================================
 # AC19: the same on GitHub and GitLab
 # =============================================================================================
-check "#77 AC19 — the GitLab render succeeds" "[ -f '$RQ_GL/bots/release/SOUL.md' ]"
 for r in release gatekeeper review dev; do
   check "#77 AC19 — $r SOUL: no line calls gh, glab or the forge API directly" \
     "! grep -nE '(^|[[:space:]\`(;|&])(gh|glab) (api|issue|pr|release|run|label|repo|auth)\\b|api\\.github\\.com|/api/v4/' '$KIT/squad/bots/$r/SOUL.md'"
-  check "#77 AC19 — GitLab render of $r SOUL: 'merge request' in the forge terms, no {{" \
-    "rq has '$RQ_GL/bots/$r/SOUL.md' 'merge request' && nocurly '$RQ_GL/bots/$r/SOUL.md'"
 done
-RQ_GLH="$RQ_GL"
-glsub() { local s="$1"; s="${s//\{\{squad_home\}\}/$RQ_GLH}"; s="${s//\{\{repo\}\}/grp/sub/proj}"; s="${s//\{\{release_branch\}\}/main}"; printf '%s' "$s"; }
-check "#77 AC19 — GitLab render: release holds the queue command, the claim command and the update-back command" \
-  "rq has '$RQ_GL/bots/release/SOUL.md' \"\$(glsub \"\$RQ_QCMD\")\" \"\$(glsub \"\$RQ_CLAIM\")\" \"\$(glsub \"\$RQ_BACK\")\""
-check "#77 AC19 — GitLab render: gatekeeper holds the ls-remote read and the holds command" \
-  "rq has '$RQ_GL/bots/gatekeeper/SOUL.md' 'ls-remote origin refs/heads/<branch>' \"\$(glsub \"\$RQ_HOLDCMD\")\""
-check "#77 AC19 — GitLab render: review holds the block and the Release Go check comment" \
-  "[ \"\$(rq fpblock '$RQ_GL/bots/review/SOUL.md')\" = \"\$(cat '$RQ/fp.sh')\" ] && [ -s '$RQ/fp.sh' ] && rq has '$RQ_GL/bots/review/SOUL.md' '### 🔍 review — Release Go check'"
-check "#77 AC19 — GitLab render: dev holds the entry from release" "rq has '$RQ_GL/bots/dev/SOUL.md' \"\$RQ_UPD_H\""
 
 # =============================================================================================
 # AC20: FLOW and docs
 # =============================================================================================
-rq lastrule "$KIT/squad/FLOW.md" > "$RQ/rule8.md"; rq lastrule "$RQ_OUT/FLOW.md" > "$RQ/rule8.out.md"
+rq lastrule "$KIT/squad/FLOW.md" > "$RQ/rule8.md"
 check "#77 AC20 — FLOW 'The rules of the game' ends with a rule numbered 8" "grep -q '^8\\. ' '$RQ/rule8.md'"
 check "#77 AC20 — rule 8: one topic at a time in the order of the owner's Go" "rq sent '$RQ/rule8.md' 'one' 'order' 'Go'"
 check "#77 AC20 — rule 8: a topic behind {{release_branch}} goes back to dev for the update instead of to the owner" \
   "rq hasi '$RQ/rule8.md' '{{release_branch}}' && rq sent '$RQ/rule8.md' 'behind' 'dev'"
 check "#77 AC20 — rule 8: the Go holds only on review's recorded check and green CI, otherwise the owner is asked again, naming what differs" \
   "rq sent '$RQ/rule8.md' 'Go' 'review' && rq hasi '$RQ/rule8.md' 'CI' 'green' 'differ'"
-check "#77 AC20 — rendered FLOW: rule 8 with main, no {{" "grep -q '^8\\. ' '$RQ/rule8.out.md' && grep -q 'main' '$RQ/rule8.out.md' && ! grep -qF '{{' '$RQ_OUT/FLOW.md'"
 for d in release gatekeeper review dev; do rq sec "$KIT/docs/bots/$d.md" '## What it does' > "$RQ/doc.$d.md"; done
 check "#77 AC20 — docs/bots/release.md 'What it does': one release at a time in the order of the Go, a branch behind main goes back to dev" \
   "rq hasi '$RQ/doc.release.md' 'order' 'Go' 'main' 'dev'"
@@ -707,8 +621,6 @@ check "#77 AC20 — docs/bots/dev.md keeps the #60 AC15 phrases (merges main in 
 # =============================================================================================
 # AC21: what does not change
 # =============================================================================================
-# "squad/labels.yaml gains no label" compared with the frozen render.before-54: it went with #59
-# step 2, labels.yaml is a Go golden file (internal/render).
 # The two templates/.factory/ lines of untouched.sha256 were refreshed by a later change (a model per
 # role and fewer escalations by default), and so were templates/.factory/project.yaml and the two
 # .factory/ lines (default model claude-opus-5-6, this repo on the new defaults): #77 itself still
@@ -731,4 +643,3 @@ check "#77 AC22 — tests/release_queue.sh: no code line matches the #37 scan pa
 RQ_K='$KIT'; RQ_KD="git -C \"$RQ_K\""; RQ_KS="git -C '$RQ_K'"; RQ_KB="git -C $RQ_K"
 check "#77 AC22 — tests/release_queue.sh: no line runs git on the kit" \
   "! grep -vE '^[[:space:]]*#' '$RQ_SELF' | grep -qF -e \"\$RQ_KD\" -e \"\$RQ_KS\" -e \"\$RQ_KB\""
-check "#77 AC22 — tests/no_past_state.sh is unchanged (frozen hash)" "(cd '$KIT' && grep ' tests/no_past_state.sh\$' '$RQ_FX/untouched.sha256' | sha256sum --quiet -c -)"

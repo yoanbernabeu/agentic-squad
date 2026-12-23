@@ -87,17 +87,24 @@ write them again and review the diff:
 go test ./internal/render -update
 ```
 
-`squad apply`, `squad agents check|drift` and `squad update [check|apply]` are the ports of
-`apply.sh`, `agents.sh` and `update.sh` (`internal/cli`): same outputs, exit codes and files.
+`squad apply`, `squad agents check|drift`, `squad update [check|apply]` and `squad board-web
+install|refresh|status|remove` are the ports of `apply.sh`, `agents.sh`, `update.sh` and
+`board-web.sh` (`internal/cli`): same outputs, exit codes and files.
 Each script hands its whole work over to `<kit>/bin/squad <command> --kit <kit> -- <its
 arguments>` when that binary has the command; otherwise, and with `SQUAD_APPLY_SHELL=1`,
-`SQUAD_AGENTS_SHELL=1` or `SQUAD_UPDATE_SHELL=1`, it runs its own code. An update reaches the new
-kit only through its `squad/render.py` (the check) and `install/squad-binary.sh` (its binary),
+`SQUAD_AGENTS_SHELL=1`, `SQUAD_UPDATE_SHELL=1` or `SQUAD_BOARD_WEB_SHELL=1`, it runs its own
+code. An update reaches the new kit only through its `squad/render.py` (the check) and `install/squad-binary.sh` (its binary),
 as every older kit's `update.sh` does: a later kit must keep both. The running binary is never
 written: the installed kit, binary included, is moved aside whole as the backup. Their tests run
-on fakes (Orca, the forge, the release, GitHub's HTTP): `internal/cli/{apply,agents,update}_test.go`,
+on fakes (Orca, the forge, the release, GitHub's HTTP, Node.js, systemd, Tailscale):
+`internal/cli/{apply,agents,update,boardweb}_test.go`,
 and `handover_test.go` for the handover and an update from an older kit to this one, then from
-this one to a later one.
+this one to a later one. The web board stays bound to the Tailscale address and read-only:
+`TestBoardWebListensOnTheTailnetAddressOnly` holds the unit, the address and the server's gate.
+
+What a rendered home says (prechecks, labels, SOULs) is checked in Go, in `internal/render`: the
+golden files, and rules tests such as `TestEveryLockingPrecheckTakesItsTopic`. A new bash check
+in `tests/*.sh` is for what Go does not own yet: a scenario across bots, a shell script, a doc.
 
 `tests/test.sh` sets `SQUAD_FORGE_PYTHON=1` (and the variables above), so a binary you built in
 `bin/` never takes over the suite; `tests/squad_binary.sh` checks the handover, the fetch and the
