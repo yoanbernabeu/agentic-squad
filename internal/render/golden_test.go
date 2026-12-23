@@ -62,7 +62,7 @@ var goldens = map[string][]string{
 	"default":  nil, // every SOUL, automations.yaml, labels.yaml, FLOW.md, forge.json
 	"roles":    {"automations.yaml", "labels.yaml", "forge.json", "bots/foreman/SOUL.md", "bots/dev/SOUL.md", "bots/review/SOUL.md"},
 	"gitlab":   nil,
-	"prefixed": {"automations.yaml", "labels.yaml", "forge.json", "bots/shop-foreman/SOUL.md", "bots/shop-po/SOUL.md", "bots/shop-dev/SOUL.md"},
+	"prefixed": {"automations.yaml", "labels.yaml", "forge.json", "bots/shop-foreman/SOUL.md", "bots/shop-po/SOUL.md", "bots/shop-dev/SOUL.md", "bots/shop-gatekeeper/SOUL.md"},
 }
 
 func defaultGoldens(t *testing.T, out string) []string {
