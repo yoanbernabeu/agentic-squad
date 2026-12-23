@@ -297,6 +297,8 @@ sn_render() {
   # The template's roles block (a model per role, checked in tests/agent_per_role.sh) is taken
   # out: v0.9.0's template had none, and AC3 compares with its render.
   [ "$b" = template ] && sed -i.bak '/^roles:/,/^paths:/{/^roles:/d;/^  /d;}' "$d/ld/.factory/project.yaml"
+  # Its default model too (claude-opus-5-6 since): v0.9.0's was claude-opus-5-5.
+  [ "$b" = template ] && sed -i.bak 's/^model: claude-opus-5-6 /model: claude-opus-5-5 /' "$d/ld/.factory/project.yaml"
   [ "$b" = prefixed ] && printf 'bot_prefix: ld\n' >> "$d/ld/.factory/project.yaml"
   [ "$b" = optin ] && python3 -c 'import sys; p = sys.argv[1]; t = open(p).read()
 w = "    why: \"Prioritising is a product decision, not an agent'"'"'s.\"\n"

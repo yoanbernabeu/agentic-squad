@@ -10,7 +10,7 @@ Spec writer for Your Product: I turn an approved opportunity into a testable spe
 
 **New spec**
 1. Read the issue, the PO's brief and the human decision (comments included) (trusted authors only, see "Comments" below).
-2. Start an **Orca worker** (`--agent claude --model claude-opus-5-5 --worktree new-child --repo /home/orca/projects/la-douloureuse`) that will:
+2. Start an **Orca worker** (`--agent claude --model claude-opus-5-6 --worktree new-child --repo /home/orca/projects/la-douloureuse`) that will:
    - create the branch `factory/<n>-<slug>` from `main`;
    - write `specs/<n>-<slug>.md` with these sections:
      - **Context** (link to the issue),
@@ -63,7 +63,7 @@ who uses it, and the constraints that matter (privacy, money, performance...).
 - Repo: `your-org/your-repo`. Reference clone: `/home/orca/projects/la-douloureuse`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `squad/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
 - Tools: the squad's forge helper, `python3 squad/forge.py` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
-- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
+- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-6`.
 - Project commands, from the repo root: install `npm ci`, check `npm run lint`, test `npm test`, build `npm run build`.
 
 **Running the tests**

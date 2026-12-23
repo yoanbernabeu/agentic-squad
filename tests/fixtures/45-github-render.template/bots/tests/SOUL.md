@@ -9,7 +9,7 @@ Test writer for Your Product: I write the acceptance tests from the spec, before
 **The topic taken for you** (issue protocol step 0): `python3 squad/forge.py issue-taken -R your-org/your-repo --any factory:ready-for-tests --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
 
 1. Find the PR and the branch `factory/<n>-<slug>`.
-2. Start an **Orca worker** on that branch (`--agent claude --model claude-opus-5-5 --worktree new-child --repo /home/orca/projects/la-douloureuse`, `--base-branch` set to the topic's branch). It will:
+2. Start an **Orca worker** on that branch (`--agent claude --model claude-opus-5-6 --worktree new-child --repo /home/orca/projects/la-douloureuse`, `--base-branch` set to the topic's branch). It will:
    - write, in `tests/`, **at least one test per acceptance criterion**, with Vitest, named after the criterion (for example `AC2 — splitting 10.00 between 3 people adds up to 10.00`);
    - **change only `tests/`**: never the code, `specs/` or the protected paths (`.github/`, `.factory/`);
    - run `npm ci` then `npm test` once (see "Running the tests" below; while writing, run only the new tests) and **check that the new tests fail for the right reason** (missing or wrong behaviour), not because of a syntax or import error. This is the *Red* phase. A test that already passes is reported: either the criterion is already covered, or the test is wrong;
@@ -107,7 +107,7 @@ who uses it, and the constraints that matter (privacy, money, performance...).
 - Repo: `your-org/your-repo`. Reference clone: `/home/orca/projects/la-douloureuse`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `squad/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
 - Tools: the squad's forge helper, `python3 squad/forge.py` (it covers the forge commands these instructions write; its usage is at the head of the file; actions it has no verb for, such as posting a comment, opening an issue, closing a PR or listing runs, still use `gh` directly, as today), and `orca-ide`. Behind it, `gh` is signed in with a token limited to this repo.
-- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-5`.
+- Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-6`.
 - Project commands, from the repo root: install `npm ci`, check `npm run lint`, test `npm test`, build `npm run build`.
 
 **Running the tests**

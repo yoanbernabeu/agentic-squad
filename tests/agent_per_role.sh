@@ -30,7 +30,7 @@ AP_BOTS="dev discovery foreman gatekeeper po release review spec spec-review tes
 AP_GH_LOG="$AP/gh.log"; : > "$AP_GH_LOG"
 # The base stdout lines (render.py of the base commit, Render arguments), as produced.
 AP_BASE_OUT_example='Rendered 10 bots for yoanbernabeu/la-douloureuse into squad (bots write in French, model claude-opus-5-5, foreman: foreman).'
-AP_BASE_OUT_template='Rendered 10 bots for your-org/your-repo into squad (bots write in English, model claude-opus-5-5, foreman: foreman).'
+AP_BASE_OUT_template='Rendered 10 bots for your-org/your-repo into squad (bots write in English, model claude-opus-5-6, foreman: foreman).'
 AP_BASE_OUT_prefixed='Rendered 10 bots for yoanbernabeu/la-douloureuse into squad (bots write in French, model claude-opus-5-5, foreman: ld-foreman).'
 # The sha256 of install/bootstrap.sh on the base commit, as produced, is its line in
 # tests/fixtures/files.sha256 (#63). A failing snapshot check prints its diff or file list just
@@ -303,6 +303,8 @@ for base in example template prefixed; do
   k=0
   for form in "${AP_FORMS[@]}"; do
     k=$((k + 1)); label="${form%%|*}"; extra="${form#*|}"
+    # The last form names the profile's own model: the template's is claude-opus-5-6.
+    [ "$base" = template ] && { label="${label//claude-opus-5-5/claude-opus-5-6}"; extra="${extra//claude-opus-5-5/claude-opus-5-6}"; }
     ap_render "ac1-$base-$k" "$base" "$extra"
     v="AP_BASE_OUT_$base"
     f0=$fail
@@ -763,10 +765,10 @@ check "#38 AC22 — template, The agents: agent and model are the default for ev
 check "#38 AC22 — template, The agents: a roles block, the workers key documented in a comment, and how to go back to one model" \
   "grep -qE '^roles:' '$AP/tpl-agents.txt' && grep -qE '^#.*workers:' '$AP/tpl-agents.txt' && grep -qE '^#[[:space:]]+(agent|model):' '$AP/tpl-agents.txt' && grep -qi 'the whole .roles:. block' '$AP/tpl-agents.txt'"
 check "#38 AC22 — template: roles sets claude-sonnet-5-5 for spec-review and review, claude-haiku-5-5 for gatekeeper, po, discovery and release, nothing for spec, tests and dev (they keep model)" \
-  "python3 -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert d[\"model\"]==\"claude-opus-5-5\"; assert d[\"roles\"]=={\"spec-review\":{\"model\":\"claude-sonnet-5-5\"},\"review\":{\"model\":\"claude-sonnet-5-5\"},\"gatekeeper\":{\"model\":\"claude-haiku-5-5\"},\"po\":{\"model\":\"claude-haiku-5-5\"},\"discovery\":{\"model\":\"claude-haiku-5-5\"},\"release\":{\"model\":\"claude-haiku-5-5\"}}, d[\"roles\"]' '$AP_TPL'"
+  "python3 -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert d[\"model\"]==\"claude-opus-5-6\"; assert d[\"roles\"]=={\"spec-review\":{\"model\":\"claude-sonnet-5-5\"},\"review\":{\"model\":\"claude-sonnet-5-5\"},\"gatekeeper\":{\"model\":\"claude-haiku-5-5\"},\"po\":{\"model\":\"claude-haiku-5-5\"},\"discovery\":{\"model\":\"claude-haiku-5-5\"},\"release\":{\"model\":\"claude-haiku-5-5\"}}, d[\"roles\"]' '$AP_TPL'"
 ap_render ac22-roles template "$(sed -n '/^roles:/,/^paths:/{/^paths:/d;/^#/d;p;}' "$AP_TPL")"
 check "#38 AC22 — the template with its roles block renders, and each automation carries its role's model" \
-  "ap_ok ac22-roles && ap_py models '$(ap_f ac22-roles automations.yaml)' claude-opus-5-5 spec-review=claude-sonnet-5-5 review=claude-sonnet-5-5 gatekeeper=claude-haiku-5-5 po=claude-haiku-5-5 discovery=claude-haiku-5-5 release=claude-haiku-5-5"
+  "ap_ok ac22-roles && ap_py models '$(ap_f ac22-roles automations.yaml)' claude-opus-5-6 spec-review=claude-sonnet-5-5 review=claude-sonnet-5-5 gatekeeper=claude-haiku-5-5 po=claude-haiku-5-5 discovery=claude-haiku-5-5 release=claude-haiku-5-5"
 f0=$fail
 check "#38 AC22 — the template still renders as in criterion 1" \
   "ap_ok ac1-template-1 && ap_manifest ac1-template-1 template && [ \"\$(cat '$AP/run/ac1-template-1/stdout')\" = \"\$AP_BASE_OUT_template\" ]"
