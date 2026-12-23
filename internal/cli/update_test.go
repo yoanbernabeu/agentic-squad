@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -182,6 +183,7 @@ func TestUpdateCheckReportsAndChangesNothing(t *testing.T) {
 
 - A new thing.
 
+Release notes: https://github.com/me/fork/releases/tag/v0.2.0
 UPDATE AVAILABLE: run 'update.sh apply' to install it.
 `
 	if rc != 0 || w.stdout.String() != want || w.stderr.Len() != 0 {
@@ -199,6 +201,7 @@ func TestUpdateCheckGitHubTemplatesOnly(t *testing.T) {
 	rc := Update(w.sys(), kit, []string{"check"})
 	want := "Kit source: yoanbernabeu/agentic-squad · installed: v0.1.0 · latest: v0.2.0\n\n" +
 		"## Your repo: copy these by hand, from templates/ to the root of the repo\n- changed templates/.github/workflows/factory-guard.yml\n\n" +
+		"Release notes: https://github.com/yoanbernabeu/agentic-squad/releases/tag/v0.2.0\n" +
 		"UPDATE AVAILABLE: run 'update.sh apply' to install it.\n"
 	if rc != 0 || w.stdout.String() != want {
 		t.Errorf("rc %d, stdout:\n%s", rc, w.stdout.String())
@@ -493,4 +496,213 @@ func TestUpdateRefusesANewKitWithoutItsBinary(t *testing.T) {
 			}
 		}
 	}
+}
+
+// packKit is the kit in dir as GitHub serves it: a tar.gz with one top folder.
+func packKit(t *testing.T, dir string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, f := range kitFiles(dir) {
+		text := readFile(t, filepath.Join(dir, f))
+		must(t, tw.WriteHeader(&tar.Header{Name: "kit-abc/" + f, Mode: 0o644, Size: int64(len(text)), Typeflag: tar.TypeReg}))
+		_, err := tw.Write([]byte(text))
+		must(t, err)
+	}
+	must(t, tw.Close())
+	must(t, gz.Close())
+	return buf.Bytes()
+}
+
+// roundTrip is an http.RoundTripper made of a function.
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// fromGitHub makes w's updates download the kit in newKit from a test server in place of GitHub,
+// as the archive of src at ref; latest is the answer about src's latest release ("": 404). It
+// gives the Sys to run and the requests the server got. A request to any other host is an error
+// and never leaves the machine.
+func fromGitHub(t *testing.T, w *world, newKit, src, ref, latest string) (*Sys, *[]string) {
+	t.Helper()
+	delete(w.env, "KIT_FROM")
+	delete(w.env, "KIT_VERSION")
+	archive := packKit(t, newKit)
+	served := &[]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		*served = append(*served, r.Method+" "+r.RequestURI)
+		switch {
+		case r.URL.Path == "/api/repos/"+src+"/releases/latest" && latest != "":
+			_, _ = rw.Write([]byte(latest))
+		case r.URL.Path == "/code/"+src+"/tar.gz/"+ref:
+			_, _ = rw.Write(archive)
+		default:
+			http.NotFound(rw, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	base, err := url.Parse(srv.URL)
+	must(t, err)
+	client := srv.Client()
+	inner := client.Transport
+	client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != base.Host {
+			t.Errorf("a request outside the test server: %s %s", r.Method, r.URL)
+			return nil, fmt.Errorf("no network in tests: %s", r.URL)
+		}
+		return inner.RoundTrip(r)
+	})
+	s := w.sys()
+	s.HTTP, s.API, s.Codeload = client, srv.URL+"/api", srv.URL+"/code"
+	return s, served
+}
+
+// expectRun compares everything a run gave: exit code, stdout and stderr, byte for byte.
+func expectRun(t *testing.T, w *world, rc, wantRC int, wantOut, wantErr string) {
+	t.Helper()
+	if rc != wantRC {
+		t.Errorf("exit code %d, want %d", rc, wantRC)
+	}
+	if got := w.stdout.String(); got != wantOut {
+		t.Errorf("stdout:\n%s\nwant:\n%s", got, wantOut)
+	}
+	if got := w.stderr.String(); got != wantErr {
+		t.Errorf("stderr:\n%s\nwant:\n%s", got, wantErr)
+	}
+}
+
+// The release notes of the new version (#99), one subtest per acceptance criterion of
+// specs/99-update-release-notes-link.md. Every output is written out whole: where no line is
+// expected, the output is the one from before the line existed.
+func TestUpdateCheckReleaseNotes(t *testing.T) {
+	const (
+		soulChanged = "\n## The squad (bots, labels, automations): applied by a sync\n- changed squad/bots/dev/SOUL.md\n"
+		available   = "UPDATE AVAILABLE: run 'update.sh apply' to install it.\n"
+		latestV020  = `{"tag_name": "v0.2.0"}`
+	)
+	header := func(src, latest string) string {
+		return "Kit source: " + src + " · installed: v0.1.0 · latest: " + latest + "\n"
+	}
+	// different is updateWorld with one file of the squad changed in the new kit.
+	different := func(t *testing.T) (*world, string, string) {
+		t.Helper()
+		w, kit, newKit := updateWorld(t)
+		writeFile(t, newKit+"/squad/bots/dev/SOUL.md", "changed\n")
+		return w, kit, newKit
+	}
+
+	t.Run("AC1 — the line is printed, just before UPDATE AVAILABLE", func(t *testing.T) {
+		want := header("yoanbernabeu/agentic-squad", "v0.2.0") + soulChanged +
+			"\nRelease notes: https://github.com/yoanbernabeu/agentic-squad/releases/tag/v0.2.0\n" + available
+		for _, c := range []struct {
+			name         string
+			empty, local bool
+		}{
+			{"KIT_SOURCE unset, latest release", false, false},
+			{"KIT_SOURCE empty, latest release", true, false},
+			{"KIT_SOURCE unset, local folder", false, true},
+			{"KIT_SOURCE empty, local folder", true, true},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				w, kit, newKit := different(t)
+				if c.empty {
+					w.setenv("KIT_SOURCE", "")
+				}
+				s := w.sys()
+				if !c.local {
+					s, _ = fromGitHub(t, w, newKit, "yoanbernabeu/agentic-squad", "v0.2.0", latestV020)
+				}
+				expectRun(t, w, Update(s, kit, []string{"check"}), 0, want, "")
+			})
+		}
+	})
+
+	t.Run("AC2 — the line follows KIT_SOURCE, with no new network call", func(t *testing.T) {
+		w, kit, newKit := different(t)
+		w.setenv("KIT_SOURCE", "o/r")
+		s, served := fromGitHub(t, w, newKit, "o/r", "v0.2.0", latestV020)
+		rc := Update(s, kit, []string{"check"})
+		expectRun(t, w, rc, 0, header("o/r", "v0.2.0")+soulChanged+
+			"\nRelease notes: https://github.com/o/r/releases/tag/v0.2.0\n"+available, "")
+		want := "GET /api/repos/o/r/releases/latest\nGET /code/o/r/tar.gz/v0.2.0"
+		if got := strings.Join(*served, "\n"); got != want {
+			t.Errorf("requests:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("AC3 — no line without a release version", func(t *testing.T) {
+		// A new kit whose squad-binary.sh accepts any version, without a binary (v0.28.0 to v0.29.x).
+		lenient := func(t *testing.T) (*world, string, string) {
+			t.Helper()
+			w, kit, newKit := updateWorld(t)
+			mustWrite(t, newKit+"/install/squad-binary.sh", "#!/usr/bin/env bash\nexit 0\n", 0o755)
+			return w, kit, newKit
+		}
+		want := func(latest string) string {
+			return header("yoanbernabeu/agentic-squad", latest) +
+				"\n## The server: run by hand, as root (install/bootstrap.sh is safe to run again)\n- changed install/squad-binary.sh\n\n" + available
+		}
+		t.Run("KIT_VERSION unset", func(t *testing.T) {
+			w, kit, _ := lenient(t)
+			delete(w.env, "KIT_VERSION")
+			expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 0, want("local"), "")
+		})
+		for _, version := range []string{"main", "0.2.0", "v0.2", "v0.2.0-rc1", " v0.2.0"} {
+			t.Run(fmt.Sprintf("KIT_VERSION=%q", version), func(t *testing.T) {
+				w, kit, _ := lenient(t)
+				w.setenv("KIT_VERSION", version)
+				expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 0, want(version), "")
+			})
+		}
+		t.Run("latest release unreadable, fallback to main", func(t *testing.T) {
+			w, kit, newKit := lenient(t)
+			s, _ := fromGitHub(t, w, newKit, "yoanbernabeu/agentic-squad", "main", "")
+			expectRun(t, w, Update(s, kit, []string{"check"}), 0, want("main"), "")
+		})
+	})
+
+	t.Run("AC4 — no line when KIT_SOURCE is not a GitHub source", func(t *testing.T) {
+		for _, src := range []string{"https://github.com/o/r", "/srv/kit", "o/r/", "o"} {
+			t.Run(fmt.Sprintf("KIT_SOURCE=%q", src), func(t *testing.T) {
+				w, kit, _ := different(t)
+				w.setenv("KIT_SOURCE", src)
+				expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 0, header(src, "v0.2.0")+soulChanged+"\n"+available, "")
+			})
+		}
+	})
+
+	t.Run("AC5 — no line without UPDATE AVAILABLE, and none from apply", func(t *testing.T) {
+		top := header("yoanbernabeu/agentic-squad", "v0.2.0")
+		t.Run("check, identical kits: UP TO DATE", func(t *testing.T) {
+			w, kit, _ := updateWorld(t)
+			expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 0, top+"UP TO DATE: nothing to update.\n", "")
+		})
+		t.Run("check, a squad that cannot be rendered: BLOCKED", func(t *testing.T) {
+			w, kit, _ := different(t)
+			home := filepath.Join(w.home(), ".squad")
+			writeFile(t, home+"/project.yaml", "repo: acme/one\n")
+			writeFile(t, home+"/clone", "/clones/one\n")
+			failRender(t, "/clones/one", "", "render: a_new_field is required\n")
+			expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 3, top+soulChanged+
+				"\nBLOCKED: the new kit cannot render the squad in "+home+" (acme/one). Fix its .factory/ first:\nrender: a_new_field is required\n", "")
+		})
+		t.Run("check, a refused binary", func(t *testing.T) {
+			w, kit, _ := different(t)
+			bad := t.TempDir()
+			fakeRelease(t, bad, "v0.2.0", true)
+			t.Setenv("SQUAD_BIN_FROM", bad)
+			sum, archive, _ := strings.Cut(strings.TrimSpace(readFile(t, bad+"/SHA256SUMS")), "  ")
+			got := sha256.Sum256([]byte(readFile(t, filepath.Join(bad, archive))))
+			expectRun(t, w, Update(w.sys(), kit, []string{"check"}), 1, top+soulChanged,
+				fmt.Sprintf("squad-binary.sh: %s does not match SHA256SUMS (sha256 %x, expected %s): refused, nothing installed.\n", archive, got, sum)+
+					"update.sh: the squad binary of v0.2.0 was refused: nothing changed.\n")
+		})
+		t.Run("apply, a different kit", func(t *testing.T) {
+			w, kit, _ := different(t)
+			expectRun(t, w, Update(w.sys(), kit, []string{"apply"}), 0, top+soulChanged+
+				fmt.Sprintf("squad-binary.sh: installed squad v0.2.0 (%s/%s) in %s.new/bin/squad. It reaches each squad's home on its next sync.\n", runtime.GOOS, runtime.GOARCH, kit)+
+				"\nUPDATED to v0.2.0. Previous kit kept in "+kit+".bak-20261223-101112. Next: sync every squad on this server: every foreman.\n", "")
+		})
+	})
 }
