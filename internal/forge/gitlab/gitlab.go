@@ -53,11 +53,18 @@ var (
 )
 
 // Fail stops a GitLab verb: one `forge: <verb>: <message>` line, exit 1.
-type Fail struct{ Msg string }
+type Fail struct {
+	Msg     string
+	notSent bool // glab was not even started: nothing reached GitLab
+}
 
 func (e *Fail) Error() string { return e.Msg }
 
-func failf(format string, a ...any) error { return &Fail{fmt.Sprintf(format, a...)} }
+func failf(format string, a ...any) error { return &Fail{Msg: fmt.Sprintf(format, a...)} }
+
+func notSentf(format string, a ...any) error {
+	return &Fail{Msg: fmt.Sprintf(format, a...), notSent: true}
+}
 
 func obj(v any, what string) (*pyjson.Object, error) {
 	o, ok := v.(*pyjson.Object)
@@ -184,7 +191,7 @@ func (g *GitLab) full(endpoint string, query []kv) string {
 func (g *GitLab) glab(argv []string) (any, error) {
 	out, rc, err := g.e.Output(append([]string{cli}, argv...), nil, g.e.Stderr)
 	if err != nil {
-		return nil, failf("could not run glab: %s", forge.Strerror(err))
+		return nil, notSentf("could not run glab: %s", forge.Strerror(err))
 	}
 	if rc != 0 {
 		return nil, failf("glab exited with code %d on %s", rc, argv[len(argv)-1])
@@ -203,13 +210,13 @@ func (g *GitLab) get(endpoint string, query ...kv) (any, error) {
 func (g *GitLab) write(method, endpoint string, body *pyjson.Object) (any, error) {
 	f, err := os.CreateTemp("", "forge-gitlab-*.json")
 	if err != nil {
-		return nil, failf("cannot write a request file: %s", forge.Strerror(err))
+		return nil, notSentf("cannot write a request file: %s", forge.Strerror(err))
 	}
 	defer os.Remove(f.Name())
 	_, err = f.WriteString(pyjson.Dump(body))
 	f.Close()
 	if err != nil {
-		return nil, failf("cannot write a request file: %s", forge.Strerror(err))
+		return nil, notSentf("cannot write a request file: %s", forge.Strerror(err))
 	}
 	return g.glab([]string{"api", "--hostname", g.host, "--method", method,
 		"--header", "Content-Type: application/json", "--input", f.Name(), g.full(endpoint, nil)})
@@ -418,7 +425,7 @@ func (g *GitLab) Do(e *forge.Env, verb, repo string, a forge.Args) int {
 	case "cr-ready":
 		err = g.crReady(&out, P, a)
 	case "cr-merge":
-		err = g.crMerge(&out, P, a)
+		rc, err = g.crMerge(&out, P, a)
 	case "release-create":
 		err = g.releaseCreate(&out, P, a)
 	case "run-watch":
@@ -1237,47 +1244,71 @@ func (g *GitLab) crReady(out *bytes.Buffer, P string, a forge.Args) error {
 	return g.emitWeb(out, answer, err, "the merge request")
 }
 
-func (g *GitLab) crMerge(out *bytes.Buffer, P string, a forge.Args) error {
-	ep := P + "/merge_requests/" + a.S("n")
-	if a.S("--method") == "rebase" {
-		v, err := g.write("PUT", ep+"/rebase", pyjson.NewObject())
-		if err != nil {
-			return err
-		}
-		if _, err := obj(v, "the rebase answer"); err != nil {
-			return err
-		}
-		done := false
-		for k := 0; k < 60; k++ {
-			if k > 0 {
-				g.e.Sleep(2 * time.Second)
-			}
-			v, err := g.get(ep, q("include_rebase_in_progress", "true"))
-			if err != nil {
-				return err
-			}
-			mr, err := obj(v, "the merge request")
-			if err != nil {
-				return err
-			}
-			if mr.Get("rebase_in_progress") == false {
-				if mr.Get("merge_error") != nil {
-					return failf("the rebase failed: %s", ps(mr.Get("merge_error")))
-				}
-				done = true
-				break
-			}
-		}
-		if !done {
-			return failf("the rebase is still in progress after 60 reads")
-		}
-	}
-	body := pyjson.NewObject().Set("should_remove_source_branch", true)
+// crMerge merges the merge request at the commit --match-head only, which GitLab checks itself. It
+// never calls /rebase: that would replace the approved commit. rc is 5 when the head is another
+// commit.
+func (g *GitLab) crMerge(out *bytes.Buffer, P string, a forge.Args) (int, error) {
+	n, head := a.S("n"), a.S("--match-head")
+	ep := P + "/merge_requests/" + n
+	body := pyjson.NewObject().Set("should_remove_source_branch", true).Set("sha", head)
 	if a.S("--method") == "squash" {
 		body.Set("squash", true)
 	}
 	v, err := g.write("PUT", ep+"/merge", body)
-	return g.emitWeb(out, v, err, "the merge request")
+	if f, ok := err.(*Fail); ok && f.notSent {
+		return 0, err
+	}
+	if mr, ok := pyjson.Obj(v); ok && err == nil && mr.Get("state") == "merged" {
+		emitMerged(out, mr, a)
+		return 0, nil
+	}
+	// Refused, or not merged yet: the state decides, never glab's message.
+	v, err = g.get(ep)
+	mr, _ := pyjson.Obj(v)
+	if err != nil || mr == nil {
+		return 0, failf(notExplained)
+	}
+	state, _ := mr.Get("state").(string)
+	sha, _ := mr.Get("sha").(string)
+	switch {
+	case state == "" || !forge.IsCommit(sha):
+		return 0, failf(notExplained)
+	case state == "merged" && sha == head:
+		emitMerged(out, mr, a)
+		return 0, nil
+	case state == "merged": // "nothing merged" would be untrue
+		return 0, failf("#%s is already merged at %s, not %s", n, sha, head)
+	case sha != head:
+		g.e.Errf("forge: cr-merge: the head of #%s is %s, not %s: nothing merged\n", n, sha, head)
+		return 5, nil
+	}
+	why, ok := mr.Get("detailed_merge_status").(string)
+	if !ok {
+		why = "no detailed_merge_status"
+	}
+	if e := mr.Get("merge_error"); e != nil {
+		why += ": " + ps(e)
+	}
+	return 0, failf("GitLab did not merge #%s: %s", n, pyjson.OneLine(why))
+}
+
+const notExplained = "the forge refused the merge and its state does not say why"
+
+// emitMerged prints the link of a merged merge request, then how it was merged. The project's
+// merge method decides whether there is a merge commit, not --method.
+func emitMerged(out *bytes.Buffer, mr *pyjson.Object, a forge.Args) {
+	if link, err := webURL(mr, "the merge request"); err == nil {
+		out.WriteString(link)
+	}
+	how := a.S("--method")
+	switch {
+	case how == "squash":
+	case mr.Get("merge_commit_sha") == nil:
+		how = "fast-forward"
+	case how == "rebase":
+		how = "merge-instead-of-rebase: the GitLab project's merge method makes a merge commit"
+	}
+	out.WriteString("merged " + a.S("--match-head") + " " + how + "\n")
 }
 
 func (g *GitLab) releaseCreate(out *bytes.Buffer, P string, a forge.Args) error {
