@@ -1,6 +1,7 @@
 package github
 
 import (
+	"io"
 	"math/big"
 	"sort"
 	"strings"
@@ -303,8 +304,9 @@ type no struct{ msg string }
 
 func (n *no) Error() string { return n.msg }
 
-func ghAPI(e *forge.Env, args ...string) (string, error) {
-	out, rc, err := e.Output(append([]string{"gh", "api"}, args...), e.Stdin, nil)
+// ghAPI is the output of `gh api <args>`. stderr gets gh's own (nil: dropped).
+func ghAPI(e *forge.Env, stderr io.Writer, args ...string) (string, error) {
+	out, rc, err := e.Output(append([]string{"gh", "api"}, args...), e.Stdin, stderr)
 	if err != nil {
 		return "", &ghError{"could not run gh"}
 	}
@@ -317,8 +319,8 @@ func ghAPI(e *forge.Env, args ...string) (string, error) {
 	return string(out), nil
 }
 
-func ownerObject(e *forge.Env, endpoint string) (*pyjson.Object, error) {
-	s, err := ghAPI(e, endpoint)
+func apiObject(e *forge.Env, stderr io.Writer, endpoint string) (*pyjson.Object, error) {
+	s, err := ghAPI(e, stderr, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -333,8 +335,8 @@ func ownerObject(e *forge.Env, endpoint string) (*pyjson.Object, error) {
 	return o, nil
 }
 
-func ownerPages(e *forge.Env, endpoint string) ([]*pyjson.Object, error) {
-	s, err := ghAPI(e, "--paginate", endpoint)
+func apiPages(e *forge.Env, stderr io.Writer, endpoint string) ([]*pyjson.Object, error) {
+	s, err := ghAPI(e, stderr, "--paginate", endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +377,7 @@ func decide(e *forge.Env, repo, number string) error {
 	endpoint := "repos/" + repo
 	var login, kind string
 	err := func() error {
-		repoObj, err := ownerObject(e, endpoint)
+		repoObj, err := apiObject(e, nil, endpoint)
 		if err != nil {
 			return err
 		}
@@ -402,7 +404,7 @@ func decide(e *forge.Env, repo, number string) error {
 	var labelNames []string
 	err = func() error {
 		var err error
-		if issue, err = ownerObject(e, endpoint); err != nil {
+		if issue, err = apiObject(e, nil, endpoint); err != nil {
 			return err
 		}
 		user, err := mapping(issue, "user", "user")
@@ -455,7 +457,7 @@ func decide(e *forge.Env, repo, number string) error {
 	var last *pyjson.Object
 	var actorLogin, actorType string
 	err = func() error {
-		events, err := ownerPages(e, endpoint)
+		events, err := apiPages(e, nil, endpoint)
 		if err != nil {
 			return err
 		}

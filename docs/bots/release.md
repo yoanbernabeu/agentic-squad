@@ -12,8 +12,9 @@ the problem that it is fixed.
 - **May change:** it merges the PR, pushes a tag and publishes a GitHub Release. It never
   changes code.
 - **Hands over to:** nobody: the topic ends with `factory:released`.
-- **Asks you:** when the PR is still a draft or CI is not green, when the forge refuses the merge,
-  or when the deploy fails. A branch that is only behind `main` goes back to dev, not to you.
+- **Asks you:** when the PR is still a draft or CI is not green, when the forge refuses the merge
+  (with the reason of the refusal, or saying that it is not known), or when the deploy fails. A
+  branch that is only behind `main` goes back to dev, not to you.
 
 ## What it does
 
@@ -26,7 +27,13 @@ comes back with its earlier Go.
    branch behind `main`, or a head your Go does not cover, goes back to dev for the update from
    `main`, then CI, review and the gate: your Go is kept if only `main` came in. CI must be green;
    otherwise it asks you, without merging anything.
-2. Merges the PR, with the merge method of your project, and deletes the branch.
+2. Merges the PR, with the merge method of your project, and deletes the branch. Only the approved
+   commit is merged: if the head of the branch moved, the forge merges nothing. With `rebase` on
+   GitHub, a branch that was updated from `main` is merged with a merge commit instead, since
+   GitHub cannot rebase it, and the comment on the topic says so. On GitLab, the project's own
+   merge method decides whether a merge commit is made. When the merge is refused, release checks
+   everything once more, then asks you, with the reason: for example, a repo setting that does not
+   allow merge commits. It never changes that setting itself.
 3. Computes the next version from the last `v*` tag: a `feat:` commit makes a minor version,
    otherwise a `fix:` makes a patch. Never a major one without your decision.
 4. Tags the release branch and publishes a GitHub Release, with notes written for your users,

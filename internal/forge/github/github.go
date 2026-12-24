@@ -1,5 +1,5 @@
 // Package github is the GitHub adapter of the forge helper: every verb through the gh command
-// line tool, one command per verb, with gh's own output and exit code. The server's gh sign-in
+// line tool, most of them one command with gh's own output and exit code. The server's gh sign-in
 // is the credential.
 package github
 
@@ -86,8 +86,6 @@ func Command(verb, repo string, a forge.Args) []string {
 		return argv
 	case "cr-ready":
 		return []string{"gh", "pr", "ready", n, "-R", repo}
-	case "cr-merge":
-		return []string{"gh", "pr", "merge", n, "-R", repo, "--" + a.S("--method"), "--delete-branch"}
 	case "cr-create":
 		argv := []string{"gh", "pr", "create", "-R", repo, "--base", a.S("--base"), "--head", a.S("--head"),
 			"--title", a.S("--title"), "--body-file", a.S("--body-file")}
@@ -133,6 +131,8 @@ func (g *GitHub) Do(e *forge.Env, verb, repo string, a forge.Args) int {
 		return Deps(e, repo, a.S("n"))
 	case "issue-owner-topic":
 		return OwnerTopic(e, repo, a.S("n"))
+	case "cr-merge":
+		return Merge(e, repo, a.S("n"), a.S("--method"), a.S("--match-head"))
 	}
 	argv := Command(verb, repo, a)
 	rc, err := e.Run.Run(argv, e.Stdin, e.Stdout, e.Stderr)

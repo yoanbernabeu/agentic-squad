@@ -33,7 +33,7 @@ bots' instructions again from the kit and your files, and updates the automation
 | `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. The bots run `test` in full once per hand-off, and only the affected part while they iterate. Several bots share the server, so cap the test runner's parallel jobs in the command itself, for example `test: TEST_JOBS=3 bash tests/test.sh` or `test: npx vitest run --maxWorkers=3`: the bots keep the limit they find. |
 | `test_framework` | Named in the tests bot's instructions. |
 | `toolchain.node` | Installs this Node.js major version on the server. |
-| `release` | The release branch, the merge method, what a release deploys and the URL to check after it. |
+| `release` | The release branch, the merge method, what a release deploys and the URL to check after it. With `rebase`, a branch that was updated from `main` cannot be rebased by GitHub: it is merged with a merge commit, so `main` gets one for those topics, and the repo must allow merge commits. On GitLab, the project's merge method decides whether a merge commit is made, and nothing is rebased. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
 | `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `squad forge` (`<home>/bin/squad`), with the `forge.json` rendered into the squad's home; any other value stops the render. |
 | `forge.type` | `github` or `gitlab`. On GitLab, see [Manual setup, On GitLab](manual-setup.md#on-gitlab). |
