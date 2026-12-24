@@ -8,6 +8,8 @@ always:
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
     skip_for_owner_topics: true
+    # Yoan decides on the reviewed spec, not on the brief (docs/configuration.md, "Deciding on the spec").
+    decide_on_spec: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
     why: "A release reaches users and is costly to undo."
@@ -39,6 +41,9 @@ process:
   - id: guard-violation
     when: "the factory-guard CI check fails (dev touched tests or specs, or tests touched code)"
     why: "An attempt to get around a guardrail must always be seen by a human."
+    # A protected file the approved spec plans: the release Go is enough when it is the only red
+    # (docs/configuration.md, "A planned change in a protected path").
+    planned_protected_changes: true
   - id: disagreement
     when: "a bot explicitly disputes another bot's verdict"
 

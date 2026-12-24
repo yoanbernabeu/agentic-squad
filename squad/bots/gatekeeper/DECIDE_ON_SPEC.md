@@ -22,7 +22,7 @@ When a command fails, when no line or several match, or when that field is not 4
 - `B` can be determined;
 - the latest `factory:spec-go` line in a trusted comment of the issue has `blob=<B>`;
 - no later trusted comment relays a No-go;
-- every rule that applies now was named in the question that Go answered.
+- every rule that applies now was named in the question that Go answered.{{planned_spec_go}}
 
 Then I do not ask: I comment `### 🛡️ gatekeeper — Spec Go holds` with a link to that Go, then `{{squad_home}}/bin/squad forge issue-labels -R {{repo}} <n> --remove factory:gate,factory:in-progress --add factory:ready-for-tests`.
 

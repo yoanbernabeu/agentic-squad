@@ -276,10 +276,11 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 	return v, nil
 }
 
-// productGoOption says whether the policy turns a key of the rule product-go-no-go on
-// (skip_for_owner_topics or decide_on_spec), refusing a value or a place it cannot take. The key is
-// looked for on every mapping item of every top-level list.
-func productGoOption(data any, key string) (bool, error) {
+// productGoOption says whether the policy turns a key of one rule on (skip_for_owner_topics or
+// decide_on_spec on product-go-no-go, planned_protected_changes on guard-violation), refusing a
+// value or a place it cannot take. The key is looked for on every mapping item of every top-level
+// list.
+func productGoOption(data any, key, only string) (bool, error) {
 	where := "policy.yaml: " + key
 	found := map[bool]bool{}
 	if m, ok := data.(*pyyaml.Map); ok {
@@ -294,8 +295,8 @@ func productGoOption(data any, key string) (bool, error) {
 					continue
 				}
 				rule := im.Get("id")
-				if s, ok := rule.(string); !ok || s != productGoRule {
-					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, productGoRule, pyyaml.Repr(rule), pyyaml.Repr(section))
+				if s, ok := rule.(string); !ok || s != only {
+					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, only, pyyaml.Repr(rule), pyyaml.Repr(section))
 				}
 				value := im.Get(key)
 				if _, ok := value.(bool); value != nil && !ok {
@@ -306,7 +307,7 @@ func productGoOption(data any, key string) (bool, error) {
 		}
 	}
 	if len(found) > 1 {
-		return false, failf("%s is set both on and off on two %s rules: keep one", where, productGoRule)
+		return false, failf("%s is set both on and off on two %s rules: keep one", where, only)
 	}
 	return found[true], nil
 }
@@ -316,6 +317,7 @@ type policy struct {
 	text            string
 	skipOwnerTopics bool // skip_for_owner_topics
 	decideOnSpec    bool // decide_on_spec
+	plannedChanges  bool // planned_protected_changes
 }
 
 // loadPolicy reads and checks the policy. Nothing is written.
@@ -336,10 +338,13 @@ func (k *Kit) loadPolicy(project string, v Values) (*policy, error) {
 	if err != nil {
 		return nil, failf("policy.yaml does not parse once filled: %s", pyjson.OneLine(err.Error()))
 	}
-	if p.skipOwnerTopics, err = productGoOption(data, ownerTopicsKey); err != nil {
+	if p.skipOwnerTopics, err = productGoOption(data, ownerTopicsKey, productGoRule); err != nil {
 		return nil, err
 	}
-	if p.decideOnSpec, err = productGoOption(data, decideOnSpecKey); err != nil {
+	if p.decideOnSpec, err = productGoOption(data, decideOnSpecKey, productGoRule); err != nil {
+		return nil, err
+	}
+	if p.plannedChanges, err = productGoOption(data, plannedChangesKey, guardRule); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -366,10 +371,46 @@ const decideFlowRule = "\n9. **The owner decides at the spec gate** (`decide_on_
 // decideOn is the same placeholders when the option is on: the texts of the two
 // DECIDE_ON_SPEC.md, each one after a line `=== <placeholder>`.
 func (k *Kit) decideOn(v Values) (Values, error) {
-	out := Values{}
 	texts := map[string]string{"decide_flow_rule": decideFlowRule}
-	for _, role := range []string{"po", "gatekeeper"} {
-		raw, err := k.read("squad", "bots", role, "DECIDE_ON_SPEC.md")
+	return k.optionTexts(decideOff, v, texts, "DECIDE_ON_SPEC.md", "po/", "gatekeeper/")
+}
+
+// plannedOff is the placeholders of planned_protected_changes, and today's text, when the option
+// is off.
+var plannedOff = Values{
+	"planned_flow_rule":       "",
+	"planned_spec_section":    "",
+	"planned_spec_review":     "",
+	"planned_gate":            "",
+	"planned_gate_section":    "",
+	"planned_spec_go":         "",
+	"planned_relay":           "",
+	"planned_go_checks":       "",
+	"planned_go_rules":        "",
+	"planned_go_never":        "",
+	"planned_dev_step":        "",
+	"planned_dev_section":     "",
+	"planned_update_guard":    "a red guard escalates under `guard-violation`, as today",
+	"planned_review":          "",
+	"planned_release_ci":      "",
+	"planned_release_never":   "",
+	"planned_release_merged":  "",
+	"planned_release_refused": "",
+}
+
+// plannedOn is the same placeholders when the option is on: the texts of PLANNED_CHANGES.md.
+// rule is the number of its rule in FLOW.md, guard the name of the guard's check.
+func (k *Kit) plannedOn(v Values, rule int, guard string) (Values, error) {
+	v = v.with(Values{"planned_rule_number": int64(rule), "guard_check": guard})
+	return k.optionTexts(plannedOff, v, map[string]string{}, "PLANNED_CHANGES.md", "")
+}
+
+// optionTexts is the placeholders of off, filled with the texts of an option: those given, and
+// those of squad/bots/<dir><file>, each one after a line `=== <placeholder>`.
+func (k *Kit) optionTexts(off, v Values, texts map[string]string, file string, dirs ...string) (Values, error) {
+	out := Values{}
+	for _, dir := range dirs {
+		raw, err := k.read("squad", "bots", dir+file)
 		if err != nil {
 			return nil, err
 		}
@@ -378,12 +419,12 @@ func (k *Kit) decideOn(v Values) (Values, error) {
 			texts[name] = strings.TrimRight(text, "\n")
 		}
 	}
-	for name := range decideOff {
+	for name := range off {
 		text, ok := texts[name]
 		if !ok {
-			return nil, failf("bots/*/DECIDE_ON_SPEC.md: no text for %s", name)
+			return nil, failf("%s: no text for %s", file, name)
 		}
-		filled, err := Fill(text, v, "DECIDE_ON_SPEC.md: "+name)
+		filled, err := Fill(text, v, file+": "+name)
 		if err != nil {
 			return nil, err
 		}
@@ -482,6 +523,21 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	planned := plannedOff
+	if pol.plannedChanges {
+		rule := 9
+		if pol.decideOnSpec {
+			rule++
+		}
+		guard := "guard" // the check's name, as cr-protected prints it
+		if p.Forge().Type == "gitlab" {
+			guard = "factory-guard"
+		}
+		if planned, err = k.plannedOn(v, rule, guard); err != nil {
+			return "", err
+		}
+	}
+	v = v.with(planned)
 	decide := decideOff
 	if pol.decideOnSpec {
 		if decide, err = k.decideOn(v); err != nil {

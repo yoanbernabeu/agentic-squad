@@ -17,7 +17,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **User story** ("As a…, I want…, so that…"),
      - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an automated test and precise about values and edge cases,
      - **Out of scope**,
-     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,
+     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,{{planned_spec_section}}
      - **Technical impact** (files involved, stored data format, dependencies, and an estimate of the lines the code change adds or removes outside {{tests_lane}}),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);

@@ -1054,7 +1054,11 @@ func checkLine(job *pyjson.Object) (string, string, error) {
 	return result, name + "\t" + result + "\t" + seconds + "\t" + url + "\n", nil
 }
 
-type check struct{ result, line string }
+type check struct {
+	result, line string
+	kind         string         // "jobs" or "bridges"
+	job          *pyjson.Object // as GitLab gives it
+}
 
 func (g *GitLab) checks(P, n string) ([]check, string, error) {
 	v, err := g.get(P + "/merge_requests/" + n)
@@ -1065,6 +1069,12 @@ func (g *GitLab) checks(P, n string) ([]check, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	return g.checksOf(P, mr)
+}
+
+// checksOf is the jobs and bridges of a merge request's head pipeline; nil and its branch when it
+// has no pipeline.
+func (g *GitLab) checksOf(P string, mr *pyjson.Object) ([]check, string, error) {
 	pipeline := mr.Get("head_pipeline")
 	if pipeline == nil {
 		branch, err := str(mr.Get("source_branch"), "source_branch", false)
@@ -1082,7 +1092,7 @@ func (g *GitLab) checks(P, n string) ([]check, string, error) {
 	for _, kind := range []string{"jobs", "bridges"} {
 		err := g.pages(P+"/pipelines/"+ps(pid)+"/"+kind, nil, func(j *pyjson.Object) (bool, error) {
 			r, l, err := checkLine(j)
-			lines = append(lines, check{r, l})
+			lines = append(lines, check{r, l, kind, j})
 			return false, err
 		})
 		if err != nil {
@@ -1090,6 +1100,83 @@ func (g *GitLab) checks(P, n string) ([]check, string, error) {
 		}
 	}
 	return lines, "", nil
+}
+
+// GuardName implements forge.ProtectedForge.
+func (*GitLab) GuardName() string { return "factory-guard" }
+
+func (g *GitLab) change(P, n string) (*pyjson.Object, forge.Change, error) {
+	var c forge.Change
+	v, err := g.get(P + "/merge_requests/" + n)
+	if err != nil {
+		return nil, c, err
+	}
+	mr, err := obj(v, "the merge request")
+	if err != nil {
+		return nil, c, err
+	}
+	state, err := str(mr.Get("state"), "the merge request's state", false)
+	if err != nil {
+		return nil, c, err
+	}
+	if mrStates[state] == "" {
+		return nil, c, failf("unexpected answer: the merge request has the state %s", pyjson.Repr(state))
+	}
+	c.Open = state == "opened"
+	for key, to := range map[string]*string{"source_branch": &c.Branch, "target_branch": &c.Base, "sha": &c.Head} {
+		if *to, err = str(mr.Get(key), key, false); err != nil {
+			return nil, c, err
+		}
+	}
+	from, to := mr.Get("source_project_id"), mr.Get("target_project_id")
+	deleted := mr.Has("source_project_id") && from == nil // the fork
+	if !forge.IsCommit(c.Head) || !pyjson.IsInt(to) || !pyjson.IsInt(from) && !deleted {
+		return nil, c, failf("unexpected answer: the merge request has no head commit or no project")
+	}
+	c.SameRepo = !deleted && pyjson.Equal(from, to)
+	return mr, c, nil
+}
+
+// Change implements forge.ProtectedForge.
+func (g *GitLab) Change(e *forge.Env, repo, n string) (forge.Change, error) {
+	g.e = e
+	_, c, err := g.change(Project(repo), n)
+	return c, err
+}
+
+// ChangeChecks implements forge.ProtectedForge: the checks as cr-checks reads them, from a pipeline
+// that ran on the head itself.
+func (g *GitLab) ChangeChecks(e *forge.Env, repo, n string, was forge.Change) ([]forge.Check, error) {
+	g.e = e
+	mr, now, err := g.change(Project(repo), n)
+	if err != nil {
+		return nil, err
+	}
+	if now != was {
+		return nil, failf("the merge request changed while it was checked")
+	}
+	pipeline, ok := mr.Get("head_pipeline").(*pyjson.Object)
+	if !ok || !pyjson.Equal(pipeline.Get("sha"), was.Head) {
+		return nil, failf("no pipeline of the head %s", was.Head)
+	}
+	jobs, _, err := g.checksOf(Project(repo), mr)
+	if err != nil {
+		return nil, err
+	}
+	states := map[string]string{"pass": forge.CheckPassed, "fail": forge.CheckFailed, "skipping": forge.CheckSkipped}
+	var checks []forge.Check
+	for _, j := range jobs {
+		name, _ := j.job.Get("name").(string) // checkLine refused any other
+		c := forge.Check{Name: name, State: states[j.result], Guard: j.kind == "jobs" && name == g.GuardName()}
+		switch {
+		case pyjson.Equal(j.job.Get("status"), "canceled"):
+			c.State = forge.CheckCancelled
+		case c.Guard && pyjson.Equal(j.job.Get("status"), "failed"):
+			c.State = forge.CheckFailed // even when allowed to fail
+		}
+		checks = append(checks, c)
+	}
+	return checks, nil
 }
 
 func (g *GitLab) crChecks(out *bytes.Buffer, P string, a forge.Args) (int, error) {

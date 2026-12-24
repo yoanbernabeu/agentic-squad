@@ -4,47 +4,17 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
 )
 
 // paths.tests is a folder (a string, a prefix of the paths, as always) or a list of patterns, each
 // matched on the whole path by factory-guard: `*` and `?` match within one folder, a `**` folder
 // any number of folders, and a pattern ending in `/` everything under that folder. The guard
-// refuses the same patterns as checkTests: keep the two in step. render.py's GLOB_RULE,
+// refuses the same patterns as forge.PatternProblem: keep the two in step. render.py's GLOB_RULE,
 // pattern_problem, check_tests, example_of and tests_values.
 const globRule = "`*` and `?` match within one folder, a `**` folder any number of folders, " +
 	"and a pattern ending in `/` everything under that folder"
-
-// patternProblem says why factory-guard cannot use g as a pattern of paths.tests, or "".
-func patternProblem(g any) string {
-	s, ok := g.(string)
-	switch {
-	case !ok:
-		return "it is not text"
-	case s == "":
-		return "it is empty"
-	case strings.HasPrefix(s, "/"):
-		return "it starts with /"
-	case strings.IndexFunc(s, func(r rune) bool { return r < 32 || r == 127 }) >= 0:
-		return "it holds a control character"
-	case strings.ContainsAny(s, "[]{}\\"):
-		return "it holds [ ] { } or \\ (only * ? and ** are special)"
-	case strings.Trim(s, "*?/") == "":
-		return "it matches every path: it needs a character other than * ? and /"
-	}
-	segs := strings.Split(strings.TrimSuffix(s, "/"), "/")
-	for _, x := range segs {
-		if x == "" {
-			return "it has an empty folder name (//)"
-		}
-	}
-	for _, x := range segs {
-		if strings.Contains(x, "**") && x != "**" {
-			return "** must be a whole folder name, as in **/x or x/**"
-		}
-	}
-	return ""
-}
 
 // checkTests: paths.tests is a folder or a non-empty list of patterns factory-guard can use.
 func checkTests(path string, data *pyyaml.Map) error {
@@ -64,7 +34,7 @@ func checkTests(path string, data *pyyaml.Map) error {
 		return failf("%s: paths.tests is an empty list: list at least one folder or pattern", path)
 	}
 	for _, g := range list {
-		if why := patternProblem(g); why != "" {
+		if why := forge.PatternProblem(g); why != "" {
 			return failf("%s: paths.tests has a pattern factory-guard cannot use, %s: %s", path, pyyaml.Repr(g), why)
 		}
 	}

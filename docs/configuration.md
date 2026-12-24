@@ -122,6 +122,12 @@ other. Only `true` or `false` are accepted, and only on that rule: anything else
 recommends a No-go, has a question, proposes a split plan, or when another rule applies. The release
 Go is the same in all four cases.
 
+The `guard-violation` rule takes one optional key, off by default and read in the same way:
+
+- `planned_protected_changes: true`: a protected file that your approved spec plans is pushed by you,
+  once, and your release Go is then enough to merge, even though the guard is red for that file. See
+  [below](#a-planned-change-in-a-protected-path).
+
 ### Deciding on the spec
 
 With `decide_on_spec: true`, add the key under the `product-go-no-go` rule, then ask the foreman for
@@ -146,6 +152,45 @@ With `decide_on_spec: true`, add the key under the `product-go-no-go` rule, then
 - **Before you turn it off**, let the topics that passed intake without a question go through the
   spec gate. Once it is off, the gatekeeper asks there only when a rule applies, so such a topic could
   reach the tests without your product Go.
+
+### A planned change in a protected path
+
+No bot may change a protected path (`.github/`, `.factory/`), so a topic that needs a new CI workflow
+stops you several times for something you already decided. With `planned_protected_changes: true` under
+the `guard-violation` rule (then "update" and "sync", as above), it goes like this:
+
+1. **The spec declares the files**, in its section "Protected files". It holds `None`, or one entry per
+   file, in one of two forms: a copy of another file of the branch, or the exact content.
+
+   ````
+   - `.github/workflows/a.yml` is a copy of `templates/a.yml`
+   - `.github/CODEOWNERS` has exactly this content:
+   ```
+   * @owner
+   ```
+   ````
+
+2. **You say Go at the spec gate.** The gatekeeper always asks when the section declares a file, and
+   lists what you will push. Your Go holds for that exact spec: if its text changes, you are asked again.
+3. **You push the files, once.** When its code is on the branch, dev asks you, with the command to paste
+   in a clone of the repo. It writes the declared files, commits them alone, and pushes that commit to the
+   topic's branch, or refuses if the branch moved. Read a copy's source first: this is its final content.
+   Do not add a `Factory-Role` or another file to that commit.
+4. **The squad checks.** `squad forge cr-protected` checks every commit of the branch against the guard's
+   lanes, the content of each file, and that the guard is the only red check. If the source changes
+   later, the copy no longer matches and dev asks you again.
+5. **You say Go to the release.** The question names the planned red, and that Go is enough to merge.
+
+What to know before you turn it on:
+
+- **What is never covered:** `.factory/policy.yaml` and `.factory/project.yaml`, which no spec may declare;
+  a deletion, a rename, a folder or a symlink; a file name with a space or a special character. Any other
+  red guard, a file that is not declared, or another red check stops the topic as before.
+- **When your repo requires the guard's check** (branch protection), the forge refuses the squad's merge:
+  only you can merge, and release says so. The squad never gets around it.
+- **Who pushed cannot be proven** when the bots use your token. What is checked is the content, the path
+  and the commit, and the release question shows them.
+- **Topics already past the spec gate** have no "Protected files" section: nothing changes for them.
 
 ## The guard
 
