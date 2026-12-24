@@ -17,6 +17,10 @@ always:
     # Opt-in: let the PO skip your Go on S/M topics you opened and labelled owner:topic yourself
     # (see docs/bots/po.md, "Your own topics"). Off when absent.
     # skip_for_owner_topics: true
+    # Opt-in: decide on the reviewed spec, not on the brief: the PO sends the topics you opened yourself
+    # to spec without asking, and the gatekeeper always asks at the spec gate (see docs/configuration.md,
+    # "The policy"). Off when absent.
+    # decide_on_spec: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
     why: "A release reaches users and is costly to undo."

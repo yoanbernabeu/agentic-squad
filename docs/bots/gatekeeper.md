@@ -23,7 +23,8 @@ At a checkpoint, it looks at where the topic stands:
 - **After spec-review**, the spec approved and no code yet: it applies the `spec`, `process` and
   `size` rules of your policy. No rule applies: the topic goes to [tests](tests.md). At least
   one: it asks you, and shows the spec's "Existing checks changed" section when it is not
-  `None`. The section alone never makes it ask you.
+  `None`. The section alone never makes it ask you. With `decide_on_spec` on, it **always** asks
+  you here (see [the spec gate](#the-spec-gate-with-decide_on_spec)).
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
   review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
   and records the commit you approve. After an update from `main`, your Go holds without a new
@@ -63,6 +64,21 @@ dependency closed as not planned or not found. When there is nothing to do, no s
 A sub-topic goes through every other rule of your policy (spec, process, size, `self-change`,
 `security`, `release`) exactly as any topic: only its product Go is covered by your Go on the
 split. A sub-topic written by hand, by discovery or by a bot gets its own Go, as any topic.
+
+## The spec gate with `decide_on_spec`
+
+With [`decide_on_spec: true`](../configuration.md#deciding-on-the-spec) in your policy, the
+gatekeeper always asks you after spec-review, in one question that covers the product Go and any other
+rule that applies: what changes, what is out of scope, the size, and a link to the spec. It asks even
+when you gave a Go at intake, when the topic is a piece of a split you approved, when it carries
+`owner:topic`, or when it never went through intake.
+
+- **Go:** the tests are written from this spec. The gatekeeper records the exact version of the spec
+  you were shown. If the spec changed between the question and your answer, it asks you again.
+- **No-go:** the topic and its PR are closed as not planned.
+- **The topic comes back to the gate:** your Go holds, without a new question, only when the spec's
+  text is the same and every rule that applies now was in the question you answered. Otherwise it asks
+  again and says what changed.
 
 ## What it never does
 

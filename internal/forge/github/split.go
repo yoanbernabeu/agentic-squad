@@ -184,19 +184,31 @@ func (s *Split) PlanURL(parent, cid int64) string {
 	return "https://github.com/" + s.repo + "/issues/" + i64(parent) + "#issuecomment-" + i64(cid)
 }
 
+// bodyFile writes a body to a temporary file, which the caller removes.
+func bodyFile(body string) (string, error) {
+	f, err := os.CreateTemp("", "forge-split-*.md")
+	if err != nil {
+		return "", &ghError{"cannot write a body file: " + forge.Strerror(err)}
+	}
+	_, err = f.WriteString(body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", &ghError{"cannot write a body file: " + forge.Strerror(err)}
+	}
+	return f.Name(), nil
+}
+
 func (s *Split) write(verb string, a forge.Args, body *string) (string, error) {
 	if body != nil {
-		f, err := os.CreateTemp("", "forge-split-*.md")
+		tmp, err := bodyFile(*body)
 		if err != nil {
-			return "", &split.Fail{Msg: "cannot write a body file: " + forge.Strerror(err)}
+			return "", &split.Fail{Msg: err.Error()}
 		}
-		defer os.Remove(f.Name())
-		_, err = f.WriteString(*body)
-		f.Close()
-		if err != nil {
-			return "", &split.Fail{Msg: "cannot write a body file: " + forge.Strerror(err)}
-		}
-		a["--body-file"] = f.Name()
+		defer os.Remove(tmp)
+		a["--body-file"] = tmp
 	}
 	out, err := s.gh(Command(verb, s.repo, a)[1:])
 	if _, nf := err.(split.NotFound); nf {

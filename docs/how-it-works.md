@@ -63,6 +63,11 @@ is at stake, its recommendation, and clear choices. You answer there. The bot re
 on GitHub, quoting it, and the line moves again. You can also decide on GitHub by adding the
 `human:go` or `human:no-go` label yourself.
 
+You can also take the product decision later, on the reviewed spec: with `decide_on_spec: true` in
+the policy, `po` sends the topics you opened yourself to spec without asking, and the gatekeeper always
+asks you at the spec gate, before any test or code is written. See
+[deciding on the spec](configuration.md#deciding-on-the-spec).
+
 A bot may ask for you on top of the policy. It may never skip a rule.
 
 ## Large topics are split

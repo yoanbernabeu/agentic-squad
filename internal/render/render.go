@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyjson"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
 )
@@ -274,10 +276,11 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 	return v, nil
 }
 
-// ownerTopics says whether the policy turns skip_for_owner_topics on, refusing a value or a
-// place it cannot take. The key is looked for on every mapping item of every top-level list.
-func ownerTopics(data any) (bool, error) {
-	where := "policy.yaml: " + ownerTopicsKey
+// productGoOption says whether the policy turns a key of the rule product-go-no-go on
+// (skip_for_owner_topics or decide_on_spec), refusing a value or a place it cannot take. The key is
+// looked for on every mapping item of every top-level list.
+func productGoOption(data any, key string) (bool, error) {
+	where := "policy.yaml: " + key
 	found := map[bool]bool{}
 	if m, ok := data.(*pyyaml.Map); ok {
 		for _, section := range m.Keys {
@@ -287,14 +290,14 @@ func ownerTopics(data any) (bool, error) {
 			}
 			for _, item := range items {
 				im, ok := item.(*pyyaml.Map)
-				if !ok || !im.Has(ownerTopicsKey) {
+				if !ok || !im.Has(key) {
 					continue
 				}
 				rule := im.Get("id")
-				if s, ok := rule.(string); !ok || s != ownerTopicsRule {
-					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, ownerTopicsRule, pyyaml.Repr(rule), pyyaml.Repr(section))
+				if s, ok := rule.(string); !ok || s != productGoRule {
+					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, productGoRule, pyyaml.Repr(rule), pyyaml.Repr(section))
 				}
-				value := im.Get(ownerTopicsKey)
+				value := im.Get(key)
 				if _, ok := value.(bool); value != nil && !ok {
 					return false, failf("%s must be true or false, got %s", where, pyyaml.Repr(value))
 				}
@@ -303,31 +306,113 @@ func ownerTopics(data any) (bool, error) {
 		}
 	}
 	if len(found) > 1 {
-		return false, failf("%s is set both on and off on two %s rules: keep one", where, ownerTopicsRule)
+		return false, failf("%s is set both on and off on two %s rules: keep one", where, productGoRule)
 	}
 	return found[true], nil
 }
 
-// loadPolicy is the filled policy text and whether skip_for_owner_topics is on. Nothing is written.
-func (k *Kit) loadPolicy(project string, v Values) (string, bool, error) {
-	policy := filepath.Join(project, ".factory", "policy.yaml")
-	if _, err := os.Stat(policy); err != nil {
-		policy = k.path("templates", ".factory", "policy.yaml")
+// policy is a policy.yaml once filled, and the options it turns on.
+type policy struct {
+	text            string
+	skipOwnerTopics bool // skip_for_owner_topics
+	decideOnSpec    bool // decide_on_spec
+}
+
+// loadPolicy reads and checks the policy. Nothing is written.
+func (k *Kit) loadPolicy(project string, v Values) (*policy, error) {
+	path := filepath.Join(project, ".factory", "policy.yaml")
+	if _, err := os.Stat(path); err != nil {
+		path = k.path("templates", ".factory", "policy.yaml")
 	}
-	raw, err := os.ReadFile(policy)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", false, failf("%s", err)
+		return nil, failf("%s", err)
 	}
-	text, err := Fill(string(raw), v, "policy.yaml")
+	p := &policy{}
+	if p.text, err = Fill(string(raw), v, "policy.yaml"); err != nil {
+		return nil, err
+	}
+	data, err := pyyaml.Load(p.text)
 	if err != nil {
-		return "", false, err
+		return nil, failf("policy.yaml does not parse once filled: %s", pyjson.OneLine(err.Error()))
 	}
-	data, err := pyyaml.Load(text)
-	if err != nil {
-		return "", false, failf("policy.yaml does not parse once filled: %s", pyjson.OneLine(err.Error()))
+	if p.skipOwnerTopics, err = productGoOption(data, ownerTopicsKey); err != nil {
+		return nil, err
 	}
-	on, err := ownerTopics(data)
-	return text, on, err
+	if p.decideOnSpec, err = productGoOption(data, decideOnSpecKey); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// decideOff is the placeholders of decide_on_spec, and today's text, when the option is off.
+var decideOff = Values{
+	"decide_untrusted":   "",
+	"decide_intake":      "",
+	"decide_large_step":  "go on with step 5",
+	"decide_large_end":   "The owner's-topic path above never applies to a large topic: its decision is always asked.",
+	"decide_owner_topic": "",
+	"decide_flow_rule":   "",
+	"gate_after_spec":    "No rule applies → `factory:ready-for-tests`. At least one → escalate",
+	"gate_pieces":        "",
+	"gate_section":       "",
+	"gate_relay":         "",
+}
+
+const decideFlowRule = "\n9. **The owner decides at the spec gate** (`decide_on_spec: true` in the policy): after spec-review, " +
+	"the gatekeeper always asks {{owner}} for the product Go, with the reviewed spec, and that Go holds for that exact spec only. " +
+	"po sends a topic {{owner}} opened to spec without a question when nothing else needs an answer; every other topic is also asked at intake."
+
+// decideOn is the same placeholders when the option is on: the texts of the two
+// DECIDE_ON_SPEC.md, each one after a line `=== <placeholder>`.
+func (k *Kit) decideOn(v Values) (Values, error) {
+	out := Values{}
+	texts := map[string]string{"decide_flow_rule": decideFlowRule}
+	for _, role := range []string{"po", "gatekeeper"} {
+		raw, err := k.read("squad", "bots", role, "DECIDE_ON_SPEC.md")
+		if err != nil {
+			return nil, err
+		}
+		for _, part := range strings.Split("\n"+raw, "\n=== ")[1:] {
+			name, text, _ := strings.Cut(part, "\n")
+			texts[name] = strings.TrimRight(text, "\n")
+		}
+	}
+	for name := range decideOff {
+		text, ok := texts[name]
+		if !ok {
+			return nil, failf("bots/*/DECIDE_ON_SPEC.md: no text for %s", name)
+		}
+		filled, err := Fill(text, v, "DECIDE_ON_SPEC.md: "+name)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = filled
+	}
+	return out, nil
+}
+
+// recordSince keeps <home>/decide-on-spec-since: when the option was turned on. An issue opened
+// later by a bot carries the helper's mark, so the time is recorded only once the helper is in
+// place (a kit without its binary records none: po then asks about every topic).
+func recordSince(home string, on, helper bool) error {
+	path := filepath.Join(home, forge.SinceFile)
+	if !on {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return failf("%s", err)
+		}
+		return nil
+	}
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		if _, ok := forge.ParseSince(string(raw)); ok {
+			return nil
+		}
+	}
+	if !helper {
+		return nil
+	}
+	return writeFile(path, forge.SinceText(time.Now()))
 }
 
 // Options is render.py's arguments for a render into Out.
@@ -393,12 +478,19 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	policyText, skipOwnerTopics, err := k.loadPolicy(o.Project, v)
+	pol, err := k.loadPolicy(o.Project, v)
 	if err != nil {
 		return "", err
 	}
+	decide := decideOff
+	if pol.decideOnSpec {
+		if decide, err = k.decideOn(v); err != nil {
+			return "", err
+		}
+	}
+	v = v.with(decide)
 	v["owner_topic_rule"] = ""
-	if skipOwnerTopics {
+	if pol.skipOwnerTopics {
 		section, err := k.read("squad", "bots", "po", "OWNER_TOPICS.md")
 		if err != nil {
 			return "", err
@@ -469,7 +561,7 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if name == "labels.yaml" && skipOwnerTopics {
+		if name == "labels.yaml" && pol.skipOwnerTopics {
 			text = strings.TrimRight(text, "\n") + "\n" + ownerTopicsLabel
 		}
 		if strings.HasSuffix(name, ".yaml") {
@@ -488,7 +580,7 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 		}
 	}
 
-	if err := writeFile(filepath.Join(out, "policy.yaml"), policyText); err != nil {
+	if err := writeFile(filepath.Join(out, "policy.yaml"), pol.text); err != nil {
 		return "", err
 	}
 	if err := copyFile(p.Path, filepath.Join(out, "project.yaml"), 0); err != nil {
@@ -507,7 +599,9 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	// <home>/bin/squad forge; without one, none of an earlier kit stays.
 	binary := k.path("bin", "squad")
 	home := filepath.Join(out, "bin", "squad")
-	if info, err := os.Stat(binary); err == nil && info.Mode().IsRegular() {
+	info, err := os.Stat(binary)
+	helper := err == nil && info.Mode().IsRegular()
+	if helper {
 		if err := os.MkdirAll(filepath.Join(out, "bin"), 0o777); err != nil {
 			return "", failf("%s", err)
 		}
@@ -521,6 +615,9 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 		if err := os.Remove(home); err != nil {
 			return "", failf("%s", err)
 		}
+	}
+	if err := recordSince(out, pol.decideOnSpec, helper); err != nil {
+		return "", err
 	}
 
 	toOwner := ""

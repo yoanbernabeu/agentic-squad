@@ -11,7 +11,9 @@ and brings it to you with a reasoned recommendation. Nothing is built before you
 - **May change:** issues only, by commenting. It reads the code, it never changes it.
 - **Hands over to:** you, with `factory:needs-human`. After your Go, the
   [gatekeeper](gatekeeper.md) sends the topic to [spec](spec.md).
-- **Asks you:** always, for every topic (rule `product-go-no-go`), unless you turned
+- **Asks you:** always, for every topic (rule `product-go-no-go`), with two exceptions, both off by
+  default. With `decide_on_spec`, it does not ask about the topics you opened: you decide at the
+  spec gate (see [deciding on the spec](#deciding-on-the-spec)). The other: you turned
   `skip_for_owner_topics` on and the topic carries `owner:topic` added by you: then, when the
   size is S or M, the recommendation is Go, the brief has no question and no other rule applies,
   it sends the topic straight to spec (see [your own topics](#your-own-topics)). For a large
@@ -89,6 +91,25 @@ bot's login, so the check tells your act apart from a bot's for certain: if you 
 use one. With your own token, the forge records you as the author of whatever the bots do, so
 the check relies on the bots not adding the label outside the forge helper.
 
+## Deciding on the spec
+
+With `decide_on_spec: true` on the `product-go-no-go` rule, you take the product decision once, with
+the reviewed spec in front of you. The PO still posts its brief. It then runs
+`squad forge issue-opened-by-owner`, which says whether you opened the topic: the repo belongs to your
+personal account, the issue is open, you are its author, its body carries no mark of a bot, and it was
+opened after you turned the option on.
+
+When the answer is `yes` **and** the size is S, M or `L, not split`, the recommendation is Go, the
+brief has no question, no other rule applies and the PO has not already asked you about this topic, it
+moves the topic to `factory:ready-for-spec` without asking. Its brief ends with a
+`**Decision:** asked with the spec` line. In every other case it asks you at intake, as usual, and says
+which condition kept the question there. If your policy has the rule `untrusted-instructions`, it is
+judged first: when it applies, no spec is written before your Go.
+
+To say No-go before the spec gate, add both `factory:needs-human` and `human:no-go` to the issue. With
+`skip_for_owner_topics` on too, the PO checks who opened the topic first, then the `owner:topic` label.
+See [the policy](../configuration.md#deciding-on-the-spec) for the details and the limits.
+
 ## Large topics
 
 A topic that is a whole feature would live for hours against a moving `main`. So the PO sizes
@@ -137,7 +158,9 @@ ships the whole feature in one release, which also closes the original topic.
 ## Why it works this way
 
 This is the most important stop of the line: you only spend agents' time and your attention on
-topics you chose. The brief is written so you can decide in 30 seconds, from your phone.
+topics you chose. The brief is written so you can decide in 30 seconds, from your phone. With
+`decide_on_spec`, the stop moves to the spec gate for the topics you opened: a No-go there costs a
+spec, never code.
 
 ## Its instructions
 

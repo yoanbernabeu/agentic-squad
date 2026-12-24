@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/yoanbernabeu/agentic-squad/internal/deps"
@@ -373,7 +374,8 @@ func wrap(endpoint string, err error) error {
 	return err
 }
 
-func decide(e *forge.Env, repo, number string) error {
+// repoOwner is the login of the person the repo belongs to; a *no when it is not a person's.
+func repoOwner(e *forge.Env, repo string) (string, error) {
 	endpoint := "repos/" + repo
 	var login, kind string
 	err := func() error {
@@ -392,17 +394,21 @@ func decide(e *forge.Env, repo, number string) error {
 		return err
 	}()
 	if err != nil {
-		return wrap(endpoint, err)
+		return "", wrap(endpoint, err)
 	}
 	if kind != "User" {
-		return &no{"the repo's owner " + login + " is not a person's account (type " + kind + ")"}
+		return "", &no{"the repo's owner " + login + " is not a person's account (type " + kind + ")"}
 	}
+	return login, nil
+}
 
-	endpoint = "repos/" + repo + "/issues/" + number
+// ownersIssue reads an issue, and what else a check needs of it with more: a *no when it is a
+// pull request, is not open or has another author than login.
+func ownersIssue(e *forge.Env, repo, number, login string, more func(*pyjson.Object) error) error {
+	endpoint := "repos/" + repo + "/issues/" + number
 	var issue *pyjson.Object
 	var author, authorType, state string
-	var labelNames []string
-	err = func() error {
+	err := func() error {
 		var err error
 		if issue, err = apiObject(e, nil, endpoint); err != nil {
 			return err
@@ -420,6 +426,30 @@ func decide(e *forge.Env, repo, number string) error {
 		if state, err = field(issue, "state", "state"); err != nil {
 			return err
 		}
+		return more(issue)
+	}()
+	if err != nil {
+		return wrap(endpoint, err)
+	}
+	if issue.Has("pull_request") {
+		return &no{"#" + number + " is a pull request"}
+	}
+	if state != "open" {
+		return &no{"#" + number + " is not open (state " + state + ")"}
+	}
+	if author != login || authorType != "User" {
+		return &no{"#" + number + " was not opened by the owner " + login + " (author " + author + ", type " + authorType + ")"}
+	}
+	return nil
+}
+
+func decide(e *forge.Env, repo, number string) error {
+	login, err := repoOwner(e, repo)
+	if err != nil {
+		return err
+	}
+	var labelNames []string
+	err = ownersIssue(e, repo, number, login, func(issue *pyjson.Object) error {
 		labels, ok := issue.Get("labels").([]any)
 		if !ok {
 			return &ghError{"wrong shape: labels is missing or not a list"}
@@ -436,24 +466,15 @@ func decide(e *forge.Env, repo, number string) error {
 			labelNames = append(labelNames, name)
 		}
 		return nil
-	}()
+	})
 	if err != nil {
-		return wrap(endpoint, err)
-	}
-	if issue.Has("pull_request") {
-		return &no{"#" + number + " is a pull request"}
-	}
-	if state != "open" {
-		return &no{"#" + number + " is not open (state " + state + ")"}
-	}
-	if author != login || authorType != "User" {
-		return &no{"#" + number + " was not opened by the owner " + login + " (author " + author + ", type " + authorType + ")"}
+		return err
 	}
 	if !forge.Contains(labelNames, ownerLabel) {
 		return &no{"#" + number + " does not carry " + ownerLabel}
 	}
 
-	endpoint = "repos/" + repo + "/issues/" + number + "/events"
+	endpoint := "repos/" + repo + "/issues/" + number + "/events"
 	var last *pyjson.Object
 	var actorLogin, actorType string
 	err = func() error {
@@ -496,10 +517,14 @@ func decide(e *forge.Env, repo, number string) error {
 // OwnerTopic is issue-owner-topic: `yes` or `no` (exit 0), failing closed; exit 1 when anything
 // cannot be read.
 func OwnerTopic(e *forge.Env, repo, number string) int {
-	err := decide(e, repo, number)
+	return answer(e, "owner.py", decide(e, repo, number))
+}
+
+// answer prints `yes`, or `no` for a *no (exit 0); any other error is exit 1 with no answer.
+func answer(e *forge.Env, who string, err error) int {
 	out := "yes"
 	if err != nil {
-		e.Errf("owner.py: %s\n", pyjson.OneLine(err.Error()))
+		e.Errf("%s: %s\n", who, pyjson.OneLine(err.Error()))
 		if _, isNo := err.(*no); !isNo {
 			return 1
 		}
@@ -507,4 +532,55 @@ func OwnerTopic(e *forge.Env, repo, number string) int {
 	}
 	e.Outf("%s\n", out)
 	return 0
+}
+
+// --- issue-opened-by-owner ------------------------------------------------------------------
+
+func openedByOwner(e *forge.Env, repo, number string) error {
+	since, err := e.Since()
+	if err != nil {
+		return err
+	}
+	login, err := repoOwner(e, repo)
+	if err != nil {
+		return err
+	}
+	var body string
+	var app any
+	var created time.Time
+	err = ownersIssue(e, repo, number, login, func(issue *pyjson.Object) error {
+		if !issue.Has("body") {
+			return &ghError{"wrong shape: body is missing"}
+		}
+		var err error
+		if body, err = textOf(issue.Get("body"), "the body"); err != nil {
+			return err
+		}
+		at, err := field(issue, "created_at", "created_at")
+		if err != nil {
+			return err
+		}
+		var ok bool
+		if created, ok = forge.ParseCreated(at); !ok {
+			return &ghError{"wrong shape: created_at is not a time"}
+		}
+		app = issue.Get("performed_via_github_app")
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if app != nil {
+		return &no{"#" + number + " was opened through an app, not by the owner in person"}
+	}
+	if reason := forge.NotOwnersOwn(number, body, created, since); reason != "" {
+		return &no{reason}
+	}
+	return nil
+}
+
+// OpenedByOwner is issue-opened-by-owner: `yes` or `no` (exit 0), exit 1 when anything cannot be
+// read.
+func OpenedByOwner(e *forge.Env, repo, number string) int {
+	return answer(e, "forge: issue-opened-by-owner", openedByOwner(e, repo, number))
 }

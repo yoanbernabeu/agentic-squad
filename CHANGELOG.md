@@ -3,6 +3,25 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Added
+- You can decide on the reviewed spec instead of the brief. With `decide_on_spec: true` on the
+  policy's `product-go-no-go` rule, the PO sends the topics you opened yourself to spec without asking,
+  and the gatekeeper always asks you at the spec gate, before any test or code is written. Your Go
+  holds for the exact spec you were shown. Off by default; topics opened before you turn it on are
+  still asked about at intake. See
+  [the policy](docs/configuration.md#deciding-on-the-spec).
+  ([#114](https://github.com/yoanbernabeu/agentic-squad/issues/114))
+- `squad forge issue-opened-by-owner` says whether the owner opened a topic in person, on GitHub and
+  GitLab. ([#114](https://github.com/yoanbernabeu/agentic-squad/issues/114))
+
+### Changed
+- Every issue the bots open carries a hidden line in its body, `<!-- factory:opened-by-bot -->`, with
+  the option on or off, and an edit of the body by a bot keeps it. On GitHub, a body file that cannot
+  be read, or is not UTF-8, now stops `issue-create` and `issue-body` before any call, as on GitLab.
+  ([#114](https://github.com/yoanbernabeu/agentic-squad/issues/114))
+
 ## [0.35.0] - 2026-12-24
 
 ### Changed
