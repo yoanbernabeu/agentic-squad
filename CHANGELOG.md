@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-24
+
 ### Added
 - A dispute between bots no longer always waits for you. With `arbitrate: true` on the policy's
   `disagreement` or `dev-attempts` rule, the gatekeeper settles a dispute among tests, dev and review
