@@ -54,6 +54,8 @@ jobs:
             exit 1
           fi
           specs=$(yq '.paths.specs // "specs/"' /tmp/project.yaml)
+          # An empty folder would put every path in the spec lane: it means the default.
+          [ -n "$specs" ] || specs=specs/
           protected=$(yq '(.paths.protected // [".github/", ".factory/"]) | join("|")' /tmp/project.yaml)
           esc() { printf '%s' "$1" | sed 's/[.[\*^$()+?{}]/\\&/g'; }
           s=$(esc "$specs"); p=$(esc "$protected"); p=${p//\\|/|}
