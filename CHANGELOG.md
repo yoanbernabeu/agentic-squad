@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.32.0] - 2026-12-24
 
 ### Added
 - The squad's web board works on GitLab, on gitlab.com or on a self-hosted instance: the same
