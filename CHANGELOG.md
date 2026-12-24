@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-24
+
 ### Added
 - A protected file that your approved spec plans, such as a CI workflow, no longer stops the topic
   several times. With `planned_protected_changes: true` on the policy's `guard-violation` rule, the spec
