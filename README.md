@@ -73,7 +73,7 @@ installs a pinned `glab` on the server (`install/glab-install.sh`) and signs it 
 
 Either way: role Developer, scopes `api` and `write_repository`, an expiry date. The token is
 typed on the server, never shown. The guard runs as a GitLab CI job. The web board works on GitLab
-too; the Orca panel does not yet. Every step and every difference:
+too, and so does the Orca panel. Every step and every difference:
 [`docs/manual-setup.md#on-gitlab`](docs/manual-setup.md#on-gitlab).
 
 ## Configure your squad

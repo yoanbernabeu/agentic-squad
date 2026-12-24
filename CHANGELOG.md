@@ -5,6 +5,14 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- The Orca panel, its status bar count and its notifications work on GitLab, on gitlab.com or on a
+  self-hosted instance: paste the project's address in the panel. It reads the project with the `glab`
+  signed in on your computer, and shows it when the `forge` key of its `.factory/project.yaml` names
+  the same instance. Update the plugin with `orca plugin update local.squad-board` (0.4.0). See
+  [Squad board, On GitLab](docs/squad-board.md#on-gitlab). Experimental, as the rest of the board.
+  ([#104](https://github.com/yoanbernabeu/agentic-squad/issues/104))
+
 ## [0.32.1] - 2026-12-24
 
 ### Changed

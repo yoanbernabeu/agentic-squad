@@ -30,8 +30,11 @@ The same board also runs as a read-only web page served by the squad's server, f
 [the docs page](../docs/squad-board.md#on-your-phone-the-web-board).
 
 The web board also reads a GitLab project, with the server's `glab` (`src/glab.ts`): `src/gitlab.ts`
-turns GitLab's answers into the shape of GitHub's, so both forges make the same board. The panel
-reads GitHub only.
+turns GitLab's answers into the shape of GitHub's, so both forges make the same board.
+
+The Orca panel works on GitLab too: paste the address of the project instead of `owner/name`. It reads
+the project with the `glab` signed in on your computer (`glab auth login --hostname <host>`). See
+[the docs page](../docs/squad-board.md#on-gitlab).
 
 ## How it works
 
@@ -45,6 +48,11 @@ to see and when you last looked.
 
 The worker runs on your computer, not on the squad's server: it does not use the bots' token.
 `gh` must be installed and signed in (`gh auth login`) with an account that can see the repo.
+
+For a GitLab project, `src/address.ts` reads the address, and the worker looks for the instance and
+the project it names, reads them with `glab` through `src/gitlab.ts`, and checks that the `forge` key
+of `.factory/project.yaml` names that instance. A read is many calls, so only one runs at a time and
+the requests share it.
 
 ## Install it
 
@@ -61,7 +69,7 @@ each save.
 
 ```sh
 orca plugin validate .
-orca plugin test .                    # src/*.test.ts: the board, the view, the worker
+orca plugin test .                    # src/*.test.ts: the board, the view, the worker, GitLab
 npx -p typescript@5 tsc -p . --noEmit # types, after `orca plugin types .`
 orca plugin shot local.squad-board --panel squad-board --width 420
 ```
