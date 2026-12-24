@@ -13,6 +13,45 @@ from its first release.
   `templates/.gitlab/factory-guard.gitlab-ci.yml` into `.gitlab/`).
   ([#102](https://github.com/yoanbernabeu/agentic-squad/issues/102))
 
+## [0.32.1] - 2026-12-24
+
+### Changed
+- The install needs no Python: new servers no longer get `python3` and `python3-yaml` from the
+  bootstrap. If your project needs Python (native Node.js modules built by `node-gyp`, for
+  example), run the bootstrap with `EXTRA_APT="python3"`. `glab-login.sh` checks the token with
+  `jq`, with the same advice as before.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+- The bootstrap's default model is the profile template's, `claude-opus-5-6` (it was
+  `claude-opus-5-5`).
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+
+### Fixed
+- The install skill and the manual setup fetch the `squad` binary before the render, and stop
+  before anything is shipped when the kit is not on a release: only a release has a binary for the
+  server.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+- The hand edit of `taken.json` in the
+  [troubleshooting guide](docs/troubleshooting.md) works without Python, and leaves the file as it
+  was when anything goes wrong.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+
+### Upgrading
+- Python stays on servers already installed: nothing removes it.
+- On a GitLab squad, run `glab-install.sh` again, as root, from the updated kit: it puts the new
+  `glab-login.sh` in place in the `orca` user's home.
+- Running the bootstrap again without `SQUAD_MODEL` sets the server's default model to
+  `claude-opus-5-6`. Pass `SQUAD_MODEL=<model>` to keep another one.
+
+## [0.32.0] - 2026-12-24
+
+### Added
+- The squad's web board works on GitLab, on gitlab.com or on a self-hosted instance: the same
+  `squad/board-web.sh install`, read-only, with the server's `glab` and the squad's `forge.json`,
+  and nothing more to set. The Orca panel still reads GitHub only. Nothing changes for a GitHub
+  squad, except that `board-web.sh` now stops on a `forge.json` it cannot use, and leaves the
+  installed board as it was. See [On GitLab](docs/squad-board.md#on-gitlab).
+  ([#47](https://github.com/yoanbernabeu/agentic-squad/issues/47))
+
 ## [0.31.0] - 2026-12-24
 
 ### Added

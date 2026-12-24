@@ -1,23 +1,26 @@
 // The squad board on the web: the plugin's board, served read-only over HTTP to the tailnet only,
 // pushed live with server-sent events. Runs on the squad's server (squad/board-web.sh installs
-// it) and reads GitHub with the `gh` signed in there, like the plugin's worker on a computer.
+// it) and reads GitHub with the `gh` signed in there, like the plugin's worker on a computer, or a
+// GitLab project with its `glab` (web/gitlab.ts).
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { join, normalize } from 'node:path'
-import { buildBoard, isRepo, trackMoves, type GhAnswer, type Moves, type Positions } from '../src/board'
+import { buildBoard, trackMoves, type Board, type GhAnswer, type Moves, type Positions } from '../src/board'
 import { QUERY } from '../src/worker'
+import type { BoardAnswer } from '../src/protocol'
+import { answerOf, failure, gitlabBoard, oneAtATime, settings } from './gitlab'
 import { fromTailnet } from './tailnet'
 
-const repo = process.env.BOARD_REPO ?? ''
+const source = settings(process.env)
+if ('exit' in source) { console.error(source.message); process.exit(source.exit) }
+const { repo, forge } = source
 const host = process.env.BOARD_HOST ?? '127.0.0.1'
 const port = Number(process.env.BOARD_PORT ?? 8787)
 const pollMs = Number(process.env.BOARD_POLL_MS ?? 30_000)
 const root = process.env.BOARD_ROOT ?? process.cwd()
-if (!isRepo(repo)) { console.error('Set BOARD_REPO=owner/name'); process.exit(2) }
 
-type Answer = Record<string, unknown>
-let answer: Answer = { state: 'error', repo, message: 'Reading the line…' }
+let answer: BoardAnswer = failure(source, 'Reading the line…')
 let shownKey = ''
 let positions: Positions | null = null
 let moves: Moves = {}
@@ -30,20 +33,23 @@ function gh(args: string[]): Promise<string> {
     (e, out, err) => (e ? ko(new Error(String(err || e.message).trim())) : ok(out))))
 }
 
+async function readGitHub(now: number): Promise<Board> {
+  const [owner, name] = repo.split('/')
+  const out = await gh(['api', 'graphql', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `support=${supportLabel}`])
+  const built = buildBoard(repo, JSON.parse(out) as GhAnswer, now)
+  supportLabel = built.supportLabel
+  return built
+}
+
 async function read(): Promise<void> {
   const now = Date.now()
-  const [owner, name] = repo.split('/')
-  try {
-    const out = await gh(['api', 'graphql', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `support=${supportLabel}`])
-    const built = buildBoard(repo, JSON.parse(out) as GhAnswer, now)
-    supportLabel = built.supportLabel
+  answer = await answerOf(source, async () => {
+    const built = await (forge ? gitlabBoard(repo, forge, now) : readGitHub(now))
     const t = trackMoves(built, positions, moves, now)
     positions = t.positions; moves = t.moves
-    answer = { state: 'ok', ...built }
-  } catch (e) {
-    answer = { state: 'error', repo, message: (e as Error).message.split('\n')[0].slice(0, 200) }
-  }
-  const { fetchedAt: _f, ...rest } = answer as Answer & { fetchedAt?: number }
+    return built
+  })
+  const { fetchedAt: _f, ...rest } = answer as BoardAnswer & { fetchedAt?: number }
   const key = JSON.stringify(rest)
   if (key !== shownKey) {
     shownKey = key
@@ -75,5 +81,6 @@ createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': TYPES[ext] ?? 'application/octet-stream' }).end(readFileSync(file))
 }).listen(port, host, () => console.log(`Squad board for ${repo} on http://${host}:${port}/`))
 
-void read()
-setInterval(() => void read(), pollMs)
+const tick = forge ? oneAtATime(read) : read
+void tick()
+setInterval(() => void tick(), pollMs)

@@ -3,7 +3,7 @@
 // no bot picks up shown one by one). Links open in the browser through Orca, on a click. What the person chose
 // is kept in the plugin's storage, with the time of their last visit, to mark what moved since.
 import type { BoardAnswer } from './protocol'
-import { DEFAULT_UI, render, type Ui } from './view'
+import { DEFAULT_UI, openableUrl, render, type Ui } from './view'
 
 const UI = 'ui'
 const SEEN = 'seenAt'
@@ -97,7 +97,8 @@ root.addEventListener('click', (event) => {
   if (anchor) {
     event.preventDefault()
     const url = anchor.getAttribute('href') ?? ''
-    if (url.startsWith('https://github.com/')) void orca.shell?.openExternal(url)
+    const forge = answer && answer.state !== 'no-repo' ? answer.forge : undefined
+    if (openableUrl(url, forge)) void orca.shell?.openExternal(url)
     return
   }
   if (el('[data-refresh]')) void load(true)

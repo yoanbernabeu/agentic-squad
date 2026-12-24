@@ -29,6 +29,10 @@ The same board also runs as a read-only web page served by the squad's server, f
 `web/` (its server and page), installed by `squad/board-web.sh`. See
 [the docs page](../docs/squad-board.md#on-your-phone-the-web-board).
 
+The web board also reads a GitLab project, with the server's `glab` (`src/glab.ts`): `src/gitlab.ts`
+turns GitLab's answers into the shape of GitHub's, so both forges make the same board. The panel
+reads GitHub only.
+
 ## How it works
 
 The panel (`src/panel.html`, drawn by `src/view.ts`) asks the plugin's worker (`src/worker.ts`).

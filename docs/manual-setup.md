@@ -34,6 +34,8 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 
 The bootstrap always installs yq v4 (mikefarah), pinned and checksum-checked, at `/usr/local/bin/yq`. Do not add `EXTRA_APT=yq` for it: apt's `yq` is a different tool (kislyuk/yq) that fails with `jq: Unknown option -o=json`.
 
+The bootstrap installs no Python: the squad does not need it. If your project does (native Node.js modules built by `node-gyp`, for example), add `EXTRA_APT="python3"` to the command of 3.2. A server that is already installed keeps its own Python: running the bootstrap again does not remove it.
+
 ## 4. Pair your Orca with the server
 
 | # | | Step |
@@ -95,8 +97,8 @@ fine-grained token also keeps read-only access to all public repositories.
 
 | # | | Step |
 |---|---|---|
-| 6.1 | 🤖 | From the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
-| 6.1b | 🤖 | Only when the kit's `HEAD` is a release tag (`git describe --tags --exact-match HEAD` prints `vX.Y.Z`): `sudo -iu orca bash -lc 'echo vX.Y.Z > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'`. It fetches that release's `squad` binary for the server, checked against its `SHA256SUMS`, into `~/agentic-squad/bin/squad`; the render copies it into the squad's home and `forge.py` hands its calls over to it. Skipped, or with a release that has no binary, the forge helper runs on Python. |
+| 6.1 | 🤖 | In your kit clone, run `git describe --tags --exact-match HEAD`. If it prints no `vX.Y.Z`, **stop** before anything is shipped: only a release has a `squad` binary for the server. Check out the latest release with `git checkout "$(git describe --tags --abbrev=0)"`, then start this step again. Once it prints a `vX.Y.Z`, ship the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
+| 6.1b | 🤖 | `sudo -iu orca bash -lc 'echo vX.Y.Z > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'`, with the `vX.Y.Z` printed in 6.1. It fetches that release's `squad` binary for the server, checked against its `SHA256SUMS`, into `~/agentic-squad/bin/squad`; the render copies it into the squad's home. If `squad-binary.sh` exits non-zero, stop: the kit cannot run without the binary. |
 | 6.2 | 🤖 | `sudo -iu orca bash -lc 'mkdir -p ~/projects && git clone https://github.com/<repo>.git ~/projects/<repo-name> && orca-ide repo add --path ~/projects/<repo-name>'` |
 | 6.3 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>`: renders the squad into `~/.squad/`, or `~/.squad-<bot_prefix>/` with a `bot_prefix`, and prints the foreman's name (`foreman`, or `<bot_prefix>-foreman`). Its last line is the next command: `Next: SQUAD_HOME=<home> /home/orca/agentic-squad/squad/apply.sh`. |
 | 6.4 | 🤖 | `sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/agents.sh check`: every agent the profile names (`agent`, and `roles` if set) is installed and signed in. On a ❌ line, install or sign in that agent first: the kit installs only Claude. |
@@ -191,7 +193,8 @@ turn on "Pipelines must succeed" in the project's merge request settings.
 
 ### What differs from GitHub
 
-- The squad board (the Orca panel and the web board) is GitHub only for now (#47).
+- The web board works on GitLab, read with the server's `glab`; the Orca panel does not yet: see
+  [Squad board, On GitLab](squad-board.md#on-gitlab).
 - The "Stale locks" automation fails on GitLab: its check runs on GitHub only. Release a stuck
   lock by hand (see [troubleshooting](troubleshooting.md#a-topic-keeps-factoryin-progress-and-no-bot-works-on-it)).
 - Merge requests from forks are not supported: the bots work on branches of the project.

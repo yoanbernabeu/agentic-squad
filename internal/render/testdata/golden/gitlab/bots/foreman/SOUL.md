@@ -49,7 +49,7 @@ If the sync fails after an update, tell Alex and give the backup's path: moving 
 
 ## The web board ("web board")
 
-The squad board of the Orca plugin, also served by this server as a web page, read-only, to Alex's tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads GitHub with this server's `gh`, the squad's own account.
+The squad board of the Orca plugin, also served by this server as a web page, read-only, to Alex's tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads GitLab with this server's `glab`, the squad's own account.
 
 - Offer it in plain words, and on Alex's Go: `SQUAD_HOME=/home/orca/.squad /home/orca/agentic-squad/squad/board-web.sh install`. Give the address it prints (`http://<tailscale-ip>:<port>/board/`): Alex opens it on any device signed in to their tailnet, and can add it to the phone's home screen.
 - It needs Node.js on the server: if the script says it is missing, tell Alex to run `install/bootstrap.sh` again as root with `NODE_MAJOR=24`.

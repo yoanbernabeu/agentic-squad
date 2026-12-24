@@ -259,7 +259,7 @@ func TestGuardrailChecksUseNoNetworkAndNoGit(t *testing.T) {
 // step 3 it pins install/bootstrap.sh alone: squad/comments.py and tests/squads_apart.sh went,
 // and their lines with them (the trusted-comments filter is checked by name below, on
 // `squad forge comments`).
-var pins = [][2]string{{"install/bootstrap.sh", "df35f38a"}}
+var pins = [][2]string{{"install/bootstrap.sh", "f5c96722"}}
 
 // pinFindings is what does not hold in kit's tests/fixtures/files.sha256: one sha256sum line per
 // pin, in order, with today's hashes, and each file still has its hash.
@@ -318,7 +318,7 @@ func TestFilesSha256Controls(t *testing.T) {
 		t.Errorf("a changed bootstrap.sh gives %q, expected %q", bad, want)
 	}
 	refresh(t, c) // the refresh puts the pin back in step
-	if bad := pinFindings(c); len(bad) != 1 || !strings.Contains(bad[0], "expected the hash df35f38a... of install/bootstrap.sh") {
+	if bad := pinFindings(c); len(bad) != 1 || !strings.Contains(bad[0], "expected the hash f5c96722... of install/bootstrap.sh") {
 		t.Errorf("after a refresh, the changed hash of bootstrap.sh is not named: %q", bad)
 	}
 	m := filepath.Join(c, "tests", "fixtures", "files.sha256")
@@ -347,7 +347,7 @@ func TestFilesSha256Controls(t *testing.T) {
 // from the manifest.
 func TestNoTestHoldsAPinnedHash(t *testing.T) {
 	kit := kitDir(t)
-	whole := regexp.MustCompile(`(df35f38a|a6018959|daec9f71)[0-9a-f]{56}`)
+	whole := regexp.MustCompile(`(f5c96722|a6018959|daec9f71)[0-9a-f]{56}`)
 	var bad []string
 	for _, pat := range []string{"tests/*.sh", "internal/*/*_test.go", "internal/*/*/*_test.go", "cmd/*/*_test.go"} {
 		files, _ := filepath.Glob(filepath.Join(kit, pat))
