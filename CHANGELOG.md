@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-24
+
 ### Added
 - You can decide on the reviewed spec instead of the brief. With `decide_on_spec: true` on the
   policy's `product-go-no-go` rule, the PO sends the topics you opened yourself to spec without asking,
