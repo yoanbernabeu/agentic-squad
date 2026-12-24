@@ -3,6 +3,16 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Changed
+- Your release Go holds when the topic's changelog entry is unchanged and only its surroundings
+  moved, for example because another topic shipped first: you are no longer asked again for it. It
+  works for a `CHANGELOG.md` at the root of the repo with `## [Unreleased]` and `## [x.y.z]`
+  headings; any other changelog is compared as before. You are asked again when the entry changed,
+  or when it landed under a version already released. See [review](docs/bots/review.md#what-it-does).
+  ([#111](https://github.com/yoanbernabeu/agentic-squad/issues/111))
+
 ## [0.34.1] - 2026-12-24
 
 ### Fixed
