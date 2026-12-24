@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.32.2] - 2026-12-24
 
 ### Security
 - `factory-guard` reads an empty `paths.specs` (`specs: ""`) as the default `specs/`, as render
