@@ -28,7 +28,9 @@ At a checkpoint, it looks at where the topic stands:
   review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
   and records the commit you approve. After an update from `main`, your Go holds without a new
   question when review's "Release Go check" shows that only `main` came in and CI is green;
-  otherwise it asks you again, naming what differs.
+  otherwise it asks you again, naming what differs. With CI green, your Go also holds when the
+  topic's entry in `CHANGELOG.md` is unchanged, still under `## [Unreleased]`, and only its
+  surroundings moved.
 
 When it asks, it names the rule that applies and the decision expected, in one sentence.
 
