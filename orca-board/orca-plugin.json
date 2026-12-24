@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "squad-board",
   "name": "Squad board (experimental)",
-  "version": "0.3.0",
-  "description": "Very experimental. A board of your agentic-squad topics, station by station, with those waiting for you lit where they stopped, and the issues no bot picks up. Reads the repo with the GitHub CLI signed in on this computer; on a click, adds the label that brings an issue in. Says in the status bar, and in a notification, when a topic waits for you.",
+  "version": "0.4.0",
+  "description": "Very experimental. A board of your agentic-squad topics, station by station, with those waiting for you lit where they stopped, and the issues no bot picks up. Reads the repo with the GitHub CLI, or a GitLab project with the GitLab CLI, signed in on this computer; on a click, adds the label that brings an issue in. Says in the status bar, and in a notification, when a topic waits for you.",
   "engines": {
     "orca": ">=1.4.248"
   },

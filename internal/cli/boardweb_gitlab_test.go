@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,6 +15,9 @@ import (
 // home's forge.json, and what the board's sources, the docs and the install skill say. Offline:
 // glab is a stub that logs its calls, and no test expects one. The board's own behaviour is
 // tested in orca-board/src/*.test.ts.
+//
+// The Orca panel on GitLab (specs/104-orca-panel-gitlab.md) is at the end: its manifest, the
+// timeout of its requests, and what the docs say of it.
 
 const (
 	gitlabInstance  = "https://gitlab.example.com:8443/gitlab"
@@ -434,8 +439,6 @@ var (
 	clauseEnd    = regexp.MustCompile(`(?i)[.;:,](?: |$)| \(|\b(?:but|while|whereas|panel)\b`)
 	boardLimit   = regexp.MustCompile(`(?i)GitHub[- ]only|\bonly (?:\w+ )?(?:on|for|with) GitHub|\bnot\b|n't\b|\bcannot\b|\bunavailable\b`)
 	boardWorks   = regexp.MustCompile(`(?i)\b(?:works?|runs?|available|reads?)\b`)
-	panelLimit   = regexp.MustCompile(`(?i)\bpanel\b[^.;]*(?:\bnot\b|n't\b|\bonly\b)|(?:\bnot\b|\bonly\b)[^.;]*\bpanel\b`)
-	panelOnlyGH  = regexp.MustCompile(`(?i)\bpanel\b[^.;]*(?:GitHub[- ]only|\bonly (?:\w+ )?(?:on |for |with )?GitHub)|(?:GitHub[- ]only|\bonly (?:\w+ )?(?:on |for |with )?GitHub)[^.;]*\bpanel\b`)
 )
 
 // boardClaims reads what a text says of the web board and of the whole squad board: whether it
@@ -488,12 +491,6 @@ func TestBoardGitLabDocs(t *testing.T) {
 			{"the notifications", `(?i)\bnotifications?\b`},
 			{"still experimental", `(?i)\bexperimental\b`},
 		})
-		if !panelOnlyGH.MatchString(text) {
-			t.Errorf("the section On GitLab does not say that the Orca panel is GitHub only for now")
-		}
-		if !strings.Contains(raw, "https://github.com/yoanbernabeu/agentic-squad/issues/104") {
-			t.Errorf("the section On GitLab does not link issue 104")
-		}
 	})
 	t.Run("AC19 — squad-board.md keeps its GitHub text", func(t *testing.T) {
 		text := prose(kitText(t, doc))
@@ -516,14 +513,12 @@ func TestBoardGitLabDocs(t *testing.T) {
 		{"docs/quick-start.md", "## On GitLab"},
 		{"README.md", "## On GitLab"},
 	} {
-		t.Run("AC20 — "+c.path+" says that the web board works on GitLab and the Orca panel not yet", func(t *testing.T) {
+		t.Run("AC20 — "+c.path+" says that the web board and the Orca panel work on GitLab", func(t *testing.T) {
 			raw := section(t, c.path, c.heading)
 			if works, _ := boardClaims(raw); !works {
 				t.Errorf("%q does not say that the web board works on GitLab", c.heading)
 			}
-			if !panelLimit.MatchString(prose(raw)) {
-				t.Errorf("%q does not say that the Orca panel does not work on GitLab yet", c.heading)
-			}
+			wantPanelWorks(t, c.path, c.heading+"\n\n"+raw)
 			if _, limited := boardClaims(kitText(t, c.path)); len(limited) != 0 {
 				t.Errorf("%s still says that the board is GitHub only or not available: %q", c.path, limited)
 			}
@@ -587,9 +582,7 @@ func TestBoardGitLabInstallSkill(t *testing.T) {
 			{"the server's glab", `\bglab\b`},
 			{"step 5", `(?i)\bstep 5\b`},
 		})
-		if !panelOnlyGH.MatchString(text) {
-			t.Errorf("the GitLab part of step 8 does not say that the Orca panel is GitHub only for now")
-		}
+		wantPanelWorks(t, "the GitLab part of step 8", raw)
 	})
 	t.Run("AC21 — the GitHub text of step 8 is word for word the one of main at 2ac27c1", func(t *testing.T) {
 		got, _ := step8(t)
@@ -638,4 +631,487 @@ func TestBoardGitLabChangedFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// claim is a sentence, or a part of one, that speaks of the Orca panel. onGitLab: it names GitLab,
+// or a title above it does; near: GitLab is named earlier in its paragraph only; panel: it is about
+// the panel itself, by name or as "it".
+type claim struct {
+	text                  string
+	onGitLab, near, panel bool
+}
+
+var (
+	panelSubject = regexp.MustCompile(`(?i)\b(?:panel|plugin|status[- ]bar|notifications?)\b`)
+	panelWord    = regexp.MustCompile(`(?i)\bpanel\b`)
+	gitlabWord   = regexp.MustCompile(`(?i)\bGitLab\b`)
+	sentenceEnd  = regexp.MustCompile(`[.!?][)"']*(?: |$)|;|(?i:\b(?:but|while|whereas|though|although)\b)`)
+	// sameSubject starts a part that goes on about the panel without naming it.
+	sameSubject = regexp.MustCompile(`(?i)^(?:it|they|this|only|not|does|do|is|are|cannot|on|for)\b`)
+	webSubject  = regexp.MustCompile(`(?i)\bweb (?:board|page|server)\b`)
+	blockStart  = regexp.MustCompile(`^\s*(?:[-*+] |\d+[.)] |\||#+ |>?\s*$)`)
+	heading     = regexp.MustCompile(`^#+ `)
+	tag         = regexp.MustCompile(`<[^<>]*>`)
+	lineComment = regexp.MustCompile(`^\s*(?://|/?\*+/?|#)\s?`)
+)
+
+// blocks cuts a file into its paragraphs, bullets, table rows and headings. In a source, a run of
+// comment lines is a paragraph and each line of code is a block of its own.
+func blocks(path, text string) []string {
+	source := false
+	switch filepath.Ext(path) {
+	case ".ts", ".mjs", ".js", ".css", ".py", ".json":
+		source = true
+	}
+	var out []string
+	open := false
+	for _, l := range strings.Split(text, "\n") {
+		if source {
+			if m := lineComment.FindString(l); m != "" {
+				l = l[len(m):]
+			} else {
+				out, open = append(out, l), false
+				continue
+			}
+		}
+		if !open || blockStart.MatchString(l) {
+			out = append(out, l)
+		} else {
+			out[len(out)-1] += "\n" + l
+		}
+		open = strings.TrimSpace(l) != "" && !heading.MatchString(l)
+	}
+	return out
+}
+
+// panelClaims is what a file says of the Orca panel, its status bar and its notifications.
+func panelClaims(path, text string) []claim {
+	var out []claim
+	title, level, titled := false, 0, false // titled: the title just above names the panel
+	for _, b := range blocks(path, text) {
+		words := prose(tag.ReplaceAllString(b, " "))
+		if words == "" {
+			continue
+		}
+		if m := heading.FindString(b); m != "" {
+			if named := gitlabWord.MatchString(words); named || len(m) <= level {
+				title, level = named, len(m)
+			}
+			titled = panelWord.MatchString(words)
+			if !titled {
+				continue
+			}
+		}
+		near, panel, itself := false, titled, titled
+		for _, part := range sentences(words) {
+			named := gitlabWord.MatchString(part)
+			if panelSubject.MatchString(part) || panel && sameSubject.MatchString(part) && !webSubject.MatchString(part) {
+				itself = panelWord.MatchString(part) || panel && itself
+				out = append(out, claim{part, named || title, near, itself})
+				panel = true
+			} else {
+				panel, itself = false, false
+			}
+			near = near || named
+		}
+		titled = titled && heading.MatchString(b)
+	}
+	return out
+}
+
+func sentences(text string) []string {
+	var out []string
+	from := 0
+	for _, end := range append(sentenceEnd.FindAllStringIndex(text, -1), []int{len(text), len(text)}) {
+		if s := strings.TrimSpace(text[from:end[0]]); s != "" {
+			out = append(out, s)
+		}
+		from = end[1]
+	}
+	return out
+}
+
+const (
+	negation = `(?:\bnot|n't|\bcannot|\bnever)\b`
+	supports = `(?:work|support|read|run|follow|show|know|speak|handle|cover|available|possible|compatible)\w*`
+)
+
+var (
+	// aCondition, before a refusal, makes it a case: "when the panel cannot read it".
+	aCondition = regexp.MustCompile(`(?i)\b(?:when|if|whenever|why|unless|until|as long as|says?|tells?)\b[^,]*$`)
+	// notGitHubOnly says the opposite of a limit.
+	notGitHubOnly = regexp.MustCompile(`(?i)(?:\bnot|n't|\bno longer)\b(?: longer| just)? (?:(?:limited|restricted) to GitHub|only (?:\w+ ){0,2}GitHub|GitHub[- ]only)\b`)
+	gitHubOnly    = regexp.MustCompile(`(?i)\bGitHub(?:'s)?(?:[- ](?:repos?|repositories|projects?|squads?))?[- ](?:only|alone)\b(?: (\w+))?`)
+	onlyGitHub    = regexp.MustCompile(`(?i)\bonly (?:\w+ ){0,3}GitHub\b(?:'s)?(?: (\w+))?`)
+	gitHubLimit   = regexp.MustCompile(`(?i)\b(?:limited|restricted) to GitHub\b|\bGitHub is (?:still |currently )?the only\b`)
+	noGitLab      = regexp.MustCompile(`(?i)` + negation + `(?: \w+){0,2}? ` + supports + `(?: \w+){0,4} GitLab\b(.*)`)
+	ignoresGitLab = regexp.MustCompile(`(?i)\b(?:ignores|lacks|has no|without) (?:\w+ )?GitLab\b|\bno GitLab support\b`)
+	// notYet is a refusal with nothing after it: "the panel does not yet".
+	notYet     = regexp.MustCompile(`(?i)` + negation + `(?: (?:yet|either|for|now|today|there|so|far|on|it|` + supports + `))*(?:$|[,:)])`)
+	notInPanel = regexp.MustCompile(`(?i)\bGitLab\b[^,:]*` + negation + `(?: \w+){0,2}? ` + supports + `(?: yet)? (?:by|in|from|for|with|on) (?:the |its )?(?:Orca )?panel\b`)
+	notReady   = regexp.MustCompile(`(?i)\b(?:unavailable|unsupported)\b|\b(?:comes?|coming|arrives?) (?:\w+ )?(?:later|soon)\b|\b(?:is|are) (?:still )?(?:planned|to come)\b`)
+	// aDetail follows a refusal that is about how, or about one project, not about GitLab.
+	aDetail = regexp.MustCompile(`(?i)^(?: projects?| instances?)? (?:whose|that|which|without|when|if|unless|with|through|from|on|under|outside)\b`)
+	// webOnly limits the panel without naming it.
+	webOnly = regexp.MustCompile(`(?i)\bonly the web board (?:works?|runs?|reads?|supports?|follows?|is)\b|\bweb board only\b|\b(?:no|without the|not the) (?:Orca )?panel\b`)
+	works   = regexp.MustCompile(`(?i)\b(?:works?|runs?|reads?|follows?|shows?|supports?|available)\b|\bgoes for\b|\b(?:so|as) (?:does|do|is)\b|\b(?:does|do|is) (?:too|as well|so)\b`)
+	tooWord = regexp.MustCompile(`(?i)\b(?:too|also|as well|both|same|so does|as does|so do|as do)\b`)
+)
+
+// limited says whether a claim limits the panel to GitHub, or says it does not work on GitLab.
+func (c claim) limited() bool {
+	text := notGitHubOnly.ReplaceAllString(c.text, "on both")
+	for _, m := range gitHubOnly.FindAllStringSubmatch(text, -1) {
+		switch strings.ToLower(m[1]) {
+		case "needs", "need", "the", "a", "if", "when", "has":
+		default:
+			return true
+		}
+	}
+	for _, m := range onlyGitHub.FindAllStringSubmatch(text, -1) {
+		switch strings.ToLower(m[1]) {
+		case "cli", "token", "account":
+		default:
+			return true
+		}
+	}
+	if gitHubLimit.MatchString(text) || ignoresGitLab.MatchString(text) || notInPanel.MatchString(text) {
+		return true
+	}
+	conditional := func(at int) bool { return aCondition.MatchString(text[:at]) }
+	if m := noGitLab.FindStringSubmatchIndex(text); m != nil && !conditional(m[0]) && !aDetail.MatchString(text[m[2]:m[3]]) {
+		return true
+	}
+	if !c.onGitLab && !c.near {
+		return false
+	}
+	if m := notYet.FindStringIndex(text); m != nil && !conditional(m[0]) {
+		return true
+	}
+	return notReady.MatchString(text)
+}
+
+// panelLimits is each sentence of a file that says that the panel is GitHub only, or that it does
+// not work on GitLab.
+func panelLimits(path, text string) []string {
+	var out []string
+	for _, c := range panelClaims(path, text) {
+		if c.limited() {
+			out = append(out, c.text)
+		}
+	}
+	for _, b := range blocks(path, text) {
+		words := prose(tag.ReplaceAllString(b, " "))
+		if !gitlabWord.MatchString(words) {
+			continue
+		}
+		for _, part := range sentences(words) {
+			if webOnly.MatchString(part) {
+				out = append(out, part)
+			}
+		}
+	}
+	return out
+}
+
+// panelWorks says whether a Markdown text says that the panel works on GitLab.
+func panelWorks(text string) bool {
+	for _, c := range panelClaims("x.md", text) {
+		if c.panel && works.MatchString(c.text) && !c.limited() &&
+			(gitlabWord.MatchString(c.text) || (c.onGitLab || c.near) && tooWord.MatchString(c.text)) {
+			return true
+		}
+	}
+	return false
+}
+
+func wantPanelWorks(t *testing.T, name, text string) {
+	t.Helper()
+	if !panelWorks(text) {
+		t.Errorf("%s does not say that the Orca panel works on GitLab", name)
+	}
+	for _, l := range panelLimits("x.md", text) {
+		t.Errorf("%s still limits the Orca panel: %q", name, l)
+	}
+}
+
+// The checks below read free wording: this holds what they must take, and what they must refuse.
+func TestOrcaPanelWordingReader(t *testing.T) {
+	const at = "## On GitLab\n\n"
+	for _, text := range []string{
+		"The web board works on GitLab too, and so does the Orca panel.",
+		"The web board and the Orca panel both work on GitLab.",
+		"The web board works on GitLab too; the Orca panel does too.",
+		"The squad board works on GitLab: the web board with the server's `glab`, the Orca panel with yours.",
+		"The Orca panel also follows a GitLab project, on gitlab.com or self-hosted. It is no longer GitHub only.",
+		"The Orca panel works on GitLab too. It shows a project only when its `forge` key names the same instance.",
+		"The Orca panel reads a GitLab project with your `glab`, not with the server's. It does not use the bots' token.",
+		"The Orca panel works on GitLab. When the panel cannot read the GitLab project, it shows glab's message.",
+		"The panel works on GitLab. It does not show a GitLab project whose profile names another instance.",
+		"The panel works on GitLab. For a GitHub repo it needs only the GitHub CLI.",
+		"### The Orca panel\n\nIt works too: paste the project's address.",
+	} {
+		t.Run("AC14 — accepted: "+text, func(t *testing.T) {
+			wantPanelWorks(t, "the text", at+text)
+		})
+	}
+	for _, text := range []string{
+		"The Orca panel, with its status bar and its notifications, is still GitHub only for now.",
+		"The panel\nreads GitHub only.",
+		"The web board works on GitLab too; the Orca panel does not yet.",
+		"The web board works on GitLab, but the Orca panel doesn't.",
+		"The Orca panel does not work on GitLab.",
+		"The Orca panel cannot read a GitLab project yet.",
+		"The panel only works with GitHub.",
+		"The Orca panel works, but only on GitHub.",
+		"The panel is limited to GitHub.",
+		"The Orca panel is not available on GitLab.",
+		"GitLab is not supported by the Orca panel.",
+		"The Orca panel on GitLab comes later.",
+		"On GitLab, only the web board works.",
+		"The status bar and the notifications are for GitHub repos only.",
+	} {
+		t.Run("AC14 — refused: "+text, func(t *testing.T) {
+			if len(panelLimits("x.md", at+text)) == 0 {
+				t.Errorf("not read as a limit of the panel")
+			}
+			if panelWorks(at + text) {
+				t.Errorf("read as: the panel works on GitLab")
+			}
+		})
+	}
+}
+
+func TestOrcaPanelGitLabDocs(t *testing.T) {
+	t.Run("AC14 — squad-board.md, On GitLab, says how the Orca panel follows a GitLab project", func(t *testing.T) {
+		const doc, title = "docs/squad-board.md", "## On GitLab"
+		raw := section(t, doc, title)
+		text := prose(raw)
+		wantPanelWorks(t, "the section On GitLab", title+"\n\n"+raw)
+		saysAll(t, "the section On GitLab", text, [][2]string{
+			{"paste the project's address", `(?i)\b(?:paste|type|enter|give|write|copy)\b[^.;]*\b(?:address|URL)\b|\b(?:address|URL)\b[^.;]*\b(?:pasted?|typed?|enter|copy)\b`},
+			{"gitlab.com", `(?i)\bgitlab\.com\b`},
+			{"self-hosted", `(?i)\bself-hosted\b`},
+			{"subgroups", `(?i)\bsub-?groups?\b`},
+			{"an instance under a path", `(?i)\b(?:sub-?)?path\b`},
+			{"signed in with glab auth login --hostname <host>", `\bglab auth login --hostname\b`},
+			{"on the owner's computer", `(?i)\b(?:computer|machine|laptop)\b`},
+			{"an account that can see the project", `(?i)\baccount\b[^.;]*\b(?:see|sees|read|reads|view|access)\b|\b(?:see|read|view|access)\b[^.;]*\baccount\b`},
+			{"for the bring-in buttons, an account that can set its labels", `(?i)\b(?:set|sets|add|adds|change|edit)\b[^.;]*\blabels?\b|\blabels?\b[^.;]*\b(?:set|added|add)\b`},
+			{"the profile .factory/project.yaml", `\.factory/project\.yaml\b`},
+			{"the status bar", `(?i)\bstatus bar\b`},
+			{"the notifications", `(?i)\bnotifications?\b`},
+			{"experimental", `(?i)\bexperimental\b`},
+		})
+		only := regexp.MustCompile(`(?i)\b(?:only|must|unless|otherwise|refuses?|needs?|if|when|no board)\b`)
+		found := false
+		for _, b := range blocks(doc, raw) {
+			b = prose(b)
+			found = found || strings.Contains(b, ".factory/project.yaml") && regexp.MustCompile(`\bforge\b`).MatchString(b) &&
+				regexp.MustCompile(`(?i)\b(?:instance|address|url)\b`).MatchString(b) && only.MatchString(b)
+		}
+		if !found {
+			t.Errorf("no paragraph says that a project shows only when the forge key of its .factory/project.yaml names the same instance")
+		}
+		if regexp.MustCompile(`issues/104\b|#104\b`).MatchString(raw) {
+			t.Errorf("the section On GitLab still links issue 104")
+		}
+	})
+	t.Run("AC14 — orca-board/README.md says that the Orca panel works on GitLab", func(t *testing.T) {
+		wantPanelWorks(t, "orca-board/README.md", kitText(t, "orca-board/README.md"))
+	})
+	t.Run("AC14 — the released entry of CHANGELOG.md stays", func(t *testing.T) {
+		if !strings.Contains(prose(kitText(t, "CHANGELOG.md")), "The Orca panel still reads GitHub only.") {
+			t.Errorf("the entry of 0.32.0 on the Orca panel changed")
+		}
+	})
+	t.Run("AC14 — no file says that the Orca panel is GitHub only or does not work on GitLab", func(t *testing.T) {
+		root := kitRoot(t)
+		read := 0
+		sweep := func(p string) {
+			raw, err := os.ReadFile(p)
+			must(t, err)
+			rel, err := filepath.Rel(root, p)
+			must(t, err)
+			read++
+			for _, l := range panelLimits(rel, string(raw)) {
+				t.Errorf("%s: %q", filepath.ToSlash(rel), l)
+			}
+		}
+		sweep(filepath.Join(root, "README.md"))
+		for _, dir := range []string{"docs", "site/src", "orca-board", ".claude/skills"} {
+			must(t, filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if d.IsDir() {
+					// Installed or generated, never in the repo.
+					if n := d.Name(); n == "node_modules" || n == ".orca" || n == "dist" {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				switch filepath.Ext(p) {
+				case ".md", ".mdx", ".astro", ".html", ".ts", ".mjs", ".js", ".css", ".json", ".py", ".svg", ".txt", ".yaml", ".yml":
+					if d.Type().IsRegular() {
+						sweep(p)
+					}
+				}
+				return nil
+			}))
+		}
+		if read < 50 {
+			t.Errorf("the sweep read %d files only", read)
+		}
+	})
+}
+
+// panelChangedFiles are the files that specs/104-orca-panel-gitlab.md adds or edits outside
+// specs/ and the tests lane, from its "Technical impact".
+var panelChangedFiles = []string{
+	"orca-board/src/address.ts",
+	"orca-board/src/address.test.ts",
+	"orca-board/src/worker.ts",
+	"orca-board/src/worker.test.ts",
+	"orca-board/src/view.ts",
+	"orca-board/src/view.test.ts",
+	"orca-board/src/panel.ts",
+	"orca-board/src/protocol.ts",
+	"orca-board/src/gitlab-fixtures.ts",
+	"orca-board/web/gitlab.ts",
+	"orca-board/orca-plugin.json",
+	"orca-board/README.md",
+	"docs/squad-board.md",
+	"docs/manual-setup.md",
+	"docs/quick-start.md",
+	"README.md",
+	".claude/skills/install-squad/SKILL.md",
+	"CHANGELOG.md",
+}
+
+func TestOrcaPanelGitLabChangedFiles(t *testing.T) {
+	dependency := regexp.MustCompile(`(?i)^\s*(?:(?:[-*+•]|\d+[.)])\s*)?depends on`)
+	for _, f := range panelChangedFiles {
+		t.Run("AC14 — no dependency line and no GitLab token in "+f, func(t *testing.T) {
+			for i, l := range strings.Split(kitText(t, f), "\n") {
+				if dependency.MatchString(l) {
+					t.Errorf("%s:%d reads as a dependency: %s", f, i+1, l)
+				}
+				if strings.Contains(l, "glpat-") {
+					t.Errorf("%s:%d holds a GitLab token", f, i+1)
+				}
+			}
+		})
+	}
+}
+
+func TestOrcaPanelManifest(t *testing.T) {
+	var manifest struct {
+		Name, Version, Description, Execution string
+		Capabilities                          []map[string]any
+	}
+	must(t, json.Unmarshal([]byte(kitText(t, "orca-board/orca-plugin.json")), &manifest))
+	t.Run("AC13 — the description names the GitHub CLI and the GitLab CLI", func(t *testing.T) {
+		// "the GitHub or GitLab CLI" names both.
+		both := regexp.MustCompile(`(?i)\bGit(?:Hub|Lab)(?:'s)? (?:or|and) (?:the |with the )?Git(?:Hub|Lab)(?:'s)? CLIs?\b`).MatchString(manifest.Description)
+		if !both && !regexp.MustCompile(`(?i)\bGitHub(?:'s)? CLI\b`).MatchString(manifest.Description) {
+			t.Errorf("no GitHub CLI in %q", manifest.Description)
+		}
+		if !both && !regexp.MustCompile(`(?i)\bGitLab(?:'s)? CLI\b`).MatchString(manifest.Description) {
+			t.Errorf("no GitLab CLI in %q", manifest.Description)
+		}
+	})
+	t.Run("AC13 — the version is 0.4.0", func(t *testing.T) {
+		if manifest.Version != "0.4.0" {
+			t.Errorf("version %q, want 0.4.0", manifest.Version)
+		}
+	})
+	t.Run("AC13 — the name keeps (experimental)", func(t *testing.T) {
+		if !strings.Contains(manifest.Name, "(experimental)") {
+			t.Errorf("name %q", manifest.Name)
+		}
+	})
+	t.Run("AC13 — execution and capabilities are unchanged", func(t *testing.T) {
+		if manifest.Execution != "trusted-worker" {
+			t.Errorf("execution %q, want trusted-worker", manifest.Execution)
+		}
+		want := []map[string]any{{"kind": "storage:own"}, {"kind": "notifications:show"}}
+		if !reflect.DeepEqual(manifest.Capabilities, want) {
+			t.Errorf("capabilities %v, want %v", manifest.Capabilities, want)
+		}
+	})
+}
+
+// callArgs is the arguments of the call whose "(" is at open, cut at its top-level commas.
+func callArgs(src string, open int) []string {
+	var args []string
+	depth, from, quote := 0, open+1, byte(0)
+	for i := open; i < len(src); i++ {
+		c := src[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case strings.IndexByte("([{", c) >= 0:
+			depth++
+		case strings.IndexByte(")]}", c) >= 0:
+			if depth--; depth == 0 {
+				return append(args, src[from:i])
+			}
+		case c == ',' && depth == 1:
+			args, from = append(args, src[from:i]), i+1
+		}
+	}
+	return args
+}
+
+func TestOrcaPanelRequestTimeout(t *testing.T) {
+	t.Run("AC10 — panel.ts passes timeoutMs 120_000 with each of its requests", func(t *testing.T) {
+		panel := code(kitText(t, "orca-board/src/panel.ts"))
+		for _, name := range []string{"board.get", "repo.set", "issues.bringIn"} {
+			if !strings.Contains(panel, "'"+name+"'") {
+				t.Errorf("panel.ts no longer asks %s", name)
+			}
+		}
+		// The options may be a constant, and the calls may go through one function.
+		consts := map[string]string{}
+		for _, m := range regexp.MustCompile(`(?m)^\s*(?:export )?const (\w+)(?:: [^=\n]+)? = ([^\n]+(?:\n  [^\n]*)*)`).FindAllStringSubmatch(panel, -1) {
+			consts[m[1]] = m[2]
+		}
+		calls := regexp.MustCompile(`\bplugin\s*\.\s*request\b(?:<[^(]*>)?\(`).FindAllStringIndex(panel, -1)
+		if len(calls) == 0 {
+			t.Fatalf("panel.ts has no orca.plugin.request call")
+		}
+		if n := len(regexp.MustCompile(`\bplugin\s*\.\s*request\b`).FindAllString(panel, -1)); n != len(calls) {
+			t.Errorf("panel.ts uses plugin.request %d times and calls it %d times: this test cannot follow the others", n, len(calls))
+		}
+		for _, c := range calls {
+			args := callArgs(panel, c[1]-1)
+			options := ""
+			if len(args) > 2 { // the name, the message, then the options
+				options = strings.Join(args[2:], ",")
+			}
+			// A name alone is a constant that holds the options.
+			if v, ok := consts[strings.TrimSpace(options)]; ok {
+				options = v
+			}
+			value := ""
+			if m := regexp.MustCompile(`\btimeoutMs\b(?:\s*:\s*(\w+))?`).FindStringSubmatch(options); m != nil {
+				if value = m[1]; value == "" { // { timeoutMs }
+					value = "timeoutMs"
+				}
+			}
+			if v, ok := consts[value]; ok {
+				value = v
+			}
+			if !regexp.MustCompile(`^120_?000\b`).MatchString(value) {
+				t.Errorf("no timeoutMs: 120_000 in the options of request(%s)", strings.Join(args, ","))
+			}
+		}
+	})
 }

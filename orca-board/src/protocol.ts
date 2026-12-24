@@ -12,9 +12,11 @@ export type BoardAnswer =
 
 declare module 'orca' {
   interface PluginRequests {
-    /** The board of the chosen repo; `force` skips the worker's short cache. */
+    /** The board of the chosen repo; `force` skips the worker's short cache on GitHub, its last
+     *  answer on GitLab. */
     'board.get': { input: { force?: boolean }; output: BoardAnswer }
-    /** Chooses the repo to follow (`owner/name`) and answers its board. */
+    /** Chooses the repo to follow (`owner/name`, or the address of a GitLab project) and answers
+     *  its board. */
     'repo.set': { input: { repo: string }; output: BoardAnswer }
     /** Brings open issues outside the squad in, with a label: the feedback label for discovery,
      *  or `factory:intake` for the PO. Answers the board read again. */

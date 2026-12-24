@@ -7,6 +7,8 @@ import { DEFAULT_UI, openableUrl, render, type Ui } from './view'
 
 const UI = 'ui'
 const SEEN = 'seenAt'
+/** The longest Orca lets a request last: a GitLab project takes one call per list and per topic. */
+const PATIENCE = { timeoutMs: 120_000 }
 
 const root = document.getElementById('board') as HTMLElement
 let answer: BoardAnswer | null = null
@@ -35,7 +37,7 @@ function choose(change: Partial<Ui>): void {
 async function load(force = false): Promise<void> {
   root.classList.add('busy')
   try {
-    answer = (await orca.plugin.request('board.get', { force })) as BoardAnswer
+    answer = (await orca.plugin.request('board.get', { force }, PATIENCE)) as BoardAnswer
   } finally {
     root.classList.remove('busy')
     draw()
@@ -49,7 +51,7 @@ async function bringIn(button: HTMLButtonElement): Promise<void> {
   root.querySelectorAll<HTMLButtonElement>('[data-bring]').forEach((b) => (b.disabled = true))
   button.textContent = 'Adding the label…'
   try {
-    answer = (await orca.plugin.request('issues.bringIn', { numbers, to })) as BoardAnswer
+    answer = (await orca.plugin.request('issues.bringIn', { numbers, to }, PATIENCE)) as BoardAnswer
     ui = { ...ui, bringError: undefined }
   } catch (error) {
     ui = { ...ui, bringError: error instanceof Error ? error.message : String(error) }
@@ -63,7 +65,7 @@ async function follow(repo: string): Promise<void> {
   formError = ''
   editing = false
   try {
-    answer = (await orca.plugin.request('repo.set', { repo })) as BoardAnswer
+    answer = (await orca.plugin.request('repo.set', { repo }, PATIENCE)) as BoardAnswer
   } catch (error) {
     formError = error instanceof Error ? error.message : String(error)
   }
