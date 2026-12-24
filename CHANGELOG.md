@@ -5,6 +5,14 @@ from its first release.
 
 ## [Unreleased]
 
+### Security
+- `factory-guard` reads an empty `paths.specs` (`specs: ""`) as the default `specs/`, as render
+  always did. Before, it put every path in the spec lane: the spec bot could change any file, and
+  the dev bot none. `update` does not change the guard already in your repo: copy
+  `templates/.github/workflows/factory-guard.yml` into its `.github/workflows/` (on GitLab,
+  `templates/.gitlab/factory-guard.gitlab-ci.yml` into `.gitlab/`).
+  ([#102](https://github.com/yoanbernabeu/agentic-squad/issues/102))
+
 ## [0.31.0] - 2026-12-24
 
 ### Added
