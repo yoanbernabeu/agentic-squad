@@ -1,6 +1,6 @@
 // Draws the board as HTML. Pure: the panel calls it on each answer and on each change of what the
 // person chose to see (`Ui`), the tests call it directly.
-// Everything that comes from GitHub (titles, comments, labels) is escaped: it is data written by
+// Everything that comes from the forge (titles, comments, labels) is escaped: it is data written by
 // anyone who can open an issue.
 //
 // It shows what matters at a glance and nothing else: what waits for the owner and why, then every
@@ -8,14 +8,18 @@
 // The look is Orca's own (its theme variables, in src/panel.css): amber only for what waits for the
 // owner, red only for what is wrong.
 import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
-import type { BoardAnswer } from './protocol'
+import type { BoardAnswer, Forge } from './protocol'
 
 const AMP = /[&<>"']/g
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 export const esc = (value: unknown) => String(value ?? '').replace(AMP, (c) => ENTITIES[c])
 
-/** Only GitHub pages open from the board. */
-const safeUrl = (url: string) => (/^https:\/\/github\.com\//.test(url) ? url : '#')
+/** Whether a link opens from the board: only the pages of the forge it was read from, GitHub when
+ *  the answer names none, else the squad's GitLab instance. */
+export function openableUrl(url: string, forge?: Forge): boolean {
+  return url.startsWith(forge ? `${forge.url.replace(/\/$/, '')}/` : 'https://github.com/')
+}
+const href = (url: string, forge?: Forge) => esc(openableUrl(url, forge) ? url : '#')
 
 /** "just now", "12 min", "3 h", "2 days": how long a topic has waited. */
 export function duration(ms: number): string {
@@ -39,8 +43,8 @@ function age(ms: number): string {
 const avatar = (bot: Role) =>
   `<img class="avatar" src="../assets/bots/${bot}.png" alt="" width="20" height="20">`
 
-const link = (url: string, text: string, cls = '') =>
-  `<a${cls ? ` class="${cls}"` : ''} href="${esc(safeUrl(url))}" data-external>${text}</a>`
+const link = (url: string, text: string, forge?: Forge) =>
+  `<a href="${href(url, forge)}" data-external>${text}</a>`
 
 /** What the person chose to see; the panel keeps it between two visits. */
 export type Ui = {
@@ -98,18 +102,18 @@ function subline(card: Card, now: number, ui: Ui, step: string | null): string {
 }
 
 /** The details of an open topic: the question in full, the links, the last step. */
-function details(card: Card): string {
+function details(card: Card, forge?: Forge): string {
   const where = card.needsYou
     ? `<p>Answer ${card.bot ? `${esc(card.bot)} ` : ''}in Orca, under Needs you, or add <code>human:go</code> or <code>human:no-go</code> on the issue.</p>`
     : ''
   const pr = card.pr
-    ? `<span>${link(card.pr.url, `PR #${card.pr.number}`)} <span class="diff">+${card.pr.additions} −${card.pr.deletions}</span></span>`
+    ? `<span>${link(card.pr.url, `PR #${card.pr.number}`, forge)} <span class="diff">+${card.pr.additions} −${card.pr.deletions}</span></span>`
     : ''
   const spec = card.specRounds > 0 ? `<span>spec round ${card.specRounds + 1}</span>` : ''
   return `<div class="details">
   ${card.lastStep ? `<p class="last">Last step: ${esc(card.lastStep.text)}</p>` : ''}
   ${where}
-  <p class="links">${link(card.url, `Issue #${card.number}`)}${pr}${spec}</p>
+  <p class="links">${link(card.url, `Issue #${card.number}`, forge)}${pr}${spec}</p>
 </div>`
 }
 
@@ -170,20 +174,20 @@ function depLookup(board: Board): DepLookup {
 
 /** A topic waiting for others: what it waits for, each with where it stands now, instead of the
  *  track of steps (it has not started). */
-function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup): string {
+function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup, forge?: Forge): string {
   const base = card.url.replace(/\/\d+$/, '/')
   const refs = card.waitsFor ?? []
   const chips = refs.length
     ? refs
         .map((n) => {
           const d = dep(n)
-          return `<a class="dep ${d.tone}" href="${esc(safeUrl(`${base}${n}`))}" data-external><span class="dep-num">#${n}</span><span class="dep-state">${esc(d.label)}</span></a>`
+          return `<a class="dep ${d.tone}" href="${href(`${base}${n}`, forge)}" data-external><span class="dep-num">#${n}</span><span class="dep-state">${esc(d.label)}</span></a>`
         })
         .join('')
     : '<span class="dep off"><span class="dep-state">another topic</span></span>'
   const m = moved(card, ui)
   return `<li class="topic blocked" id="topic-${card.number}">
-  <a class="row" href="${esc(safeUrl(card.url))}" data-external>
+  <a class="row" href="${href(card.url, forge)}" data-external>
     ${mark('blocked')}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
     <span class="age" title="Waiting for ${duration(now - card.since)}">${age(now - card.since)}</span>
@@ -193,7 +197,7 @@ function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup): string {
 }
 
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
-function topic(card: Card, now: number, ui: Ui, step: string | null): string {
+function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: Forge): string {
   const open = ui.open.includes(card.number)
   // Working wins over wrong: what a bot is doing now matters most; the red stays in the line below.
   const state = card.needsYou
@@ -213,17 +217,17 @@ function topic(card: Card, now: number, ui: Ui, step: string | null): string {
   </button>
   <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
   ${card.needsYou ? `<p class="question">${esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
-  ${open ? details(card) : ''}
+  ${open ? details(card, forge) : ''}
 </li>`
 }
 
 /** What left the line lately: the end of it, so a released topic does not seem to vanish. */
-function shippedRows(items: Shipped[], now: number): string {
+function shippedRows(items: Shipped[], now: number, forge?: Forge): string {
   if (items.length === 0) return ''
   return `<ul class="topics">${items
     .map(
       (s) => `<li class="topic shipped">
-  <a class="row" href="${esc(safeUrl(s.url))}" data-external>
+  <a class="row" href="${href(s.url, forge)}" data-external>
     ${mark('shipped')}
     <span class="title"><span class="num">${s.number}</span>${esc(s.title)}</span>
     <span class="age">${age(now - s.at)}</span>
@@ -235,11 +239,11 @@ function shippedRows(items: Shipped[], now: number): string {
 }
 
 /** The issues no bot picks up, as one decision: bring them all in, or one by one. */
-function outsideAsk(board: Board, now: number, ui: Ui): string {
+function outsideAsk(board: Board, now: number, ui: Ui, forge?: Forge): string {
   const items = board.outside
   const n = items.length
   const one = (i: Outside) => `<li>
-  <a class="row" href="${esc(safeUrl(i.url))}" data-external><span class="title"><span class="num">${i.number}</span>${esc(i.title)}</span><span class="age">${age(now - i.at)}</span></a>
+  <a class="row" href="${href(i.url, forge)}" data-external><span class="title"><span class="num">${i.number}</span>${esc(i.title)}</span><span class="age">${age(now - i.at)}</span></a>
   <p class="sub">${i.author ? `by ${esc(i.author)}` : 'opened'}${i.labels.length ? `, labelled ${i.labels.map(esc).join(', ')}` : ''}</p>
   <p class="actions"><button type="button" class="btn quiet" data-bring="${i.number}" data-to="discovery">Send to discovery</button><button type="button" class="btn quiet" data-bring="${i.number}" data-to="po">Send to the PO</button></p>
 </li>`
@@ -269,7 +273,7 @@ function outsideAsk(board: Board, now: number, ui: Ui): string {
 }
 
 /** What the owner sees first: what waits for them and why, then everything the squad has in hand. */
-function focus(board: Board, now: number, ui: Ui): string {
+function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
   const stepOf = (c: Card) => board.stations.find((s) => s.cards.includes(c))?.id ?? null
   const waiting = board.waiting
   // Everything the squad handles, not only what a bot holds right now: a topic between two bots
@@ -290,30 +294,30 @@ function focus(board: Board, now: number, ui: Ui): string {
   const needs = asks
     ? `<section class="focus needs-block" aria-labelledby="needs-title">
   <h2 id="needs-title">Waiting for you<span class="count">${asks}</span></h2>
-  <ul class="topics">${waiting.map((c) => topic(c, now, ui, c.stationOf)).join('')}${board.outside.length ? outsideAsk(board, now, ui) : ''}</ul>
+  <ul class="topics">${waiting.map((c) => topic(c, now, ui, c.stationOf, forge)).join('')}${board.outside.length ? outsideAsk(board, now, ui, forge) : ''}</ul>
 </section>`
     : '<p class="calm">Nothing waits for you.</p>'
   return `${needs}
 <section class="focus" aria-labelledby="work-title">
   <h2 id="work-title">In progress${working.length ? `<span class="count">${working.length}${atWork && atWork < working.length ? `, ${atWork} at work` : ''}</span>` : ''}</h2>
-  ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c))).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
+  ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c), forge)).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
 </section>${
     blocked.length
       ? `
 <section class="focus blocked-block" aria-labelledby="blocked-title">
   <h2 id="blocked-title">Waiting for another topic<span class="count">${blocked.length}</span></h2>
-  <ul class="topics">${blocked.map((c) => blockedTopic(c, now, ui, depLookup(board))).join('')}</ul>
+  <ul class="topics">${blocked.map((c) => blockedTopic(c, now, ui, depLookup(board), forge)).join('')}</ul>
 </section>`
       : ''
   }`
 }
 
 /** What left the flow this week, folded: it opens by itself when something shipped since the last look. */
-function shippedList(items: Shipped[], now: number, open: boolean): string {
+function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge): string {
   if (items.length === 0) return ''
   return `<details class="focus shipped-week" data-shipped${open ? ' open' : ''}>
   <summary><h2>Shipped this week<span class="count">${items.length}</span></h2></summary>
-  ${shippedRows(items, now)}
+  ${shippedRows(items, now, forge)}
 </details>`
 }
 
@@ -351,8 +355,10 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
 </header>`
 
   if (answer.state === 'error') {
+    const why = `<p class="error" role="alert">${esc(answer.message)}</p>`
+    if (answer.forge) return `${head('Cannot read GitLab.')}\n${why}`
     return `${head('Cannot read GitHub.')}
-<p class="error" role="alert">${esc(answer.message)}</p>
+${why}
 ${repoForm(answer.repo, formError)}`
   }
 
@@ -363,7 +369,7 @@ ${repoForm(answer.repo, formError)}`
   }`
 
   return `${head(status)}
-${focus(answer, now, ui)}
-${shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt))}
+${focus(answer, now, ui, answer.forge)}
+${shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge)}
 <p class="foot"><button type="button" class="link" data-change-repo>Follow another repository</button><span>Experimental</span></p>`
 }

@@ -49,7 +49,7 @@ If the sync fails after an update, tell {{owner}} and give the backup's path: mo
 
 ## The web board ("web board")
 
-The squad board of the Orca plugin, also served by this server as a web page, read-only, to {{owner}}'s tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads GitHub with this server's `gh`, the squad's own account.
+The squad board of the Orca plugin, also served by this server as a web page, read-only, to {{owner}}'s tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads {{forge_name}} with this server's `{{forge_cli}}`, the squad's own account.
 
 - Offer it in plain words, and on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh install`. Give the address it prints (`http://<tailscale-ip>:<port>/board/`): {{owner}} opens it on any device signed in to their tailnet, and can add it to the phone's home screen.
 - It needs Node.js on the server: if the script says it is missing, tell {{owner}} to run `install/bootstrap.sh` again as root with `NODE_MAJOR=24`.
