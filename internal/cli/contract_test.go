@@ -216,7 +216,7 @@ func TestGitLabWriteBody(t *testing.T) {
 	env.Fake.On(glHost+"--method POST", forgetest.Answer{Out: `{"web_url": "https://w/1"}`})
 	expect(t, env, run(env, "issue-create", "-R", "grp/sub/proj", "--title", "T", "--body-file", body, "--label", "a,b"), 0, "https://w/1\n", "")
 	c := env.Fake.Calls[0]
-	if c.Input != `{"title": "T", "description": "Hé \"x\"\n", "labels": "a,b"}` || c.Argv[len(c.Argv)-1] != forgetest.GitLabAPI+P+"/issues" {
+	if c.Input != `{"title": "T", "description": "Hé \"x\"\n\n<!-- factory:opened-by-bot -->\n", "labels": "a,b"}` || c.Argv[len(c.Argv)-1] != forgetest.GitLabAPI+P+"/issues" {
 		t.Errorf("call %q input %q", c.Argv, c.Input)
 	}
 }
