@@ -584,3 +584,100 @@ func openedByOwner(e *forge.Env, repo, number string) error {
 func OpenedByOwner(e *forge.Env, repo, number string) int {
 	return answer(e, "forge: issue-opened-by-owner", openedByOwner(e, repo, number))
 }
+
+// --- cr-protected: the PR and its checks ------------------------------------------------------
+
+// GuardName implements forge.ProtectedForge: the job of the workflow factory-guard.
+func (*GitHub) GuardName() string { return "guard" }
+
+// Change implements forge.ProtectedForge.
+func (*GitHub) Change(e *forge.Env, repo, n string) (forge.Change, error) {
+	var c forge.Change
+	pr, err := apiObject(e, e.Stderr, "repos/"+repo+"/pulls/"+n)
+	if err != nil {
+		return c, err
+	}
+	state, err := field(pr, "state", "state")
+	if err != nil {
+		return c, err
+	}
+	if state != "open" && state != "closed" {
+		return c, &ghError{"wrong shape: no open or closed state"}
+	}
+	c.Open = state == "open"
+	repos := map[string]string{}
+	for side, ref := range map[string]*string{"head": &c.Branch, "base": &c.Base} {
+		o, err := mapping(pr, side, side)
+		if err != nil {
+			return c, err
+		}
+		if *ref, err = field(o, "ref", side+".ref"); err != nil {
+			return c, err
+		}
+		if side == "head" {
+			if c.Head, err = field(o, "sha", "head.sha"); err != nil {
+				return c, err
+			}
+			if o.Has("repo") && o.Get("repo") == nil {
+				continue // a fork that was deleted
+			}
+		}
+		of, err := mapping(o, "repo", side+".repo")
+		if err != nil {
+			return c, err
+		}
+		if repos[side], err = field(of, "full_name", side+".repo.full_name"); err != nil {
+			return c, err
+		}
+	}
+	if !forge.IsCommit(c.Head) {
+		return c, &ghError{"wrong shape: head.sha is not a commit"}
+	}
+	c.SameRepo = repos["head"] != "" && repos["head"] == repos["base"]
+	return c, nil
+}
+
+var bucketStates = map[string]string{"pass": forge.CheckPassed, "fail": forge.CheckFailed, "cancel": forge.CheckCancelled, "skipping": forge.CheckSkipped}
+
+// ChangeChecks implements forge.ProtectedForge. gh's exit code tells the checks' result, not
+// whether they could be read: only the list does. The PR is read again after it, so that the
+// checks are those of the head read before.
+func (g *GitHub) ChangeChecks(e *forge.Env, repo, n string, was forge.Change) ([]forge.Check, error) {
+	out, _, err := e.Output([]string{"gh", "pr", "checks", n, "-R", repo, "--json", "name,workflow,bucket"}, nil, e.Stderr)
+	if err != nil {
+		return nil, &ghError{"could not run gh"}
+	}
+	v, perr, ok := pyjson.LoadsBytes(out)
+	list, isList := v.([]any)
+	if !ok || perr != nil || !isList || len(list) == 0 {
+		return nil, &ghError{"no list of checks"}
+	}
+	var checks []forge.Check
+	for _, x := range list {
+		o, ok := x.(*pyjson.Object)
+		if !ok {
+			return nil, &ghError{"wrong shape: a check is not an object"}
+		}
+		name, err := field(o, "name", "the name of a check")
+		if err != nil {
+			return nil, err
+		}
+		workflow, err := field(o, "workflow", "the workflow of a check")
+		if err != nil {
+			return nil, err
+		}
+		bucket, err := field(o, "bucket", "the bucket of a check")
+		if err != nil {
+			return nil, err
+		}
+		checks = append(checks, forge.Check{Name: name, State: bucketStates[bucket], Guard: name == g.GuardName() && workflow == "factory-guard"})
+	}
+	now, err := g.Change(e, repo, n)
+	if err != nil {
+		return nil, err
+	}
+	if now != was {
+		return nil, &ghError{"the pull request changed while its checks were read"}
+	}
+	return checks, nil
+}

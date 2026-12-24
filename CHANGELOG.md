@@ -5,6 +5,18 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- A protected file that your approved spec plans, such as a CI workflow, no longer stops the topic
+  several times. With `planned_protected_changes: true` on the policy's `guard-violation` rule, the spec
+  declares the file, you say Go to it at the spec gate, dev gives you the command that pushes it once,
+  and your release Go is then enough to merge when that file is the only red. Every other red guard
+  still stops the topic, and where your repo requires the guard's check, you still merge. Off by
+  default. See [the policy](docs/configuration.md#a-planned-change-in-a-protected-path).
+  ([#116](https://github.com/yoanbernabeu/agentic-squad/issues/116))
+- `squad forge cr-protected` checks the protected files a topic's spec declares: their content, every
+  commit of the branch, and the checks, on GitHub and GitLab.
+  ([#116](https://github.com/yoanbernabeu/agentic-squad/issues/116))
+
 ## [0.36.0] - 2026-12-24
 
 ### Added

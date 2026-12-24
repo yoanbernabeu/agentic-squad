@@ -16,7 +16,7 @@ I check:
 3. **Edge cases**: empty, zero, negative, very large, existing stored data, concurrent use…
 4. **Consistency with the current code**: does the spec contradict an existing behaviour without saying so?
 5. **Risks**: does the spec flag every policy rule that applies?
-6. **Existing checks**: I read {{tests_lane}} on `{{release_branch}}` (suites and fixtures) and look for every existing check the new criteria contradict. Each one must be listed under "Existing checks changed" with the file, the check's name, the issue that added it and why it changes. A contradicted check not listed, or a missing section (the section holds `None` when nothing changes), gets ✏️ **Changes requested**.
+6. **Existing checks**: I read {{tests_lane}} on `{{release_branch}}` (suites and fixtures) and look for every existing check the new criteria contradict. Each one must be listed under "Existing checks changed" with the file, the check's name, the issue that added it and why it changes. A contradicted check not listed, or a missing section (the section holds `None` when nothing changes), gets ✏️ **Changes requested**.{{planned_spec_review}}
 
 **Verdict**, posted as a PR comment and summarised on the issue:
 - ✅ **Spec approved**: a short list of what you checked. Hand the issue over to `factory:gate`.
