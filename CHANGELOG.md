@@ -5,6 +5,24 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- "Go, after #47" (or "after #47 and #50"), answered to a bot in Orca, is recorded on the topic as
+  a dependency: your Go is relayed at once, and the topic starts by itself after they ship. Any
+  other condition is asked again. See
+  [Topics that depend on other topics](docs/how-it-works.md#topics-that-depend-on-other-topics).
+  ([#108](https://github.com/yoanbernabeu/agentic-squad/issues/108))
+- The gatekeeper's new automation, "Waiting topics", looks every 15 minutes for blocked topics that
+  can move on, on GitHub and GitLab. No session starts when there is nothing to do.
+  ([#108](https://github.com/yoanbernabeu/agentic-squad/issues/108))
+
+### Changed
+- A blocked topic with a dependency that cannot be found is no longer unblocked by itself: the
+  squad asks you whether it should go on without it, as for one closed as not planned.
+  ([#108](https://github.com/yoanbernabeu/agentic-squad/issues/108))
+
+### Upgrading
+- The foreman's "update" creates the "Waiting topics" automation: there is nothing to do by hand.
+
 ## [0.33.0] - 2026-12-24
 
 ### Added

@@ -64,8 +64,33 @@ func TestParseAccepts(t *testing.T) {
 	}
 }
 
+// issue-waiting (#108 AC6): no positional, and three required options of one label name each.
+func TestParseIssueWaiting(t *testing.T) {
+	const cmd = "issue-waiting -R o/r --blocked factory:blocked --asked factory:needs-human --lock factory:in-progress"
+	t.Run("AC6 — the three options are read, one label name each", func(t *testing.T) {
+		verb, repo, a, err := Parse(strings.Fields(cmd))
+		if err != nil || verb != "issue-waiting" || repo != "o/r" || a.S("--blocked") != "factory:blocked" ||
+			a.S("--asked") != "factory:needs-human" || a.S("--lock") != "factory:in-progress" {
+			t.Errorf("Parse(%q) = %v %v %v %v", cmd, verb, repo, a, err)
+		}
+	})
+	for _, c := range []struct{ argv, want string }{
+		{"issue-waiting -R o/r --asked b --lock c", "issue-waiting: --blocked is required"},
+		{"issue-waiting -R o/r --blocked a --lock c", "issue-waiting: --asked is required"},
+		{"issue-waiting -R o/r --blocked a --asked b", "issue-waiting: --lock is required"},
+		{"issue-waiting -R o/r --blocked a,b --asked b --lock c", `a label name must be non-empty, with no whitespace, '"' or ',': got 'a,b'`},
+		{"issue-waiting -R o/r 7 --blocked a --asked b --lock c", "issue-waiting: unexpected argument '7'"},
+	} {
+		t.Run("AC6 — refused: "+c.argv, func(t *testing.T) {
+			if _, _, _, err := Parse(strings.Fields(c.argv)); err == nil || err.Error() != c.want {
+				t.Errorf("Parse(%q) = %v, want %q", c.argv, err, c.want)
+			}
+		})
+	}
+}
+
 func TestEveryVerbIsListed(t *testing.T) {
-	if len(Verbs) != 33 {
-		t.Errorf("%d verbs, forge.py has 33", len(Verbs))
+	if len(Verbs) != 34 {
+		t.Errorf("%d verbs, want 34: forge.py's 33 and issue-waiting (#108)", len(Verbs))
 	}
 }

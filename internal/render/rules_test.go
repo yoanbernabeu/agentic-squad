@@ -125,20 +125,21 @@ func TestCommonGoesToEveryRoleButTheForeman(t *testing.T) {
 }
 
 // Without schedule, the kit's triggers; with every_minutes, one cron for the ten work
-// automations; "Stale locks" every 10 minutes, or every every_minutes when that is larger.
+// automations; "Stale locks" every 10 minutes and "Waiting topics" (#108) every 15, or every
+// every_minutes when that is larger.
 func TestEveryMinutesSetsTheTriggers(t *testing.T) {
 	for _, c := range []struct {
-		extra                      string
-		work, relay, triage, stale string
+		extra                               string
+		work, relay, triage, stale, waiting string
 	}{
-		{"", "*/3 * * * *", "*/2 * * * *", "*/10 * * * *", "*/10 * * * *"},
-		{"schedule: {every_minutes: }", "*/3 * * * *", "*/2 * * * *", "*/10 * * * *", "*/10 * * * *"},
-		{"schedule: {every_minutes: 1}", "* * * * *", "* * * * *", "* * * * *", "*/10 * * * *"},
-		{"schedule: {every_minutes: 15}", "*/15 * * * *", "*/15 * * * *", "*/15 * * * *", "*/15 * * * *"},
-		{"schedule: {every_minutes: 60}", "0 * * * *", "0 * * * *", "0 * * * *", "0 * * * *"},
+		{"", "*/3 * * * *", "*/2 * * * *", "*/10 * * * *", "*/10 * * * *", "*/15 * * * *"},
+		{"schedule: {every_minutes: }", "*/3 * * * *", "*/2 * * * *", "*/10 * * * *", "*/10 * * * *", "*/15 * * * *"},
+		{"schedule: {every_minutes: 1}", "* * * * *", "* * * * *", "* * * * *", "*/10 * * * *", "*/15 * * * *"},
+		{"schedule: {every_minutes: 15}", "*/15 * * * *", "*/15 * * * *", "*/15 * * * *", "*/15 * * * *", "*/15 * * * *"},
+		{"schedule: {every_minutes: 60}", "0 * * * *", "0 * * * *", "0 * * * *", "0 * * * *", "0 * * * *"},
 	} {
 		autos, names := automationsOf(t, renderText(t, minimal+c.extra+"\n", ""))
-		if len(names) != 11 || names[10] != "Stale locks" {
+		if len(names) != 12 || names[11] != "Waiting topics" {
 			t.Fatalf("%q: automations %v", c.extra, names)
 		}
 		for _, n := range names {
@@ -150,6 +151,8 @@ func TestEveryMinutesSetsTheTriggers(t *testing.T) {
 				want = c.triage
 			case "Stale locks":
 				want = c.stale
+			case "Waiting topics":
+				want = c.waiting
 			}
 			if got := autos[n].Get("trigger"); got != want {
 				t.Errorf("%q: %s runs %v, want %s", c.extra, n, got, want)
@@ -171,7 +174,7 @@ func TestLockTimeoutGoesToStaleLocks(t *testing.T) {
 // The lock is taken before the bot starts (#41, #61, #71): every locking automation's precheck
 // is issue-take of its own input labels, never of a blocked, human-owned or needs-human topic,
 // with no pipe (its exit code is the precheck's). Triage feedback and the relay skip the same
-// topics; exactly nine prechecks name factory:blocked, ten factory:needs-human.
+// topics; exactly ten prechecks name factory:blocked, eleven factory:needs-human.
 func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 	autos, names := automationsOf(t, renderText(t, minimal, ""))
 	f := goldenHome + "/bin/squad forge "
@@ -193,8 +196,9 @@ func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 			t.Errorf("%s: precheck %v\nwant %s", name, autos[name], want)
 		}
 	}
-	// Nine prechecks skip factory:blocked (the eight and Triage); ten name factory:needs-human
-	// (the eight, the relay and Stale locks), the relay alone after --with (#61 AC4).
+	// Ten prechecks name factory:blocked (the eight and Triage skip it, Waiting topics reads it,
+	// #108); eleven name factory:needs-human (the eight, the relay, Stale locks and Waiting
+	// topics), the relay alone after --with (#61 AC4).
 	blocked, waiting := 0, 0
 	for _, n := range names {
 		pre := autos[n].Get("precheck").(string)
@@ -208,8 +212,8 @@ func TestEveryLockingPrecheckTakesItsTopic(t *testing.T) {
 			t.Errorf("%s: --with factory:needs-human in %s", n, pre)
 		}
 	}
-	if blocked != 9 || waiting != 10 {
-		t.Errorf("%d prechecks name factory:blocked, want 9; %d factory:needs-human, want 10", blocked, waiting)
+	if blocked != 10 || waiting != 11 {
+		t.Errorf("%d prechecks name factory:blocked, want 10; %d factory:needs-human, want 11", blocked, waiting)
 	}
 	// A precheck reads issues only (#71 AC22): issue-next, issue-count or issue-take, and
 	// issue-stale for Stale locks; never a cr-* verb or gh.

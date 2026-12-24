@@ -197,6 +197,7 @@ var Verbs = map[string]verbSpec{
 	"cr-close":        {[]positional{n}, nil},
 	"run-list":        {nil, []option{opt("--branch", text, false)}},
 	"release-queue":   {nil, []option{opt("--steps", labels, true), opt("--without", labels, true)}},
+	"issue-waiting":   {nil, []option{opt("--blocked", labelName, true), opt("--asked", labelName, true), opt("--lock", labelName, true)}},
 	"split-check":     {[]positional{{"parent", number("number")}, {"comment_id", number("number")}}, nil},
 	"issue-split":     {[]positional{{"parent", number("number")}}, nil},
 	"issue-part":      {[]positional{n}, nil},

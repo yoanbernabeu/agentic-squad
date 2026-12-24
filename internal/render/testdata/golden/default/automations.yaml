@@ -8,9 +8,11 @@
 # bot then asks for the topic taken for it (`squad forge issue-taken`). "Run now" in Orca and
 # `orca automations run` skip the precheck: such a run takes a topic itself with
 # `squad forge issue-claim`.
-# "Stale locks" (the gatekeeper's, last) only reads: `squad forge issue-stale` prints the locks older
+# "Stale locks" (the gatekeeper's) only reads: `squad forge issue-stale` prints the locks older
 # than lock_timeout_hours that wait for the owner, or on which the owner decided; it exits 4 when
 # there is nothing to do, or when the check is off (lock_timeout_hours: 0).
+# "Waiting topics" (the gatekeeper's, last) only reads too: `squad forge issue-waiting` prints the
+# factory:blocked topics to unblock or to ask the owner about, and exits 4 when there is none.
 defaults:
   runs_in: new
   model: claude-opus-5-6
@@ -80,4 +82,10 @@ automations:
   precheck: /home/orca/.squad/bin/squad forge issue-stale -R your-org/your-repo --lock factory:in-progress --hours 6 --inputs factory:intake,factory:ready-for-spec,factory:spec-changes,factory:spec-review,factory:gate,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:ready-to-release,support
     --asked factory:needs-human --go human:go --no-go human:no-go
   prompt: Locks older than the limit wait for the owner, or the owner decided on one. Apply your SOUL.md.
+  model: claude-haiku-5-5
+- bot: gatekeeper
+  name: Waiting topics
+  trigger: '*/15 * * * *'
+  precheck: /home/orca/.squad/bin/squad forge issue-waiting -R your-org/your-repo --blocked factory:blocked --asked factory:needs-human --lock factory:in-progress
+  prompt: Topics that waited for others can move on, or need a question to the owner. Apply your SOUL.md (Input 4).
   model: claude-haiku-5-5

@@ -10,6 +10,7 @@ it stopped.
 
 - **Wakes up on:** `factory:gate`, checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)), and on `factory:needs-human` issues
   that carry `human:go` or `human:no-go`, checked every 2 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
+  Its "Waiting topics" check looks every 15 minutes for `factory:blocked` topics that can move on.
 - **Reads:** your policy, `.factory/policy.yaml`.
 - **May change:** labels and comments. It never touches the code or the spec.
 - **Hands over to:** the next step, or to you with `factory:needs-human`.
@@ -48,10 +49,14 @@ When you decide:
   links them.
   Then it runs the same waiting-topics scan as [release](release.md): each topic labelled
   `factory:blocked` whose dependencies are all closed is unblocked, and you are asked about a
-  dependency closed as not planned. When you say Go to that question, the topic loses
+  dependency closed as not planned or not found. When you say Go to that question, the topic loses
   `factory:blocked` and resumes where it stopped.
 - **No-go on a split topic:** its open sub-topics are closed as not planned too. A No-go on one
   sub-topic is noted on the original topic; on the last one, the original topic is closed.
+
+Every 15 minutes, the "Waiting topics" check applies the same scan rules to the topics that wait
+for others: one whose dependencies all shipped is unblocked, and you are asked, once, about a
+dependency closed as not planned or not found. When there is nothing to do, no session starts.
 
 A sub-topic goes through every other rule of your policy (spec, process, size, `self-change`,
 `security`, `release`) exactly as any topic: only its product Go is covered by your Go on the
