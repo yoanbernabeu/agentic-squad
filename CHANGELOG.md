@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.34.1] - 2026-12-24
 
 ### Fixed
 - With `release.merge: rebase`, release merges a topic whose branch was updated from `main`. GitHub
@@ -22,7 +22,7 @@ from its first release.
   commit. The project's own merge method decides whether a merge commit is made.
   ([#110](https://github.com/yoanbernabeu/agentic-squad/issues/110))
 
-### Upgrading
+### Notes
 - The foreman's "update" brings both parts of this change: the `squad` binary and release's
   instructions. A release that runs between the two merges nothing and asks you: run "update" again
   if it stopped halfway, then answer Go.
