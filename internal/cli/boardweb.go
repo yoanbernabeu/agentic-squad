@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
 )
 
@@ -25,8 +26,12 @@ const esbuild = "esbuild@0.25.0"
 // Where it listens is fixed at the first install and kept afterwards: BOARD_HOST, else the
 // server's Tailscale IPv4 (`tailscale ip -4`), never a wildcard address; BOARD_PORT, else the
 // first free port from 8787 that no other squad's board of this server holds.
-// Exit codes: 0 done, 1 usage or no squad rendered, 3 Node.js or Tailscale missing, 4 the build
-// failed (the board in place, if any, is unchanged); a failing systemctl passes its code through.
+//
+// install and refresh read the forge from the home's forge.json (absent: GitHub, as before it
+// existed). On GitLab the board reads with the server's glab, which must be installed.
+// Exit codes: 0 done, 1 usage, no squad rendered or a refused forge.json, 3 Node.js, Tailscale or
+// (on GitLab) glab missing, 4 the build failed; on 1, 3 and 4 the board in place, if any, is
+// unchanged; a failing systemctl passes its code through.
 func BoardWeb(s *Sys, kit string, args []string) int {
 	mode := "status"
 	if len(args) > 0 && args[0] != "" {
@@ -100,6 +105,22 @@ func BoardWeb(s *Sys, kit string, args []string) int {
 	case "refresh":
 		if !installed {
 			return 0
+		}
+	}
+
+	forgeEnv := "" // the unit's lines about the forge: none on GitHub
+	if _, err := os.Lstat(out + "/forge.json"); !os.IsNotExist(err) {
+		kind, url, err := (&forge.Env{Home: out}).LoadConfig()
+		if err != nil {
+			fmt.Fprintf(s.Stderr, "board-web.sh: %s\n", err)
+			return 1
+		}
+		if kind == "gitlab" {
+			if s.lookPath("glab") == "" {
+				fmt.Fprintln(s.Stderr, "board-web.sh: the GitLab CLI (glab) is needed on the server (install/glab-install.sh)")
+				return 3
+			}
+			forgeEnv = "Environment=BOARD_FORGE=gitlab\nEnvironment=BOARD_FORGE_URL=" + url + "\n"
 		}
 	}
 
@@ -224,7 +245,7 @@ After=network-online.target
 
 [Service]
 Environment=BOARD_REPO=%[1]s
-Environment=BOARD_HOST=%[2]s
+%[6]sEnvironment=BOARD_HOST=%[2]s
 Environment=BOARD_PORT=%[3]s
 Environment=BOARD_ROOT=%[4]s
 WorkingDirectory=%[4]s
@@ -234,7 +255,7 @@ RestartSec=10
 
 [Install]
 WantedBy=default.target
-`, repo, host, port, web, node)
+`, repo, host, port, web, node, forgeEnv)
 	if err := os.WriteFile(units+"/"+unit+".service", []byte(service), 0o666); err != nil {
 		fmt.Fprintf(s.Stderr, "board-web.sh: %s\n", err)
 		return 1
