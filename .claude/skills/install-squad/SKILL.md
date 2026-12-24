@@ -258,7 +258,8 @@ Give the address it prints. Every sync rebuilds it; `board-web.sh remove` takes 
 
 **GitLab.** The web board works on GitLab too: offer it the same way, with the same
 `board-web.sh install` command. It reads the project with the server's `glab`, signed in at step
-5, and needs no other setting. Tell the user that the Orca panel is GitHub only for now.
+5, and needs no other setting. Tell the user that the Orca panel works on
+GitLab too, with the `glab` signed in on their own computer (`docs/squad-board.md`, "On GitLab").
 
 ## 9. First run
 

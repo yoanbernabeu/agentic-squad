@@ -325,13 +325,16 @@ const refresh = `<button class="icon" type="button" data-refresh aria-label="Ref
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.6H9.9"/></svg>
 </button>`
 
+const changeRepo = '<button type="button" class="link" data-change-repo>Follow another repository</button>'
+
 function repoForm(value = '', error = ''): string {
   return `<form class="repo-form" data-repo-form>
-  <label for="repo">GitHub repository</label>
+  <label for="repo">GitHub repository or GitLab project address</label>
   <div class="field">
-    <input id="repo" name="repo" placeholder="owner/name" value="${esc(value)}" autocomplete="off" spellcheck="false" ${error ? 'aria-invalid="true"' : ''}>
+    <input id="repo" name="repo" placeholder="owner/name" value="${esc(value)}" aria-describedby="repo-hint" autocomplete="off" spellcheck="false" ${error ? 'aria-invalid="true"' : ''}>
     <button type="submit" class="btn">Follow</button>
   </div>
+  <p class="hint" id="repo-hint">Like acme/shop, or https://gitlab.com/group/project.</p>
   ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 </form>`
 }
@@ -356,7 +359,8 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
 
   if (answer.state === 'error') {
     const why = `<p class="error" role="alert">${esc(answer.message)}</p>`
-    if (answer.forge) return `${head('Cannot read GitLab.')}\n${why}`
+    // No form here: the web board draws this page too, and takes the button away.
+    if (answer.forge) return `${head('Cannot read GitLab.')}\n${why}\n${changeRepo}`
     return `${head('Cannot read GitHub.')}
 ${why}
 ${repoForm(answer.repo, formError)}`
@@ -371,5 +375,5 @@ ${repoForm(answer.repo, formError)}`
   return `${head(status)}
 ${focus(answer, now, ui, answer.forge)}
 ${shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge)}
-<p class="foot"><button type="button" class="link" data-change-repo>Follow another repository</button><span>Experimental</span></p>`
+<p class="foot">${changeRepo}<span>Experimental</span></p>`
 }

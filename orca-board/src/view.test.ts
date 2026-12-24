@@ -303,3 +303,38 @@ test('says GitLab cannot be read, with no repo form', () => {
   const github = render(error, NOW)
   assert.ok(github.includes('Cannot read GitHub.') && github.includes('data-repo-form') && github.includes('GitHub repository'))
 })
+
+// The Orca panel on GitLab (specs/104-orca-panel-gitlab.md, criteria 8, 12 and 13).
+test('a GitLab error offers another repository, without a form', () => {
+  const html = render({ state: 'error', repo: 'acme/sub/shop', message: 'glab: HTTP 500', forge: gitlab() }, NOW)
+  assert.match(html, /<button [^>]*data-change-repo>Follow another repository<\/button>/)
+  assert.ok(html.includes('Cannot read GitLab.') && html.includes('glab: HTTP 500') && !html.includes('data-repo-form'))
+})
+
+test('the form asks for a GitHub repository or a GitLab address', () => {
+  const html = render({ state: 'no-repo' }, NOW, 'No <b>such</b> repo')
+  for (const text of [
+    '>GitHub repository or GitLab project address</label>',
+    'placeholder="owner/name"',
+    '>Like acme/shop, or https://gitlab.com/group/project.<',
+    'No &lt;b&gt;such&lt;/b&gt; repo'
+  ])
+    assert.ok(html.includes(text), text)
+})
+
+test('escapes what comes from GitLab, wherever it is shown', () => {
+  const bad = '<img src=x onerror=alert(1)>'
+  const base = ok([
+    issue(1, ['factory:needs-human', 'factory:in-review'], {
+      title: bad,
+      comments: { nodes: [{ body: `### 🛡️ Needs a human\n**Rule:** x  ·  **Question:** ${bad}`, createdAt: '2026-12-13T09:00:00Z' }] }
+    })
+  ])
+  const outside = [{ number: 5, title: bad, url: `${GITLAB}/a/b/-/issues/5`, author: bad, labels: [bad], at: NOW }]
+  const ui = { ...DEFAULT_UI, open: [1], outsideOpen: true, bringError: `Could not add ${bad} to #5: ${bad}` }
+  const board = render({ ...base, outside, forge: gitlab() }, NOW, '', ui)
+  const error = render({ state: 'error', repo: 'a/b', message: `set up for ${bad}, not ${GITLAB}`, forge: gitlab() }, NOW)
+  for (const html of [board, error]) assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'))
+  // Title, question, and of the outside issue its title, author and label, and twice in the failure.
+  assert.equal(board.split('&lt;img src=x').length - 1, 7)
+})

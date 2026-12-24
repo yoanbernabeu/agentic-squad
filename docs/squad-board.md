@@ -107,6 +107,11 @@ SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http:/
 
 ## On GitLab
 
+The web board and the Orca panel follow a GitLab project, each with its own account. Like the rest
+of the board, they are experimental there.
+
+### The web board on GitLab
+
 The web board works on GitLab too, on gitlab.com or on a self-hosted instance. You install it with
 the same command, `board-web.sh install` ([above](#on-your-phone-the-web-board)):
 
@@ -118,9 +123,25 @@ the same command, `board-web.sh install` ([above](#on-your-phone-the-web-board))
 - When it cannot read the project, it shows `glab`'s own message, such as
   `glab: 401 Unauthorized (HTTP 401)` for an expired token.
 
-The Orca panel, with its status bar and its notifications, is still GitHub only for now
-([#104](https://github.com/yoanbernabeu/agentic-squad/issues/104)). Like the rest of the board, the
-web board on GitLab is experimental.
+### The Orca panel on GitLab
+
+The Orca panel works on GitLab too, on gitlab.com or on a self-hosted instance, and so do its count
+in the status bar and its notifications. It is experimental, as on GitHub. In **Squad board
+(experimental)**, paste the address of your project, such as `https://gitlab.com/group/project`: any
+page of the project does. Subgroups work, and so does an instance under a path
+(`https://example.com/gitlab/group/project`).
+
+- It reads the project with the `glab` of your computer, not the server's: install
+  [GitLab's CLI](https://gitlab.com/gitlab-org/cli), then sign in with
+  `glab auth login --hostname <host>`. Use an account that can see the project and, for the buttons
+  that bring an issue in, set its labels.
+- It shows a project only when the `forge` key of its `.factory/project.yaml` names the same
+  instance: `type: gitlab`, and its `url`.
+- Its links open pages of your instance only.
+- When it cannot read the project, it says why: `glab` missing, not signed in, a project your account
+  cannot see, or `glab`'s own message.
+- A read takes several calls for each topic, so it can last a minute or more on a busy project. The
+  panel shows the last board meanwhile.
 
 ## What it cannot do
 
