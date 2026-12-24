@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-24
+
 ### Added
 - "Go, after #47" (or "after #47 and #50"), answered to a bot in Orca, is recorded on the topic as
   a dependency: your Go is relayed at once, and the topic starts by itself after they ship. Any
