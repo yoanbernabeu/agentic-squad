@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.35.0] - 2026-12-24
 
 ### Changed
 - Your release Go holds when the topic's changelog entry is unchanged and only its surroundings
