@@ -346,6 +346,13 @@ func TestReleaseGoFallsWhenTheEntryChanged(t *testing.T) {
 		{"the topic removes a line of a released version", shipped(""), swap(t, shipped(clEntry), "- Old two.\n", "")},
 		{"the topic changes a line above the Unreleased part", shipped(""), swap(t, shipped(clEntry), "Notable", "All")},
 		{"the topic changes a line of another topic's entry", shipped(other), swap(t, both, "- Other two.", "- Other 2.")},
+		// awk compares two lines that look like numbers by value, unless they are strings.
+		{"the topic changes a line of another topic's entry to one of the same value, 1.10 to 1.1",
+			shipped("### Added\n- Other needs Go\n  1.10\n\n"),
+			shipped("### Added\n- Other needs Go\n  1.1\n" + clItems + "\n" + clFixed + "\n")},
+		{"the topic changes a line of another topic's entry to one of the same value, 007 to 7",
+			shipped("### Added\n- Other needs Go\n  007\n\n"),
+			shipped("### Added\n- Other needs Go\n  7\n" + clItems + "\n" + clFixed + "\n")},
 		{"the topic removes a line of another topic's entry", shipped(other), swap(t, both, "- Other two.\n", "")},
 		{"the topic removes a section of another topic's entry",
 			shipped("### Security\n" + clOther + "\n"), shipped(clEntry)},

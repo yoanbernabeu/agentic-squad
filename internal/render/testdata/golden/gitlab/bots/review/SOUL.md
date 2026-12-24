@@ -74,10 +74,10 @@ entry() (
     /[`][`][`]|~~~|<!--/ { bad() }
     !at[s] { above[s] = above[s] $0 "\n"; next }
     /^### ./ { if ((s, $0) in has) bad(); has[s, $0] = 1; T[s, ++k[s]] = $0; item = 0; next }
-    /^[ \t]*$/ { if (c[s, k[s]]) L[s, k[s], ++c[s, k[s]]] = $0; next }
+    /^[ \t]*$/ { if (c[s, k[s]]) L[s, k[s], ++c[s, k[s]]] = $0 ""; next }
     /^- / && k[s] { item = s }
     item != s || !/^(- |  )/ { bad() }
-    { L[s, k[s], ++c[s, k[s]]] = $0 }
+    { L[s, k[s], ++c[s, k[s]]] = $0 "" }
     END {
       if (failed || !at[1] || !at[2]) exit 1
       if (above[1] != above[2] || below[1] != below[2]) exit 0
