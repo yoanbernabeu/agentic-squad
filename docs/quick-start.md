@@ -62,7 +62,7 @@ project path (`group/project`). The steps stay the same, except two:
   Free). Role Developer, scopes `api` and `write_repository`, an expiry date; paste it in the
   terminal the skill opens. It is never displayed.
 
-The web board is not available on GitLab yet. Every detail:
+The web board works on GitLab too; the Orca panel does not yet. Every detail:
 [Manual setup, On GitLab](manual-setup.md#on-gitlab).
 
 ## Your first topic

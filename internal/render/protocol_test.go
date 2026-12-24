@@ -255,15 +255,15 @@ func TestRuleEveryForgeActionGoesThroughTheHelper(t *testing.T) {
 	}
 }
 
-// A GitLab squad reads GitLab's words (#45 AC22): no SOUL names GitHub (but the foreman's board
-// line, which reads the board's own source), github.com or COLLABORATOR; a PR is a merge
-// request, a number an iid, and topics are linked as <url>/<repo>/-/issues/<s>.
+// A GitLab squad reads GitLab's words (#45 AC22): no SOUL names GitHub, github.com
+// or COLLABORATOR; a PR is a merge request, a number an iid, topics are linked as
+// <url>/<repo>/-/issues/<s>, and the foreman's web board reads GitLab with glab (#47).
 func TestGitLabRenderSpeaksGitLab(t *testing.T) {
 	all := renderAll(t)
 	gl := all[1]
 	for b, s := range gl.souls {
 		for _, l := range strings.Split(s, "\n") {
-			if strings.Contains(l, "GitHub") && !(b == "foreman" && strings.Contains(l, "squad board")) {
+			if strings.Contains(l, "GitHub") {
 				t.Errorf("gitlab/%s names GitHub: %s", b, l)
 			}
 		}
@@ -278,6 +278,7 @@ func TestGitLabRenderSpeaksGitLab(t *testing.T) {
 	for _, b := range []string{"release", "gatekeeper"} {
 		hasAll(t, "gitlab/"+b, gl.souls[b], "https://gitlab.example.com:8443/git/acme/platform/shop/-/issues/<s>")
 	}
+	hasAll(t, "gitlab/foreman", gl.souls["foreman"], "It reads GitLab with this server's `glab`, the squad's own account.")
 	// Control: the GitHub render says GitHub.
 	if !strings.Contains(all[0].souls["dev"], "anyone with a GitHub account") {
 		t.Errorf("the GitHub render does not say GitHub")

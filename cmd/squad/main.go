@@ -212,7 +212,9 @@ Exit 3 (BLOCKED) when the new kit cannot render a squad of this server.`,
 refresh: the same, only when it is installed (apply runs it on every sync).
 status: says whether it is installed, and where (the default). remove: stop it and delete it.
 It listens on BOARD_HOST, else this server's Tailscale IPv4, never on every address.
-Exit 1 usage or no squad, 3 Node.js or Tailscale missing, 4 the build failed (board unchanged).`,
+On GitLab (the squad's forge.json) the board reads with this server's glab.
+Exit 1 usage, no squad or a refused forge.json, 3 Node.js, Tailscale or (on GitLab) glab missing,
+4 the build failed (board unchanged).`,
 		cli.BoardWeb)
 	return root
 }

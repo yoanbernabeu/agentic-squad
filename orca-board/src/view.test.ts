@@ -234,3 +234,72 @@ test('says where each topic a blocked one waits for stands now', () => {
   assert.ok(html.includes('<span class="dep-num">#45</span><span class="dep-state">Spec, at work</span>'))
   assert.ok(html.includes('<a class="dep needs" href="https://github.com/acme/shop/issues/41" data-external><span class="dep-num">#41</span><span class="dep-state">needs you</span></a>'))
 })
+
+// The board of a GitLab project (specs/47-board-gitlab.md, criteria 13 and 14).
+import { openableUrl } from './view'
+
+const GITLAB = 'https://gitlab.example.com:8443/gitlab'
+const gitlab = (url = GITLAB) => ({ type: 'gitlab' as const, url })
+
+test('opens the pages of the forge the board was read from, and no other', () => {
+  const allowed = `${GITLAB}/acme/sub/shop/-/issues/3`
+  for (const forge of [gitlab(), gitlab(`${GITLAB}/`)]) {
+    assert.equal(openableUrl(allowed, forge), true)
+    for (const url of [
+      GITLAB,
+      `${GITLAB}x/acme/sub/shop`,
+      'https://gitlab.example.com:8443.evil/gitlab/x',
+      'https://gitlab.example.com:8443@evil.example/gitlab/x',
+      'http://gitlab.example.com:8443/gitlab/x',
+      'https://GitLab.example.com:8443/gitlab/x',
+      'https://gitlab.com/acme/shop',
+      'https://github.com/acme/shop/issues/3',
+      'javascript:alert(1)'
+    ])
+      assert.equal(openableUrl(url, forge), false, url)
+  }
+  assert.equal(openableUrl('https://gitlab.example.com.evil/x', gitlab('https://gitlab.example.com')), false)
+  assert.equal(openableUrl('https://github.com/acme/shop/issues/3'), true)
+  assert.equal(openableUrl('https://github.com.evil/x'), false)
+  assert.equal(openableUrl(`${GITLAB}/x`), false)
+})
+
+/** A board with every kind of link: card, PR, dependency, shipped and outside issue. */
+const linked = (page: (kind: string, n: number) => string) => {
+  const pr = { ...red.closedByPullRequestsReferences.nodes[0], url: page('merge_requests', 9) }
+  return {
+    ...ok([
+      issue(1, ['factory:in-review'], { url: page('issues', 1), closedByPullRequestsReferences: { nodes: [pr] } }),
+      issue(2, ['factory:intake', 'factory:blocked'], { url: page('issues', 2), body: 'Depends on #1' })
+    ]),
+    shipped: [{ number: 4, title: 'Done', url: page('issues', 4), at: NOW, version: null }],
+    outside: [{ ...item(5), url: page('issues', 5) }]
+  }
+}
+const all = { ...DEFAULT_UI, open: [1], outsideOpen: true }
+const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"( data-external)?/g)].map((m) => [m[1], Boolean(m[2])])
+
+test('on GitLab, draws the links of the instance and none of GitHub', () => {
+  const page = (kind: string, n: number) => `${GITLAB}/acme/sub/shop/-/${kind}/${n}`
+  const mine = links(render({ ...linked(page), forge: gitlab() }, NOW, '', all))
+  const urls = [page('issues', 5), page('issues', 1), page('merge_requests', 9), page('issues', 2), page('issues', 1), page('issues', 4)]
+  assert.deepEqual(mine, urls.map((url) => [url, true]))
+  const github = linked((kind, n) => `https://github.com/acme/shop/${kind}/${n}`)
+  assert.deepEqual(links(render({ ...github, forge: gitlab() }, NOW, '', all)), urls.map(() => ['#', true]))
+  assert.deepEqual(links(render(linked(page), NOW, '', all)), urls.map(() => ['#', true]), 'nor GitLab links on GitHub')
+})
+
+test('the rest of the page is the same on both forges', () => {
+  const plain = (html: string) => html.replace(/href="[^"]*"/g, '')
+  const board = linked((kind, n) => `${GITLAB}/acme/sub/shop/-/${kind}/${n}`)
+  assert.equal(plain(render({ ...board, forge: gitlab() }, NOW, '', all)), plain(render(board, NOW, '', all)))
+})
+
+test('says GitLab cannot be read, with no repo form', () => {
+  const error = { state: 'error' as const, repo: 'acme/sub/shop', message: 'glab: 401 <Unauthorized>' }
+  const html = render({ ...error, forge: gitlab() }, NOW)
+  assert.ok(html.includes('Cannot read GitLab.') && html.includes('glab: 401 &lt;Unauthorized&gt;'))
+  assert.ok(!html.includes('GitHub') && !html.includes('data-repo-form'))
+  const github = render(error, NOW)
+  assert.ok(github.includes('Cannot read GitHub.') && github.includes('data-repo-form') && github.includes('GitHub repository'))
+})
