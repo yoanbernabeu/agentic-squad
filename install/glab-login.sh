@@ -72,41 +72,26 @@ if [ -d "$conf" ]; then
 fi
 
 # Advice only, never stops the script: the token's scopes, and whether it can push to the project.
+# jq reads GitLab's answer on its stdin only, whole (-s): anything but one JSON document fails the
+# check. Its errors are silenced, as they may quote the answer.
 tok_json="$(glab api --hostname "$host" "$url/api/v4/personal_access_tokens/self" 2>/dev/null)" || tok_json=""
-printf '%s' "$tok_json" | python3 -c '
-import json, sys
-try:
-    scopes = json.loads(sys.stdin.read()).get("scopes")
-except Exception:
-    scopes = None
-if not isinstance(scopes, list) or not all(isinstance(s, str) for s in scopes):
-    print("⚠️  Could not read this token\x27s scopes: check by hand that it has api and write_repository only.")
-    sys.exit(0)
-missing = [s for s in ("api", "write_repository") if s not in scopes]
-extra = [s for s in scopes if s not in ("api", "read_api", "read_repository", "write_repository")]
-if missing:
-    print("⚠️  This token lacks " + ", ".join(missing) + ": the bots need api and write_repository. Make a new token with both, then run this script again.")
-if extra:
-    print("⚠️  This token has scopes the squad does not need: " + ", ".join(extra) + ". Make a new token with api and write_repository only, then run this script again.")
-' || echo "⚠️  Could not read this token's scopes: check by hand that it has api and write_repository only."
+printf '%s' "$tok_json" | jq -rs '
+  if length == 1 and (.[0].scopes | type == "array" and all(.[]; type == "string"))
+  then .[0].scopes else error("no list of scopes") end
+  | (["api", "write_repository"] - .) as $missing
+  | (. - ["api", "read_api", "read_repository", "write_repository"]) as $extra
+  | (if $missing != [] then "⚠️  This token lacks " + ($missing | join(", ")) + ": the bots need api and write_repository. Make a new token with both, then run this script again." else empty end),
+    (if $extra != [] then "⚠️  This token has scopes the squad does not need: " + ($extra | join(", ")) + ". Make a new token with api and write_repository only, then run this script again." else empty end)
+' 2>/dev/null || echo "⚠️  Could not read this token's scopes: check by hand that it has api and write_repository only."
 
 if [ -n "$project" ]; then
-  level=""
-  if proj_json="$(glab api --hostname "$host" "$url/api/v4/projects/${project//\//%2F}" 2>/dev/null)"; then
-    level="$(printf '%s' "$proj_json" | python3 -c '
-import json, sys
-try:
-    p = json.loads(sys.stdin.read()).get("permissions") or {}
-    levels = [a.get("access_level") for a in (p.get("project_access"), p.get("group_access")) if isinstance(a, dict)]
-    levels = [n for n in levels if isinstance(n, int) and not isinstance(n, bool)]
-    print(max(levels) if levels else "")
-except Exception:
-    print("")
-' 2>/dev/null)" || level=""
-  fi
-  if [ -z "$level" ] || [ "$level" -lt 30 ]; then
-    echo "⚠️  This token cannot push to $project, or the check failed: it needs the Developer role on the project (or higher). Give the project access token or the bot account that role, then run this script again. See docs/manual-setup.md#on-gitlab."
-  fi
+  proj_json="$(glab api --hostname "$host" "$url/api/v4/projects/${project//\//%2F}" 2>/dev/null)" || proj_json=""
+  # An access level counts only when written as an integer: tojson keeps 30.0 and 3e1 as they came.
+  printf '%s' "$proj_json" | jq -es '
+    length == 1 and any(
+      .[0].permissions | (.project_access, .group_access) | objects | .access_level | numbers;
+      . >= 30 and (tojson | test("^[0-9]+$")))
+  ' >/dev/null 2>&1 || echo "⚠️  This token cannot push to $project, or the check failed: it needs the Developer role on the project (or higher). Give the project access token or the bot account that role, then run this script again. See docs/manual-setup.md#on-gitlab."
 fi
 
 echo "✅ GitLab signed in: $host."

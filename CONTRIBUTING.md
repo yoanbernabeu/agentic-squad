@@ -34,7 +34,7 @@ cd site && uv run --no-project --with pillow --with fonttools --with brotli pyth
                                                        # the share images
 ```
 
-The tests need bash, git (2.36 or later), tar, sha256sum, yq v4 and python3 (with PyYAML for the
+The tests need bash, git (2.36 or later), tar, sha256sum, jq, yq v4 and python3 (with PyYAML for the
 upgrade proofs, which run the released kits' Python). A missing tool fails the tests that need
 it; only `internal/guard` skips without yq, and only outside CI. In CI, the `kit` job installs
 them all and runs both commands above, then fails if a test wrote in the checkout.

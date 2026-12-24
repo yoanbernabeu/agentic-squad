@@ -9,7 +9,7 @@
 #   TS_AUTHKEY=tskey-... bash bootstrap.sh             # or join the tailnet without the link
 #
 # Options (environment variables):
-#   SQUAD_MODEL   default model for every agent        (default: claude-opus-5-5)
+#   SQUAD_MODEL   default model for every agent        (default: claude-opus-5-6)
 #   NODE_MAJOR    install this Node.js major version   (default: none)
 #   EXTRA_APT     extra apt packages for your stack    (default: none)
 #   TS_HOSTNAME   the server's name in your tailnet    (default: agentic-squad)
@@ -24,7 +24,7 @@ YQ_SHA256_ARM64="69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e
 YQ_BIN="/usr/local/bin/yq"
 ORCA_USER="orca"
 ORCA_PORT="6768"
-SQUAD_MODEL="${SQUAD_MODEL:-claude-opus-5-5}"
+SQUAD_MODEL="${SQUAD_MODEL:-claude-opus-5-6}"
 NODE_MAJOR="${NODE_MAJOR:-}"
 EXTRA_APT="${EXTRA_APT:-}"
 TS_HOSTNAME="${TS_HOSTNAME:-agentic-squad}"
@@ -62,7 +62,7 @@ export DEBIAN_FRONTEND=noninteractive
 log "System packages"
 apt-get update -qq
 # shellcheck disable=SC2086 # EXTRA_APT is a list of package names
-apt-get install -y -qq ca-certificates curl git jq unzip gnupg build-essential python3 python3-yaml $EXTRA_APT >/dev/null
+apt-get install -y -qq ca-certificates curl git jq unzip gnupg build-essential $EXTRA_APT >/dev/null
 install_yq
 
 # --- 2. Node.js (only if the project needs it) -------------------------------

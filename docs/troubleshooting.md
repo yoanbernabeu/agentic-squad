@@ -39,11 +39,13 @@ Then, and only then, remove it by hand. Check first that the issue is really gon
 the `orca` user, with `<home>` the squad's home:
 
 ```sh
-flock <home>/claim.lock python3 -c 'import json, sys; p, n = sys.argv[1], int(sys.argv[2]); q = json.load(open(p)); json.dump({k: [x for x in v if x != n] for k, v in q.items()}, open(p, "w"))' <home>/taken.json <n>
+flock <home>/claim.lock bash -c 't=$(mktemp "$1.XXXXXX") && jq -ces --argjson n "$2" "if length == 1 and (.[0] | type) == \"object\" and all(.[0][]; type == \"array\") then .[0] | map_values(map(select(. != \$n))) else error(\"not a valid queue\") end" "$1" > "$t" && chmod --reference="$1" "$t" && chown --reference="$1" "$t" && mv -f "$t" "$1" || { rm -f "$t"; exit 1; }' _ <home>/taken.json <n>
 ```
 
-It holds `claim.lock` (the lock the forge helper's verbs take) while it removes `<n>` from every
-list, and keeps every other number in order and the file's mode.
+It holds `claim.lock` (the lock the forge helper's verbs take) for the whole edit: it removes `<n>`
+from every list, and keeps every other number in order and the file's owner and mode. If anything
+goes wrong (the file is missing or is not a valid queue, `jq` fails), it exits non-zero and leaves
+`taken.json` as it was.
 
 ## The release is tagged but GitHub Pages refuses to deploy
 The `github-pages` environment only accepts the default branch. Allow tags:

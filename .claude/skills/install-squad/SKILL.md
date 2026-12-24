@@ -179,26 +179,33 @@ script printed, with its port if any). On GitLab, skip the GitHub part above.
 
 ## 6. The kit and the repo on the server
 
-Ship the kit as committed (no local junk), clone the repo, register it in Orca and render:
+First check, on this computer, that the kit's `HEAD` is a release:
+
+```sh
+git describe --tags --exact-match HEAD
+```
+
+If it prints no `vX.Y.Z`, **stop** before anything is shipped, and tell the user: only a release
+has a `squad` binary for the server, and the kit cannot run without it. The way out is to check out
+the latest release with `git checkout "$(git describe --tags --abbrev=0)"`, then start this step
+again.
+
+Then ship the kit as committed (no local junk), fetch that release's `squad` binary (`<vX.Y.Z>` is
+the tag printed above), clone the repo, register it in Orca and render. Run the commands one by one,
+in this order:
 
 ```sh
 git archive --format=tar HEAD | ssh -p <port> <user@host> \
   'rm -rf /home/orca/agentic-squad && mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'
+ssh -p <port> <user@host> "sudo -iu orca bash -lc 'echo <vX.Y.Z> > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'"
 ssh -p <port> <user@host> "sudo -iu orca bash -lc 'mkdir -p ~/projects && { [ -d ~/projects/<repo-name> ] || git clone https://github.com/<repo>.git ~/projects/<repo-name>; } && orca-ide repo add --path ~/projects/<repo-name>'"
 ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>"
 ```
 
-When the kit's `HEAD` is a release tag (`git describe --tags --exact-match HEAD` prints `vX.Y.Z`
-on this computer), fetch that release's `squad` binary before the render, so the forge helper runs
-on it (it is checked against the release's `SHA256SUMS`; on a refusal, stop and tell the user):
+The second command checks the binary against the release's `SHA256SUMS`. If `squad-binary.sh` exits
+non-zero, stop there and tell the user what it printed: do not go on to the render.
 
-```sh
-ssh -p <port> <user@host> "sudo -iu orca bash -lc 'echo <vX.Y.Z> > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'"
-```
-
-Otherwise skip it: the forge helper runs on Python, and the next `update` brings the binary.
-
-On GitLab, the clone in the second command is
+On GitLab, the clone in the third command is
 `git clone <url>/<project>.git ~/projects/<repo-name>`
 (with `<url>` the instance url of step 1 and `<repo-name>` the last part of the project path),
 instead of the github.com one.
