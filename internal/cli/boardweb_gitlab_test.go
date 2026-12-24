@@ -474,7 +474,7 @@ func TestBoardGitLabDocs(t *testing.T) {
 	t.Run("AC19 — squad-board.md has a section On GitLab for the web board", func(t *testing.T) {
 		raw := section(t, doc, "## On GitLab")
 		text := prose(raw)
-		if works, limited := boardClaims(raw); !works && !bothWork.MatchString(text) || len(limited) != 0 {
+		if works, limited := boardClaims(raw); !works || len(limited) != 0 {
 			t.Errorf("the section does not say that the web board works on GitLab (limits: %q)", limited)
 		}
 		saysAll(t, "the section On GitLab", text, [][2]string{
@@ -515,7 +515,7 @@ func TestBoardGitLabDocs(t *testing.T) {
 	} {
 		t.Run("AC20 — "+c.path+" says that the web board and the Orca panel work on GitLab", func(t *testing.T) {
 			raw := section(t, c.path, c.heading)
-			if works, _ := boardClaims(raw); !works && !bothWork.MatchString(prose(raw)) {
+			if works, _ := boardClaims(raw); !works {
 				t.Errorf("%q does not say that the web board works on GitLab", c.heading)
 			}
 			wantPanelWorks(t, c.path, c.heading+"\n\n"+raw)
@@ -632,9 +632,6 @@ func TestBoardGitLabChangedFiles(t *testing.T) {
 		})
 	}
 }
-
-// bothWork is one claim for the two boards, which boardClaims cuts at the word "panel".
-var bothWork = regexp.MustCompile(`(?i)\bweb board and (?:the |its )?(?:Orca )?panel (?:both |now |also )*(?:works?|runs?|reads?|follows?|are available)\b`)
 
 // claim is a sentence, or a part of one, that speaks of the Orca panel. onGitLab: it names GitLab,
 // or a title above it does; near: GitLab is named earlier in its paragraph only; panel: it is about
