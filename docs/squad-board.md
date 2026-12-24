@@ -105,6 +105,23 @@ SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http:/
 - Every sync rebuilds it from the kit, so an update reaches it. `board-web.sh status` says where
   it is, `board-web.sh remove` takes it away.
 
+## On GitLab
+
+The web board works on GitLab too, on gitlab.com or on a self-hosted instance. You install it with
+the same command, `board-web.sh install` ([above](#on-your-phone-the-web-board)):
+
+- It reads the project with the server's `glab` and the squad's token, the one `glab-login.sh`
+  signed in, read-only.
+- It takes the instance from the squad's `forge.json`, which the render writes from your profile:
+  there is nothing more to set.
+- Its links open pages of your instance only.
+- When it cannot read the project, it shows `glab`'s own message, such as
+  `glab: 401 Unauthorized (HTTP 401)` for an expired token.
+
+The Orca panel, with its status bar and its notifications, is still GitHub only for now
+([#104](https://github.com/yoanbernabeu/agentic-squad/issues/104)). Like the rest of the board, the
+web board on GitLab is experimental.
+
 ## What it cannot do
 
 - **Open the bot's conversation.** An Orca plugin sees only the workspaces of the computer it runs

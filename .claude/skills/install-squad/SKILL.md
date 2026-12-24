@@ -249,8 +249,9 @@ ssh -p <port> <user@host> "sudo -iu orca env SQUAD_HOME=<home> /home/orca/agenti
 
 Give the address it prints. Every sync rebuilds it; `board-web.sh remove` takes it away.
 
-**GitLab.** On GitLab the web board is not available yet (#47): skip this step and tell the user
-the squad board works on GitHub only for now.
+**GitLab.** The web board works on GitLab too: offer it the same way, with the same
+`board-web.sh install` command. It reads the project with the server's `glab`, signed in at step
+5, and needs no other setting. Tell the user that the Orca panel is GitHub only for now.
 
 ## 9. First run
 

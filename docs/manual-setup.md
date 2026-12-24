@@ -191,7 +191,8 @@ turn on "Pipelines must succeed" in the project's merge request settings.
 
 ### What differs from GitHub
 
-- The squad board (the Orca panel and the web board) is GitHub only for now (#47).
+- The web board works on GitLab, read with the server's `glab`; the Orca panel does not yet: see
+  [Squad board, On GitLab](squad-board.md#on-gitlab).
 - The "Stale locks" automation fails on GitLab: its check runs on GitHub only. Release a stuck
   lock by hand (see [troubleshooting](troubleshooting.md#a-topic-keeps-factoryin-progress-and-no-bot-works-on-it)).
 - Merge requests from forks are not supported: the bots work on branches of the project.
