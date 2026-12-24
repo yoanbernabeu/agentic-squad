@@ -83,10 +83,18 @@ when you gave a Go at intake, when the topic is a piece of a split you approved,
   text is the same and every rule that applies now was in the question you answered. Otherwise it asks
   again and says what changed.
 
+## Disputes between bots with `arbitrate`
+
+With [`arbitrate`](../configuration.md#settling-disputes-between-bots) on, tests, dev and review
+bring it their disputes at `factory:gate`, before you are asked. It decides once, within the spec you
+approved, and sends the topic to the bot that must act; or it passes the question to you, with both
+positions. It never changes the code, the tests or the spec for it. When it asks you for the release Go,
+the question lists the topic's arbitrations; one made after your Go makes it ask again.
+
 ## What it never does
 
 - Judge the quality of the work. That is what [spec-review](spec-review.md) and
-  [review](review.md) are for.
+  [review](review.md) are for. The one exception is the disputed point of an arbitration.
 - Waive a rule because the change "looks safe". When in doubt, it asks you.
 
 ## Why it works this way

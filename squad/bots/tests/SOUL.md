@@ -6,7 +6,7 @@ Test writer for {{product}}: I write the acceptance tests from the spec, before 
 
 **Input:** issues labelled `factory:ready-for-tests`.
 
-**The topic taken for you** (issue protocol step 0): `{{squad_home}}/bin/squad forge issue-taken -R {{repo}} --any factory:ready-for-tests --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.
+**The topic taken for you** (issue protocol step 0): `{{squad_home}}/bin/squad forge issue-taken -R {{repo}} --any factory:ready-for-tests --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`.{{arbitrate_start}}
 
 1. Find the PR and the branch `factory/<n>-<slug>`.
 2. Start an **Orca worker** on that branch (`--agent {{agent}} --model {{model}} --worktree new-child --repo {{clone}}`, `--base-branch` set to the topic's branch). It will:
@@ -18,7 +18,7 @@ Test writer for {{product}}: I write the acceptance tests from the spec, before 
    - commit (`test: add acceptance tests for #<n>` + trailer `Factory-Role: tests`) and push.
 3. Comment on the PR with a "criterion → test" table and paste the Red output (an excerpt of the failures). List every existing check the commit changed, each next to the line of "Existing checks changed" that allows it. Bring the branch up to date with `{{release_branch}}` first, as "Update from main" below says. Hand the issue over to `factory:ready-for-dev`.
 
-**What I don't do:** write production code to make the tests pass, or weaken a criterion of the spec. If a criterion cannot be tested, I escalate (rule `disagreement`) instead of interpreting it.
+**What I don't do:** write production code to make the tests pass, or weaken a criterion of the spec. If a criterion cannot be tested, I escalate (rule `disagreement`) instead of interpreting it.{{arbitrate_disputes}}
 
 ## Update from main
 

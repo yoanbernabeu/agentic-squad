@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/arbitration"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyjson"
 )
 
@@ -154,6 +155,16 @@ func hours(v string) (any, error) {
 	return n, nil
 }
 
+// anyRole is a role of the squad, by its name without the squad's prefix.
+var anyRole = choice("discovery", "po", "spec", "spec-review", "gatekeeper", "tests", "dev", "review", "release")
+
+func criteria(v string) (any, error) {
+	if _, ok := arbitration.Criteria(v); !ok {
+		return nil, usagef("--criteria must be increasing whole numbers from 1 to 999, separated by a comma alone, got %s", r(v))
+	}
+	return v, nil
+}
+
 type positional struct {
 	name  string
 	check check
@@ -214,6 +225,8 @@ var Verbs = map[string]verbSpec{
 	"issue-split":     {[]positional{{"parent", number("number")}}, nil},
 	"issue-part":      {[]positional{n}, nil},
 
+	"issue-arbitrations": {[]positional{n}, []option{opt("--rule", choice(arbitration.Disagreement, arbitration.DevAttempts), false),
+		opt("--by", anyRole, false), opt("--against", anyRole, false), opt("--criteria", criteria, false)}},
 	"issue-opened-by-owner": {[]positional{n}, nil},
 	"cr-protected":          {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true), opt("--declared", nil, false)}},
 }
@@ -315,6 +328,9 @@ func Parse(argv []string) (string, string, Args, error) {
 	}
 	if verb == "issue-labels" && !a.Has("--add") && !a.Has("--remove") {
 		return "", "", nil, usagef("issue-labels: give --add, --remove or both")
+	}
+	if given := len(a) - len(spec.pos); verb == "issue-arbitrations" && given != 0 && given != len(spec.opts) {
+		return "", "", nil, usagef("issue-arbitrations: give --rule, --by, --against and --criteria together, or none")
 	}
 	// Every path that adds a label: issue-labels --add, and the --lock of the lock verbs.
 	var added []string

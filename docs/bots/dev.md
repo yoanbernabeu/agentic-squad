@@ -56,7 +56,10 @@ When release sends a topic back because its branch is behind `main`, dev brings 
 with `main`, changes code only if a test fails after the merge, waits for CI and hands over to
 review again.
 
-If a test looks wrong to it, it says so and lets a human or the tests bot decide.
+If a test looks wrong to it, it says so and lets a human or the tests bot decide. With
+[`arbitrate`](../configuration.md#settling-disputes-between-bots) on, it asks the
+[gatekeeper](gatekeeper.md) for an arbitration first, then applies the decision, or asks you when it
+does not work.
 
 ## What it never does
 
