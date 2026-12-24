@@ -74,19 +74,37 @@ project `acme/sub/shop`, `<host>` = `gitlab.example.com:8443`. "GET `<url>`" is 
    | `https://GitLab.com:443/Group/Project` | `https://gitlab.com/Group/Project` |
 
    That is: cut from the first `/-/`, then drop the trailing `/`, then one trailing `.git`; the host
-   in lower case, `:443` dropped, the path's case kept.
+   in lower case, `:443` dropped, the path's case kept. What is left is an accepted address if:
+   - it is `https://<host>/<p1>/…/<pn>`, on another host than `github.com`, and no part is empty, `.`,
+     `..` or starts with `-`;
+   - at least one pair (instance, project) of criterion 4 passes both rules, as they are in the code.
+     `isProject`: two parts or more, each of `A-Z a-z 0-9 _ . -` only, not `.` or `..`, not starting
+     with `-`. `isInstance`: `https://`, a host of `A-Z a-z 0-9 . -` only, a port from 1 to 65535 (no
+     leading 0) if any, and any number of path parts, each of `A-Z a-z 0-9 _ . ~ -` only.
+
+   So the last two parts take the project's characters, and `~` may only stand before them. Characters
+   are read as typed: nothing is decoded or encoded.
 3. **Given** any other value, **when** it is submitted, **then** the request fails with code
    `invalid_params` and `Write the repo as owner/name, like acme/shop, or paste the address of your
    GitLab project, like https://gitlab.com/group/project.` (one line), nothing is stored and no
-   command runs. Refused, at least: `acme/sub/shop`, `gitlab.com/group/sub/project`,
-   `http://gitlab.com/group/project`, `https://gitlab.com/group`, `https://github.com/acme/shop`,
-   `https://me@gitlab.com/group/project`, a port `0` or `65536`, a query or a fragment outside
-   `/-/`, a space, `$(id)`, and a path part that is empty, `.`, `..` or starts with `-`.
+   command runs. So no address is stored that no try of criterion 4 can match. Refused, for example:
+   `acme/sub/shop`, `gitlab.com/group/sub/project`, `http://gitlab.com/group/project`,
+   `https://gitlab.com/group`, `https://github.com/acme/shop`, `https://me@gitlab.com/group/project`, a
+   port `0` or `65536`, and, outside what criterion 2 cuts, a query, a fragment, a space, `$(id)`, and a
+   path part that is empty, `.`, `..` or starts with `-`. After `https://gitlab.example.com/`:
+
+   | Path typed | Result |
+   |---|---|
+   | `~git/acme/shop` | stored; its only pair is `https://gitlab.example.com/~git` with `acme/shop` |
+   | `acme/pro~ject`, `pro~ject/shop`, `acme/pro~ject/shop` | refused: `~` in one of the last two parts |
+   | `acme/a%2Fb`, `acme/é`, `acme/a:b`, `acme/a@b` | refused: neither rule takes these characters |
+   | `a%2Fb/acme/shop`, `é/acme/shop`, `a:b/acme/shop`, `a@b/acme/shop` | refused, for the same reason |
 4. **Given** a stored address `https://<host>/<p1>/…/<pn>`, **when** the worker looks for the
    project, **then** it tries, in this order, the instance `https://<host>` with the project
    `p1/…/pn`, then `https://<host>/p1` with `p2/…/pn`, and so on while the project has two parts or
-   more, keeping only the pairs that `isInstance` and `isProject` accept. Each try is one GET
-   `<instance>/api/v4/projects/<project, each / as %2F>`. The first answer that is a JSON object whose
+   more, keeping only the pairs that `isInstance` and `isProject` accept (at least one, by
+   criterion 2). Each try is one GET `<instance>/api/v4/projects/<project, each / as %2F>`. The first
+   answer that is a JSON object whose
    `path_with_namespace` equals the project, case ignored, gives the instance and the project's path
    as GitLab writes it. An HTTP 401, 403 or 404, or an answer that is not that object, moves to the
    next try; any other failure stops the search with criterion 7's message. For the fixture, the
@@ -143,17 +161,37 @@ project `acme/sub/shop`, `<host>` = `gitlab.example.com:8443`. "GET `<url>`" is 
    stored address. With nothing waiting it says `<n> on the line` (`neutral`); on an error, `Squad
    board: cannot read` (`danger`) with the message as tooltip.
 10. **Given** a GitLab read, which can last longer than the minute between two polls and than the 30 s
-    Orca gives a panel's request, **then**: while one runs, a poll, a refresh or a `board.get` for the
-    same address starts no other read; a `board.get` without `force` answers the last answer for the
-    address at once, whatever its age; a read that ends with another answer than the last one posts
-    `board.changed` itself; a read whose address is no longer the stored one changes nothing (no
-    post, status bar, storage or notification); and `src/panel.ts` passes `timeoutMs: 120_000`,
-    Orca's maximum, with each of its requests.
+    Orca gives a panel's request, **then**, "the last answer" being that of the last read that ended,
+    a board or an error, kept in memory and forgotten when the stored address changes:
+
+    | Request for the stored address | A read of it runs | None runs |
+    |---|---|---|
+    | `board.get` without `force`, a last answer exists | the last answer at once, whatever its age; no read starts | the same |
+    | `board.get` without `force`, no last answer | waits for that read and returns its answer | starts one and waits for it |
+    | `board.get` with `force: true`, `repo.set`, a refresh | waits for that read and returns its answer, even with a last answer; no other read starts after it | starts one and waits for it |
+    | a poll | starts nothing | starts one |
+
+    - An answer waited for is returned as it is, a board or an error (`{state: 'error', …}`).
+    - A read that ends with another answer than the last one, or with the first one, posts
+      `board.changed` itself.
+    - A read is dropped if, when it ends, its address is not the stored one, or if the read of a
+      bring-in (criterion 11) started after it for the same address. It then changes nothing: no last
+      answer, post, status bar, storage or notification.
+    - A request that waits for a dropped read never returns that read's answer. If the stored address
+      changed, it returns, when that read ends, what a `board.get` without `force` sent then would: the
+      answer for the new address. If a bring-in replaced the read, it returns the answer of the read
+      that replaced it.
+    - A new address does not wait for the read of the old one: its own read starts at once.
+    - `src/panel.ts` passes `timeoutMs: 120_000`, Orca's maximum, with each of its requests.
+
+    Each case is tested with a `deps.glab` held pending, then released.
 11. **Given** a GitLab board that lists issue 12 outside the squad, **when** `issues.bringIn` gets
     `[12]` for `po` (or `discovery`), **then** `deps.glab` gets exactly `api --hostname <host>
     --method PUT --raw-field add_labels=factory:intake
     <instance>/api/v4/projects/acme%2Fsub%2Fshop/issues/12` (or `add_labels=<supportLabel>`), then the
-    board is read again by a read started after it, and posted. A number the board does not list
+    board is read again, and posted, by a read that starts as soon as the last PUT has answered, even
+    if another one runs: that one, started before, may lack the label, so it is dropped as criterion 10
+    says. Requests that come while the new read runs join it. A number the board does not list
     outside the squad is refused as on GitHub, with no call. A failure gives `Could not add <label>
     to #12: <message of criterion 7>` (`action_failed`); a PUT whose answer's `labels` lack the label
     is one, with `GitLab did not add it: this account may not set labels on the project.`
@@ -226,8 +264,8 @@ the GitHub text of step 8, and `TestBoardGitLabSources` on `view.ts`, `panel.ts`
   criterion 4, the profile's `forge` key (no YAML library), and `isProject` and `isInstance`, moved
   from **`web/gitlab.ts`**, which imports them and behaves as before.
 - **`src/worker.ts`**: `deps.glab`, which is `glab` of `src/glab.ts`; the search, the read through
-  `readGitLab` and `buildBoard`, the messages, one read at a time, and the `PUT`. The GitHub branch
-  keeps its code.
+  `readGitLab` and `buildBoard`, the messages, the read that requests share (criterion 10), and
+  the `PUT`. The GitHub branch keeps its code.
 - **`src/view.ts`**: the form's words, and the button of criterion 8. **`src/panel.ts`**: the timeout.
   `src/protocol.ts` changes in its comments only; `src/board.ts`, `src/gitlab.ts`, `src/glab.ts`,
   `web/server.ts`, `web/client.ts` and everything in Go but the tests: unchanged.
