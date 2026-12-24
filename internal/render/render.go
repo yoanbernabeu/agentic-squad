@@ -111,6 +111,7 @@ func (p *Profile) triggers() Values {
 		}
 	}
 	out["trigger_stale"] = cronOf(max(n, triggerStaleMin))
+	out["trigger_waiting"] = cronOf(max(n, triggerWaitingMin))
 	return out
 }
 

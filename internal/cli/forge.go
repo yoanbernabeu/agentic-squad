@@ -63,6 +63,8 @@ func Forge(e *forge.Env, argv []string) int {
 		return github.LockedAt(e, repo, a)
 	case "release-queue":
 		return releaseQueue(e, repo, a)
+	case "issue-waiting":
+		return issueWaiting(e, repo, a)
 	case "issue-claim":
 		return forge.Claim(e, f, repo, a)
 	case "issue-take":
@@ -187,8 +189,9 @@ func latestGo(out string) (when, head string, found, ok bool) {
 	return when, head, found, true
 }
 
-func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
-	verb, steps, without := "release-queue", a.L("--steps"), a.L("--without")
+// openTopics is the labels of each open issue, and their numbers in increasing order; ok false,
+// with verb's message, when the list cannot be read.
+func openTopics(e *forge.Env, verb, repo string) (byNum map[int][]string, nums []int, ok bool) {
 	raw, ok := selfRead(e, "issue-list", "-R", repo)
 	var issues []forge.Issue
 	if ok {
@@ -196,17 +199,36 @@ func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
 	}
 	if !ok {
 		e.Errf("forge: %s: could not list the open issues\n", verb)
-		return 1
+		return nil, nil, false
 	}
-	byNum := map[int][]string{}
+	byNum = map[int][]string{}
 	for _, it := range issues {
 		byNum[it.N] = it.Names // dict(): the last one wins
 	}
-	nums := make([]int, 0, len(byNum))
+	nums = make([]int, 0, len(byNum))
 	for n := range byNum {
 		nums = append(nums, n)
 	}
 	sort.Ints(nums)
+	return byNum, nums, true
+}
+
+// humanOwned says whether the owner took the topic out of the squad (the label in any case).
+func humanOwned(names []string) bool {
+	for _, x := range names {
+		if forge.Casefold(x) == forge.HumanOwned {
+			return true
+		}
+	}
+	return false
+}
+
+func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
+	verb, steps, without := "release-queue", a.L("--steps"), a.L("--without")
+	byNum, nums, ok := openTopics(e, verb, repo)
+	if !ok {
+		return 1
+	}
 	type row struct {
 		when  string
 		n     int
@@ -216,13 +238,7 @@ func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
 	var rows []row
 	for _, n := range nums {
 		names := byNum[n]
-		owned := false
-		for _, x := range names {
-			if forge.Casefold(x) == forge.HumanOwned {
-				owned = true
-			}
-		}
-		if owned || forge.AnyIn(without, names) {
+		if humanOwned(names) || forge.AnyIn(without, names) {
 			continue
 		}
 		label := ""
@@ -265,4 +281,76 @@ func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
 	}
 	e.Outf("%s", b.String())
 	return 0
+}
+
+// --- The waiting topics: issue-waiting ------------------------------------------------------
+
+var depLine = regexp.MustCompile(`^#[1-9][0-9]* (open|completed|not-planned|not-found)$`)
+
+// waitingAction is what a waiting topic needs, from what issue-deps printed: "unblock", "ask" or
+// "" (nothing); ok false when a line is not one issue-deps prints.
+func waitingAction(out string, asked bool) (action string, ok bool) {
+	if out == "" {
+		return "", true
+	}
+	open, dropped := false, false
+	for _, l := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		m := depLine.FindStringSubmatch(l)
+		if m == nil {
+			return "", false
+		}
+		switch m[1] {
+		case "open":
+			open = true
+		case "not-planned", "not-found":
+			dropped = true
+		}
+	}
+	switch {
+	case open, dropped && asked:
+		return "", true
+	case dropped:
+		return "ask", true
+	}
+	return "unblock", true
+}
+
+// issueWaiting prints the blocked topics that need an action, with the rules of the
+// waiting-topics scan (the SOULs of release and the gatekeeper). It only reads.
+func issueWaiting(e *forge.Env, repo string, a forge.Args) int {
+	const verb = "issue-waiting"
+	byNum, nums, ok := openTopics(e, verb, repo)
+	if !ok {
+		return 1
+	}
+	var b strings.Builder
+	failed := false
+	for _, n := range nums {
+		names := byNum[n]
+		if !forge.Contains(names, a.S("--blocked")) || forge.Contains(names, a.S("--lock")) || humanOwned(names) {
+			continue
+		}
+		action := ""
+		out, ok := selfRead(e, "issue-deps", "-R", repo, strconv.Itoa(n))
+		if ok {
+			action, ok = waitingAction(out, forge.Contains(names, a.S("--asked")))
+		}
+		if !ok {
+			e.Errf("forge: %s: could not read the dependencies of #%d\n", verb, n)
+			failed = true
+			continue
+		}
+		if action != "" {
+			b.WriteString("#" + strconv.Itoa(n) + " " + action + "\n")
+		}
+	}
+	switch {
+	case b.Len() > 0:
+		e.Outf("%s", b.String())
+		return 0
+	case failed:
+		return 1
+	}
+	e.Errf("forge: %s: no waiting topic to act on\n", verb)
+	return 4
 }

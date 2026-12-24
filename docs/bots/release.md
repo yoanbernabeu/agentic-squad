@@ -37,8 +37,9 @@ comes back with its earlier Go.
    topic links. One still linked by another open topic stays open, and its message says so.
 7. Unblocks the waiting topics: for each open topic labelled `factory:blocked`, it reads its
    dependencies again. When none is open any more, it removes `factory:blocked` with an
-   "Unblocked" comment, and the topic moves on. When one was closed as not planned, it asks you
-   whether the topic should go on without it.
+   "Unblocked" comment, and the topic moves on. When a dependency was closed as not planned, or
+   is not found, it asks you whether the topic should go on without it. Between releases, the
+   [gatekeeper](gatekeeper.md)'s "Waiting topics" check does the same every 15 minutes.
 
 **A piece of a split topic.** When the topic is a piece of a [split](po.md#large-topics), and
 not the last one, release only checks and merges it: the piece is **inactive**, meaning no user

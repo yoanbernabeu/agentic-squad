@@ -118,7 +118,7 @@ The kit's guardrails (trusted comments, protected paths, the lock protocol, the 
 and the others) each have a named check in `internal/guardrails` (`go test ./internal/guardrails`),
 run on the three rendered profiles, plus `squad forge comments`' trusted-author filter. A
 guardrail check is never refreshed: changing one needs the owner (rule `guardrail-checks`), and a
-change to a guardrail fails the check that names it: `TestGuardrailMutations` applies 15 such
+change to a guardrail fails the check that names it: `TestGuardrailMutations` applies 16 such
 changes to kit copies and requires each to fail exactly the checks of its guardrail. These tests
 need go, bash and sha256sum, and fail without them: a guardrail is never skipped.
 

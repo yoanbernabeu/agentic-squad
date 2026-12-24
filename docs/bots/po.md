@@ -39,6 +39,10 @@ dependency closed as not planned or not found is named in the brief's evidence.
 4. Asks at most three questions, when something is missing that only you can tell.
 5. Asks for your decision, in Orca under "Needs you" and on the issue.
 
+You can answer "Go, after #47" in Orca: the PO records #47 as a dependency, blocks the topic and
+relays your Go, and the topic starts by itself soon after #47 ships (see
+[how it works](../how-it-works.md#topics-that-depend-on-other-topics)).
+
 If you answer its questions and put `factory:intake` back, it updates the brief and asks again.
 
 ## Your own topics

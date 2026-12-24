@@ -99,13 +99,22 @@ anyone else is ignored: it neither blocks nor unblocks a topic.
   `factory:blocked` label, says on the topic what it waits for, and writes no brief yet. No bot
   takes the topic up while it carries that label.
 - When `release` ships the last open dependency, it lifts the block by itself: the topic loses
-  `factory:blocked` and moves on, with no action from you.
+  `factory:blocked` and moves on, with no action from you. The gatekeeper's "Waiting topics"
+  check does the same every 15 minutes, for a dependency closed in any other way.
+- When a bot asks for your Go in Orca, you can answer "Go, after #12" (or "after #12 and #14"):
+  the bot records those topics as dependencies, adds `factory:blocked`, then relays your Go. The
+  topic starts by itself soon after the last one ships. Any other condition (a date, a version,
+  "#12 or #14") is not recorded: the bot asks you again.
+- Such a condition is not read when you decide with the `human:go` label on the forge: the label
+  is a plain Go. Give the condition in Orca, or write the `Depends on` line and add
+  `factory:blocked` yourself before the label.
 - A feedback issue that duplicates a blocked topic is still linked to it by `discovery`, and
   closed when that topic ships.
-- A dependency closed as not planned is noticed at the next release or no-go: the waiting topic
-  stays blocked, and the bot asks you whether it should go on without it.
-- A dependency added after intake is not seen: add `factory:blocked` by hand, and the next
-  release treats the topic like any other blocked one.
+- A dependency closed as not planned, or that cannot be found, is noticed by the same check, or
+  at the next release or no-go: once no other dependency is open, the bot asks you whether the
+  topic should go on without it. Until you answer, it stays blocked.
+- A dependency added after intake is not seen: add `factory:blocked` by hand, and the next check
+  treats the topic like any other blocked one.
 
 ## Taking a topic over
 
