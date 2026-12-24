@@ -14,7 +14,8 @@ and brings it to you with a reasoned recommendation. Nothing is built before you
 - **Asks you:** always, for every topic (rule `product-go-no-go`), unless you turned
   `skip_for_owner_topics` on and the topic carries `owner:topic` added by you: then, when the
   size is S or M, the recommendation is Go, the brief has no question and no other rule applies,
-  it sends the topic straight to spec (see [your own topics](#your-own-topics)).
+  it sends the topic straight to spec (see [your own topics](#your-own-topics)). For a large
+  topic, it asks you once for the whole split (see [large topics](#large-topics)).
 
 ## What it does
 
@@ -61,7 +62,7 @@ Only `true` or `false` are accepted, and only on that rule: anything else stops 
 
 **Mark a topic.** On an issue you opened, add the label `owner:topic` by hand, as yourself (on
 the forge's web page or with your own `gh`). The PO still posts its brief. It then runs
-`forge.py issue-owner-topic`, which reads the forge's own record: the topic counts only when the
+`squad forge issue-owner-topic`, which reads the forge's own record: the topic counts only when the
 repo belongs to your personal account, the issue is open, you opened it, and the last time
 `owner:topic` was added, it was by you, in person (not through an app). Issues opened by the
 bots (discovery's opportunities included), by members or by collaborators never count, nor does
@@ -78,11 +79,51 @@ every other case it asks you, as usual, and says which condition kept the decisi
 `human:no-go` to the issue: the gatekeeper closes it as not planned, with its PR, as for any
 No-go. `human:no-go` alone is not picked up on a topic that is past intake.
 
-**How sure the check is.** The bots are never told to add `owner:topic`, and `forge.py` refuses
+**How sure the check is.** The bots are never told to add `owner:topic`, and the forge helper refuses
 to add it, in any letter case. With a dedicated bot account (#26), a label a bot adds shows the
 bot's login, so the check tells your act apart from a bot's for certain: if you turn the key on,
 use one. With your own token, the forge records you as the author of whatever the bots do, so
-the check relies on the bots not adding the label outside `forge.py`.
+the check relies on the bots not adding the label outside the forge helper.
+
+## Large topics
+
+A topic that is a whole feature would live for hours against a moving `main`. So the PO sizes
+every topic, and calls it **large** (size L) when at least one of these holds:
+
+- its success criterion lists **more than 5** verifiable items;
+- it has **3 or more independent parts**, each shippable and testable on its own;
+- it changes the instructions of **4 or more** bots (`squad/bots/<role>/SOUL.md`) or
+  `squad/bots/COMMON.md`.
+- its code change would clearly exceed about **500 changed lines** outside the tests folder
+  (tests and fixtures do not count).
+
+The PO aims at small topics: when a smaller first step solves the problem, it recommends that
+step and leaves the rest out of scope.
+
+For a large topic, the PO posts a **split plan** in place of the brief: the brief's fields, plus
+one fenced block opened by ```` ```factory-split ````. The block is one JSON object with the keys
+`version` (always `1`) and `subtopics`, a list of 3 to 5 sub-topics in the order they ship. Each
+sub-topic has exactly `title` (one line, up to 100 characters), `problem` (up to 2000
+characters), `criteria` (1 to 10 verifiable items), `after` (the earlier sub-topics it waits
+for; the last one waits for all of them), `inactive` (every sub-topic but the last) and
+`activates` (the last one only). The forge helper checks the plan (`squad forge split-check`): it
+refuses a plan that breaks these rules, or whose text holds a `Depends on`, `Part of`, HTML
+comment or code fence line, since only the helper writes those.
+
+You then get **one** question: a Go on the split. Your Go covers every sub-topic: the
+[gatekeeper](gatekeeper.md) runs `squad forge issue-split`, which creates the sub-topics from
+exactly the plan you saw (the question pins the plan's hash, so a plan edited afterwards is
+refused) and sends them to spec without a Go of their own. Every other rule of your policy still
+applies to each of them. A No-go closes the topic as not planned. When the PO cannot find 3
+shippable pieces, it writes the brief as usual and says why in the size line
+(`L, not split: <reason>`). A piece is never split again.
+
+**Released once, at the end.** Every piece but the last is merged **inactive**: no user entry
+point reaches it and no user documentation mentions it (nothing a user runs, opens or reads
+calls or names it; helper code that no bot calls may exist). Each piece's `inactive` criterion
+says how its spec and tests check that. The [release](release.md) bot merges such a piece with
+no version, tag, notes or changelog entry; the last piece turns the feature on, documents it and
+ships the whole feature in one release, which also closes the original topic.
 
 ## What it never does
 

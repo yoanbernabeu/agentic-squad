@@ -24,7 +24,7 @@ With the check off (`0`), on a GitLab forge, or before the limit, the manual fix
 no run is still working on it, then remove `factory:in-progress` by hand
 (`gh issue edit <n> -R <repo> --remove-label factory:in-progress`).
 It does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
-just took (`forge.py issue-take`, then `forge.py issue-taken`), and only a run whose own precheck
+just took (`squad forge issue-take`, then `squad forge issue-taken`), and only a run whose own precheck
 took nothing newer (for example "Run now") is handed this one. The issue's number may stay in
 `taken.json`, in the squad's home. For an issue that still exists this needs no hand edit: it is
 dropped by the next `issue-taken` that reaches it once the issue is unlocked, or replaced by the
@@ -48,6 +48,19 @@ list, and keeps every other number in order and the file's mode.
 ## The release is tagged but GitHub Pages refuses to deploy
 The `github-pages` environment only accepts the default branch. Allow tags:
 `gh api -X POST repos/<repo>/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`.
+
+## The kit or a squad has no squad binary
+The kit's tooling is the `squad` binary: `<kit>/bin/squad` for the scripts of `squad/`, and
+`<home>/bin/squad` for the bots (`<home>/bin/squad forge ...`). Without it, `squad/*.sh` print
+`no working squad binary in <kit>/bin` and stop, and the bots' forge calls fail. As `orca`, run
+`~/agentic-squad/install/squad-binary.sh`: it fetches the binary of the kit's release
+(`<kit>/.kit-version`) for the server and checks it against the release's `SHA256SUMS`. Then
+ask the squad's foreman to "sync" (or run `render.sh` then `apply.sh`), which copies it into each
+home. It exits 1 and installs nothing when it cannot: a kit with no release version (installed
+from a checkout: build it with Go, `go build -o bin/squad ./cmd/squad`, or check out a release
+tag), a release whose binaries are not attached yet (wait a few minutes), or an archive that does
+not match `SHA256SUMS`: do not work around that one, open an issue. There is no Python fallback
+any more.
 
 ## `render.sh` says `.factory/project.yaml` is missing
 The squad reads the profile from the **default branch**. Merge the profile PR, then run it again.

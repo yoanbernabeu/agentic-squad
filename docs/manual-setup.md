@@ -20,7 +20,7 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 |---|---|---|
 | 2.1 | 🤖 | Copy `templates/.factory/` to the root of your repo and fill in `project.yaml`. Edit `policy.yaml` if you like. |
 | 2.2 | 🤖 | Copy `templates/.github/workflows/factory-guard.yml` and `templates/.github/ISSUE_TEMPLATE/` into your repo's `.github/`. |
-| 2.3 | 🤖 | Check the profile renders: `uv run --no-project --with pyyaml python3 squad/render.py --project <your-clone> --out /tmp/squad`. |
+| 2.3 | 🤖 | Check the profile renders, in your kit clone: `bin/squad render --project <your-clone> --out /tmp/squad`. Get `bin/squad` first with `go build -o bin/squad ./cmd/squad` (Go installed), or `bash install/squad-binary.sh $(git describe --tags --abbrev=0)` (the latest release's binary, checked against its `SHA256SUMS`). |
 | 2.4 | ✋ | Commit and merge to the default branch. The squad reads `.factory/` from there. |
 
 ## 3. The server
@@ -96,6 +96,7 @@ fine-grained token also keeps read-only access to all public repositories.
 | # | | Step |
 |---|---|---|
 | 6.1 | 🤖 | From the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
+| 6.1b | 🤖 | Only when the kit's `HEAD` is a release tag (`git describe --tags --exact-match HEAD` prints `vX.Y.Z`): `sudo -iu orca bash -lc 'echo vX.Y.Z > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'`. It fetches that release's `squad` binary for the server, checked against its `SHA256SUMS`, into `~/agentic-squad/bin/squad`; the render copies it into the squad's home and `forge.py` hands its calls over to it. Skipped, or with a release that has no binary, the forge helper runs on Python. |
 | 6.2 | 🤖 | `sudo -iu orca bash -lc 'mkdir -p ~/projects && git clone https://github.com/<repo>.git ~/projects/<repo-name> && orca-ide repo add --path ~/projects/<repo-name>'` |
 | 6.3 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>`: renders the squad into `~/.squad/`, or `~/.squad-<bot_prefix>/` with a `bot_prefix`, and prints the foreman's name (`foreman`, or `<bot_prefix>-foreman`). Its last line is the next command: `Next: SQUAD_HOME=<home> /home/orca/agentic-squad/squad/apply.sh`. |
 | 6.4 | 🤖 | `sudo -iu orca env SQUAD_HOME=<home> /home/orca/agentic-squad/squad/agents.sh check`: every agent the profile names (`agent`, and `roles` if set) is installed and signed in. On a ❌ line, install or sign in that agent first: the kit installs only Claude. |

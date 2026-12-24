@@ -26,7 +26,7 @@ tests or the spec.
 
 - **Hands over to:** [review](review.md), with `factory:in-review`.
 - **Asks you:** when it cannot make the tests pass within the attempts that rule `dev-attempts`
-  in `.factory/policy.yaml` allows (default: 3 attempts), when `factory-guard` fails (rule
+  in `.factory/policy.yaml` allows (default: 5 attempts), when `factory-guard` fails (rule
   `guard-violation`), when merging `main` conflicts in the spec or a protected path, or when an
   update from `main` is not finished after 2 hand-offs with tests.
 
@@ -47,6 +47,10 @@ the merge made stale, goes to tests with a hand-off on the issue; when both the 
 conflict, dev commits its code resolution and hands the topic to tests, which makes the merge.
 The two bots hand the topic to each other at most twice per update. Work on an update is not an
 attempt under `dev-attempts`.
+
+When release sends a topic back because its branch is behind `main`, dev brings it up to date
+with `main`, changes code only if a test fails after the merge, waits for CI and hands over to
+review again.
 
 If a test looks wrong to it, it says so and lets a human or the tests bot decide.
 

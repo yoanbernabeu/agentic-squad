@@ -3,6 +3,279 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+## [0.31.0] - 2026-12-24
+
+### Added
+- `squad/update.sh check` prints the link to the new version's release notes when an update is
+  available. There is no link when the new kit has no release version (`vX.Y.Z`) or `KIT_SOURCE`
+  is not a GitHub `owner/repo`.
+  ([#99](https://github.com/yoanbernabeu/agentic-squad/issues/99))
+
+## [0.30.0] - 2026-12-24
+
+### Added
+- `paths.tests` takes a list of folders and patterns, for tests that live next to the code, such
+  as Go's `_test.go` files: `[tests/, "**/*_test.go"]`. An item ending in `/` is a folder; any
+  other item is matched on the whole path, `*` and `?` within one folder name, a `**` folder
+  spanning any number of folders. The tests bot may change only what the list takes, the dev bot
+  none of it, and `factory-guard` holds both to it. A string reads as before, and a profile with
+  one renders byte for byte as before. A list that is empty, holds anything but text, or a pattern
+  the guard cannot use stops the render and fails every PR's guard check: a mistake never opens a
+  lane. See [Tests next to the code](docs/configuration.md#tests-next-to-the-code).
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+
+### Changed
+- The `squad` binary is the kit's only implementation: step 3, the last, of the Go port.
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+  - The bots call `<home>/bin/squad forge <verb>`, by its path (no `PATH` needed), instead of
+    `python3 <home>/forge.py <verb>`: same verbs, outputs and exit codes.
+  - `squad/render.sh`, `apply.sh`, `agents.sh`, `update.sh` and `board-web.sh` are shims over
+    `<kit>/bin/squad`, kept for the paths the docs, the foreman and older kits call. Without a
+    working binary they print one message and exit 1: there is no Python or shell fallback any
+    more.
+  - `update` fetches the new kit's binary (checked against its release's `SHA256SUMS`) before its
+    check, and checks with it. It refuses a new kit it cannot get a binary for, with nothing
+    changed: a release whose binaries are not attached yet, an unsupported platform, a failed
+    download, an archive that does not match, or a `KIT_FROM` folder with no release version.
+  - `install/squad-binary.sh` exits 1 when it installs nothing (it used to exit 0 and leave the
+    kit on Python), and never removes a binary already there.
+
+### Removed
+- `squad/forge_gitlab.py`, `comments.py`, `deps.py`, `owner.py` and `split.py`, the Python code of
+  `forge.py` and `render.py` (now small shims), the shell code of the scripts above, and the
+  switches `SQUAD_FORGE_PYTHON`, `SQUAD_RENDER_PYTHON`, `SQUAD_APPLY_SHELL`, `SQUAD_AGENTS_SHELL`,
+  `SQUAD_UPDATE_SHELL` and `SQUAD_BOARD_WEB_SHELL`.
+- The bash test suite (`tests/test.sh` and its sections) and `scripts/forge-parity.sh`: the kit's
+  tests are Go, `go test ./...`.
+
+### Security
+- `factory-guard` matches each path as git stores it, not as git quotes it for display. Before, a
+  file whose name has an accented letter, a quote or a newline (`tests/café.sh`) did not start
+  with the tests folder once quoted: the dev bot could change it, and the tests bot could not.
+- `factory-guard` reads an empty `paths.tests` (`tests: ""`) as the default `tests/`, as render
+  always did. Before, it put every path in the tests lane, so the tests bot could change the code.
+- `factory-guard` fails when the base branch's `.factory/project.yaml` does not parse, or when
+  `paths.tests` is a mapping, instead of reading the lanes from what it got.
+
+### Upgrading
+- **Copy the new `templates/.github/workflows/factory-guard.yml` into your repo's
+  `.github/workflows/` (on GitLab, `templates/.gitlab/factory-guard.gitlab-ci.yml` into
+  `.gitlab/`), in its own PR, merged before you turn `paths.tests` into a list.** The guard runs
+  from your repo, not from the kit: "update" does not change it. A guard from before this release
+  reads a list as one folder with a strange name that no path starts with, so the tests bot can
+  change nothing and the dev bot may change every test. With a list written as `- item` lines it
+  is worse: the old guard's check of the dev bot breaks and lets it change anything, the specs and
+  the protected paths included. A repo that keeps a string needs nothing, but the new guard closes
+  the holes above.
+- A server must run this release before a profile with a list is synced: v0.29.0 renders a list as
+  Python's text of the list (`['tests/', '**/*_test.go']`) in every bot's instructions, and its own
+  check does not refuse it.
+- **Update as usual: `update.sh check`, then `update.sh apply`, then ask each squad's foreman to
+  "sync".** Your kit's own `update.sh` runs this release's `squad/render.py`, which installs this
+  release's binary (checked) and checks your squads with it, so one update is enough. Tested from
+  v0.20.0, v0.27.0, v0.28.0, v0.28.1 and v0.29.0. Kits older than v0.20.0 make the same call, but
+  are not tested: if `update.sh` stops there, nothing changed; install this release as in
+  [Manual setup](docs/manual-setup.md), step 6, then sync. A kit that has no squad yet gets no
+  binary from `update.sh check`: run `~/agentic-squad/install/squad-binary.sh` after `apply`.
+- Right after the release is tagged, its binaries take a few minutes to be attached: until then
+  `update` refuses it with nothing changed. Run it again later.
+- Between the update and the sync, the bots still run the old instructions and the old Python
+  helper of their home: nothing changes for them. The sync renders the new instructions, copies
+  the binary into each home, and turns `<home>/forge.py` into a shim over `<home>/bin/squad forge`,
+  so a live session that still holds the old command keeps working. The old helper files of a
+  home (`comments.py`, `deps.py`, `forge_gitlab.py`, `owner.py`, `split.py`) stay; they are no
+  longer used, and you may delete them after the sync.
+- **Python.** The kit no longer needs PyYAML on the server, and no longer needs Python for a
+  GitHub squad once no live bot session holds the old command (restart the bots after the sync,
+  or wait for their sessions to end). `python3` still runs `<home>/forge.py` for such sessions,
+  `squad/render.py` when an older kit updates to this one, and `install/glab-login.sh` (it reads
+  the GitLab token's scopes): keep it on GitLab servers. The hand edit of `taken.json` in
+  [troubleshooting](docs/troubleshooting.md) uses it too. `install/bootstrap.sh` is unchanged and
+  still installs `python3` and `python3-yaml`.
+- **Your repo's own files.** A script, CI job or doc of your repo that calls `forge.py`,
+  `comments.py`, `deps.py`, `owner.py`, `split.py` or `render.py`, or sets one of the removed
+  switches, must change: `<home>/bin/squad forge <verb>` takes the same arguments as
+  `forge.py <verb>` (and `squad forge comments` those of `comments.py`), and
+  `<kit>/bin/squad render --project <clone> --out <dir>` replaces `render.py`. This removal changes
+  nothing in `factory-guard`.
+- `KIT_FROM=<folder>` updates need `KIT_VERSION=<vX.Y.Z>`, the release that folder holds: the new
+  binary comes from that release.
+
+## [0.29.0] - 2026-12-23
+
+### Added
+- The `squad` binary now runs the squad's own commands, not only the forge helper: step 2 of the
+  Go port. ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59))
+  - `squad render` does what `render.sh` and `render.py` do. A comparison with `render.py` on 93
+    profiles, valid and invalid, gave the same output files, byte for byte, and the same messages.
+    ([#90](https://github.com/yoanbernabeu/agentic-squad/pull/90))
+  - `squad apply`, `squad agents check|drift` and `squad update [check|apply]` do what `apply.sh`,
+    `agents.sh` and `update.sh` do (87 of 87 cases identical against the scripts).
+    ([#91](https://github.com/yoanbernabeu/agentic-squad/pull/91))
+  - `squad board-web install|refresh|status|remove` does what `board-web.sh` does. The board stays
+    read-only and listens on the server's Tailscale address only.
+    ([#92](https://github.com/yoanbernabeu/agentic-squad/pull/92))
+- Each script hands over to the binary: `render.sh`, `render.py`, `apply.sh`, `agents.sh`,
+  `update.sh` and `board-web.sh`, as `forge.py` already did. Your commands do not change.
+
+### Changed
+- `squad update apply` replaces the kit and its binary while that binary runs: the installed kit
+  is moved whole to `<kit>.bak-<date>` and the new one put in its place, so the running binary is
+  never written over. It downloads the release with its own HTTP client instead of `curl`, and
+  refuses an archive member that would land outside the new kit.
+  ([#91](https://github.com/yoanbernabeu/agentic-squad/pull/91))
+- The kit's own tests: the bash checks that the Go tests now cover, the frozen copies of past
+  renders and the two full replays of the suite are gone, so CI is much faster.
+  Nothing changes for your squad.
+  ([#89](https://github.com/yoanbernabeu/agentic-squad/pull/89),
+  [#90](https://github.com/yoanbernabeu/agentic-squad/pull/90),
+  [#91](https://github.com/yoanbernabeu/agentic-squad/pull/91),
+  [#92](https://github.com/yoanbernabeu/agentic-squad/pull/92),
+  [#93](https://github.com/yoanbernabeu/agentic-squad/pull/93))
+- This repo's own squad runs its po on the default model, so it writes to the owner in
+  `owner_language`. The templates are unchanged: new squads keep po on `claude-haiku-5-5`.
+  ([#88](https://github.com/yoanbernabeu/agentic-squad/pull/88))
+
+### Notes
+- #88 to #91 were already in v0.28.1, whose notes only named #86: they are announced here.
+- Upgrading from v0.28.x: run "update" then "sync", nothing else to do. Its `update.sh` fetches
+  the new binary.
+- Upgrading from v0.27.0 or older: run "update", then once
+  `~/agentic-squad/install/squad-binary.sh` as the server user, then sync.
+- Every script hands over to the binary when it is there and has the command, and runs its own
+  code when the binary is missing or too old (from a release that does not have that command).
+  To force the old code, set any of `SQUAD_FORGE_PYTHON=1`, `SQUAD_RENDER_PYTHON=1`,
+  `SQUAD_APPLY_SHELL=1`, `SQUAD_AGENTS_SHELL=1`, `SQUAD_UPDATE_SHELL=1` or
+  `SQUAD_BOARD_WEB_SHELL=1`.
+- Small differences, on purpose:
+  - A `project.yaml` that does not parse at all gives a one-line error,
+    `render: <file> does not parse: <reason>`, instead of a Python traceback (exit 1 both).
+  - `update` lists the files of each section in byte order. `update.sh` sorted them in the
+    server's locale; under `C` / `C.UTF-8` (Ubuntu's server default) that is the same order. Only
+    the order of lines inside a section can change, never which lines are listed.
+  - `board-web` words a few errors differently: a one-line message instead of a Python
+    traceback when `project.yaml` is not a mapping, its own line instead of bash's when
+    `systemctl` or `orca-board/` is missing, and no bash `integer expression expected` line when
+    Node.js prints no version number. Exit codes and files are the same.
+- The old code (`forge.py`, `render.py` and the scripts' own code) goes in a later release.
+
+## [0.28.1] - 2026-12-23
+
+### Fixed
+- `install/squad-binary.sh` is executable, so the documented command runs as written. If you got
+  `Permission denied` from it after updating to v0.28.0, update the kit, run
+  `~/agentic-squad/install/squad-binary.sh` again as the server user, then sync.
+  ([#86](https://github.com/yoanbernabeu/agentic-squad/issues/86))
+
+## [0.28.0] - 2026-12-23
+
+### Added
+- A `squad` binary, the first step of the Go port: `squad forge <verb>` does what `forge.py`
+  does, with the same 33 verbs, flags, outputs and exit codes, on GitHub and GitLab. It still
+  runs `gh` and `glab`, so the server's sign-in stays the credential. A contract recorded from
+  `forge.py` (1764 cases, both forges) holds it to the same output byte for byte.
+  ([#59](https://github.com/yoanbernabeu/agentic-squad/issues/59),
+  [#81](https://github.com/yoanbernabeu/agentic-squad/pull/81),
+  [#82](https://github.com/yoanbernabeu/agentic-squad/pull/82))
+- Each release now ships the binary for Linux and macOS, amd64 and arm64
+  (`squad_<version>_<os>_<arch>.tar.gz`, with `SHA256SUMS`). `install/squad-binary.sh` fetches the
+  one for your server, checks it against `SHA256SUMS` and installs it in the kit's `bin/`; sync
+  copies it into the squad's home. `squad version` prints its version.
+  ([#83](https://github.com/yoanbernabeu/agentic-squad/pull/83))
+- `forge.py` hands over to the binary when it is there: the bots' commands do not change. It
+  falls back to Python when the binary is missing or cannot start, or when `SQUAD_FORGE_PYTHON=1`
+  is set.
+
+### Changed
+- Cheaper, faster squads by default (for new installs, through the templates).
+  ([#84](https://github.com/yoanbernabeu/agentic-squad/pull/84))
+  - **A model per role.** The template's `project.yaml` sets `roles`: spec, tests and dev keep
+    `model` (Opus); spec-review and review run `claude-sonnet-5-5`; the gatekeeper, po, discovery
+    and release run `claude-haiku-5-5`. Delete the `roles:` block (or one entry) to keep one
+    model.
+  - **Test discipline.** Bots run the project's test command in full once per hand-off, never a
+    second time in a fresh clone, run only the affected part while iterating, and keep a
+    parallel-jobs limit set in `commands.test` (for example `TEST_JOBS=3`).
+  - **Fewer escalations, same safety.** In the default policy, `large-diff` no longer counts the
+    tests folder, `dev-attempts` allows 5 attempts, and several rules at one checkpoint make one
+    question. A rule you already approved on a topic is not asked again unless what it covers
+    changed. The release Go and the guard, security and data rules are unchanged.
+  - **Topic state.** Each role leaves a short "Topic state" comment at hand-over; the next one
+    reads it, and what follows it, instead of the whole thread.
+  - **Small topics.** po treats a change of clearly more than about 500 lines outside the tests
+    as a large topic, to be split, and spec keeps each topic to the smallest piece that ships.
+- The template's default model is `claude-opus-5-6`.
+  ([#85](https://github.com/yoanbernabeu/agentic-squad/pull/85))
+
+### Notes
+- Upgrading: run "update" then "sync" as usual. On a server updated from v0.27.0 or older, the
+  update runs the old `update.sh`, which does not fetch the binary: once, after the update, run
+  `~/agentic-squad/install/squad-binary.sh` as the server user, then sync. Later updates fetch
+  it themselves. Without the binary, everything keeps running on Python.
+- To force Python, set `SQUAD_FORGE_PYTHON=1`.
+- The new defaults apply to new installs (the templates). Your `.factory/` is yours: to adopt
+  them, copy the `roles:` block of `templates/.factory/project.yaml` and the changes you want
+  from `templates/.factory/policy.yaml` into your own `.factory/`, then sync. The role
+  instructions (test discipline, topic state, small topics) come with the update.
+- `install/bootstrap.sh` still defaults `SQUAD_MODEL` to `claude-opus-5-5`.
+
+## [0.27.0] - 2026-12-23
+
+### Added
+- Several release Go at once no longer make every other PR conflict and come back to you. When
+  you give a release Go, the gatekeeper records the commit you approved, on the issue and on the
+  PR ("Release Go recorded"). Release then ships one topic at a time, in the order of your Go,
+  and starts the next only once the previous one is merged and released. A topic whose turn has
+  not come says which topic it is waiting for. A topic waiting for you (`factory:needs-human`)
+  leaves the queue and comes back at its earlier Go time once you answer.
+  ([#77](https://github.com/yoanbernabeu/agentic-squad/issues/77))
+- A topic behind `main`, or whose head is no longer the commit you approved, goes back to dev
+  for the update from main (the same update as during development) instead of to you. It then
+  goes through CI, review and the gate again.
+- Your Go holds when only `main` came in. Review runs a mechanical comparison of the topic's own
+  diff, before and after the update, file by file, and posts it on the PR ("Release Go check").
+  When every file of the topic is the same and CI is green, the gatekeeper keeps your Go
+  ("Release Go holds", on the PR and the issue) and the topic goes back to release on its own.
+  Otherwise you are asked for a new Go, naming what differs: the files that changed, a commit
+  no check names, an approved commit no longer in the branch, or CI not green. A conflict
+  resolved in the topic's code, a code fix, or a fixture re-frozen during the update counts as
+  a change and needs a new Go.
+- New forge helper verb `release-queue`: lists the topics with a recorded release Go, in the
+  order of the Go. Works the same on GitHub and GitLab.
+
+### Notes
+- Nothing is merged while CI is not green, and what needs you does not change: a conflict in a
+  spec or a protected path, a changed check, the 2 hand-off limit of the update, and every rule
+  of your policy still come to you.
+- A release Go given before this version is released as before, outside the queue.
+- Upgrading: run "update" as usual. No new label, and nothing to change in `.factory/`.
+
+## [0.26.0] - 2026-12-23
+
+### Added
+- Large topics are split. When a topic is a whole feature (size L: more than 5 success items, 3
+  or more independent parts, or the instructions of 4 or more bots), the PO proposes a split
+  into 3 to 5 ordered sub-topics and asks you **one** Go for all of them. On your Go, the forge
+  helper creates the sub-topics from exactly the plan you saw, with their order, and each one
+  goes through spec, tests, dev, review and every rule of your policy on its own, without a Go
+  of its own. Every piece but the last is merged inactive and released without a version; the
+  last piece ships the whole feature in one release. Works the same on GitHub and GitLab: the
+  links between the topics are plain text, no sub-issue or linked-item feature is used. See
+  docs/bots/po.md. ([#67](https://github.com/yoanbernabeu/agentic-squad/issues/67))
+- New forge helper verbs `split-check` (checks a split plan and prints its hash), `issue-split`
+  (creates the sub-topics of an approved plan; a re-run completes a split and never creates a
+  sub-topic twice) and `issue-part` (says whether an issue is a piece of a split topic), and a
+  new label `factory:split` for the topic that was split.
+
+### Notes
+- Upgrading: run "update" then "sync" as usual (sync creates the `factory:split` label). Your
+  `.factory/policy.yaml` is yours: copy the new comment of `templates/.factory/policy.yaml`, the
+  line right after the `why` of `product-go-no-go`, into your `.factory/policy.yaml`. It
+  documents that a sub-topic created from a split plan you approved needs no Go of its own; it
+  changes no rule.
+
 ## [0.25.0] - 2026-12-21
 
 ### Added

@@ -95,8 +95,8 @@ Several projects on one server? Give each profile a `bot_prefix`: the bots becom
 `shop-foreman`, `shop-po`, `shop-dev`…, and each squad has its own folder (`~/.squad-shop`) and
 its own automations (`shop: Triage feedback`, `shop: Implement`…), so the squads never mix.
 
-Big PRs wait for you: above `large_diff_lines` (1000 by default, generated files and lockfiles
-aside), the squad asks before it ships.
+Big PRs wait for you: above `large_diff_lines` (1000 by default, the tests folder, generated files
+and lockfiles aside), the squad asks before it ships.
 
 The bots write to you in the language you choose (issues, comments, Orca, release notes), and
 with `owner_language` they can write to you in Orca in another language.
@@ -105,15 +105,31 @@ Commits and code stay in English.
 ## What's in the kit
 
 ```
-install/     bootstrap.sh (the server), gh-login.sh (the bots' GitHub token)
-squad/       the bots' instructions, labels, automations, and the scripts that render them for a repo
+install/     bootstrap.sh (the server), gh-login.sh (the bots' GitHub token), squad-binary.sh (the squad binary), glab-*.sh (GitLab)
+squad/       the bots' instructions, labels, automations, and the shims that run the squad binary
+cmd/, internal/  the squad binary (Go): the forge helper, render, apply, update, agents, web board
 templates/   what goes into your repo: .factory/, the factory-guard CI check, issue templates
 examples/    la-douloureuse: the demo project the kit was built and tested on
 docs/        quick start, how it works, configuration, manual setup, troubleshooting
 site/        the website (Astro): the home page and these docs
 orca-board/  very experimental: an Orca panel showing the squad's topics, station by station
-tests/       the kit's own tests
+tests/       the fixtures of the kit's tests (the tests are Go, next to the code)
 ```
+
+### The `squad` binary
+
+The kit's tooling is one binary, `squad` (Go, no dependency): the bots' forge helper
+(`<home>/bin/squad forge <verb>`), the render, apply, update, agents and the web board. A kit
+release ships it as one archive per server (Linux and macOS, amd64 and arm64) with a
+`SHA256SUMS` file, attached to the GitHub Release. `install/squad-binary.sh` fetches the one
+matching the kit's version and the server, checks it against `SHA256SUMS` (it refuses an
+archive that does not match) and puts it in `<kit>/bin/squad`; `update.sh apply` does the same
+for the new kit, and stops with nothing changed when it cannot; each render copies it into the
+squad's home (`<home>/bin/squad`). `squad/*.sh` are thin shims over it, kept for the paths the
+docs and older kits call. The kit cannot run without the binary: a kit installed from a checkout
+has none until you build it (`go build -o bin/squad ./cmd/squad`). No Python is needed on the
+server for a GitHub squad, once every live bot session uses the new command (see the
+[changelog](CHANGELOG.md), Upgrading).
 
 ## Security model
 
@@ -127,8 +143,8 @@ tests/       the kit's own tests
 ## Develop the kit
 
 ```sh
-uv run --no-project --with pyyaml bash tests/test.sh   # the kit's tests
-cd site && pnpm install && pnpm dev                    # the website, on http://localhost:4321/
+go test -p 3 ./...                     # the kit's tests (see CONTRIBUTING.md; needs bash, git, yq v4, python3)
+cd site && pnpm install && pnpm dev    # the website, on http://localhost:4321/
 ```
 
 The website reads its docs straight from `docs/`: edit the Markdown there, GitHub and the site both show it.

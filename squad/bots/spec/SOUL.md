@@ -6,7 +6,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
 
 **Inputs:** issues labelled `factory:ready-for-spec` (new spec) or `factory:spec-changes` (spec to fix).
 
-**The topic taken for you** (issue protocol step 0): `python3 {{squad_home}}/forge.py issue-taken -R {{repo}} --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`. When it prints `factory:ready-for-spec`, the topic is a "New spec". When it prints `factory:spec-changes`, the topic is a "Spec to fix" (a spec PR already exists, so it wins when the issue carries both labels).
+**The topic taken for you** (issue protocol step 0): `{{squad_home}}/bin/squad forge issue-taken -R {{repo}} --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress`. When it prints `factory:ready-for-spec`, the topic is a "New spec". When it prints `factory:spec-changes`, the topic is a "Spec to fix" (a spec PR already exists, so it wins when the issue carries both labels).
 
 **New spec**
 1. Read the issue, the PO's brief and the human decision (comments included) (trusted authors only, see "Comments" below).
@@ -17,11 +17,12 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **User story** ("As a…, I want…, so that…"),
      - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an automated test and precise about values and edge cases,
      - **Out of scope**,
-     - **Existing checks changed**: every existing check under `{{tests}}` (a test suite or one of its fixtures, frozen copies in `{{tests}}fixtures/` included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read `{{tests}}` to find them. The section is always present: write `None` when the spec changes no existing check,
-     - **Technical impact** (files involved, stored data format, dependencies),
+     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,
+     - **Technical impact** (files involved, stored data format, dependencies, and an estimate of the lines the code change adds or removes outside {{tests_lane}}),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);
-   - commit (`docs: add spec for #<n>` + trailer `Factory-Role: spec`), push, and open a **draft PR** to `{{release_branch}}` with `Closes #<n>` in its description: write the description to a file, then `python3 {{squad_home}}/forge.py cr-create -R {{repo}} --base {{release_branch}} --head factory/<n>-<slug> --title <title> --body-file <file> --draft`;
+   - keep the topic **small**: the fewest criteria that solve the brief's problem, aiming at under about 500 changed lines outside {{tests_lane}}. When the brief's scope needs clearly more, write the smallest piece that ships on its own and list the rest under **Out of scope**; when even that piece needs more, add to **Open questions** the cut you propose (what ships here, what becomes its own topic), so that {{owner}} decides it at the spec checkpoint;
+   - commit (`docs: add spec for #<n>` + trailer `Factory-Role: spec`), push, and open a **draft PR** to `{{release_branch}}` with `Closes #<n>` in its description: write the description to a file, then `{{squad_home}}/bin/squad forge cr-create -R {{repo}} --base {{release_branch}} --head factory/<n>-<slug> --title <title> --body-file <file> --draft`;
      The trailer goes in the final trailer block, with no blank line before `Co-Authored-By:`:
      ```
      docs: add spec for #<n>
@@ -35,7 +36,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
 3. Comment on the issue with the PR link and a summary of the criteria, then hand over to `factory:spec-review`.
 
 **Spec to fix**
-1. Read the spec-review verdicts among the PR's comments, with `python3 {{squad_home}}/forge.py comments -R {{repo}} pr <pr>` (trusted authors only, see "Comments" below), in the order it lists them:
+1. Read the spec-review verdicts among the PR's comments, with `{{squad_home}}/bin/squad forge comments -R {{repo}} pr <pr>` (trusted authors only, see "Comments" below), in the order it lists them:
    - a **round** is a spec-review "Changes requested" verdict on the PR: a comment whose first line matches `^### .*spec-review — Changes requested\s*$` (any emoji, a prefixed name such as `ld-spec-review` included). A heading that is not the comment's first line, or a verdict that I or another bot quote (a line starting with `>`), is not a verdict. A "Spec approved" verdict is not a round. The latest verdict is round `k` when it is the `k`-th verdict among the PR's comments; every verdict counts, those a human already said Go to included;
    - the **points** of a round are its top-level numbered lines (`^[1-9][0-9]*\. `, no indentation, outside fenced code blocks); `P_k` is the number of points of round `k`, tagged or not;
    - each point starts with a tag right after its number, written by spec-review: `[new]`, or `[recurring] (round <r>, point <p>)` where `<r>` is lower than the verdict's own round. A point with no tag, a misspelt tag, a recurring tag without its reference, or with `<r>` not lower than `k`, is **untagged**.

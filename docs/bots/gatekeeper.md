@@ -13,7 +13,7 @@ it stopped.
 - **Reads:** your policy, `.factory/policy.yaml`.
 - **May change:** labels and comments. It never touches the code or the spec.
 - **Hands over to:** the next step, or to you with `factory:needs-human`.
-- **Asks you:** whenever a rule of your policy applies, and always before a release.
+- **Asks you:** whenever a rule of your policy applies, and before a release, and again when the topic's own changes differ from the ones you approved.
 
 ## What it does
 
@@ -24,7 +24,10 @@ At a checkpoint, it looks at where the topic stands:
   one: it asks you, and shows the spec's "Existing checks changed" section when it is not
   `None`. The section alone never makes it ask you.
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
-  review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship.
+  review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
+  and records the commit you approve. After an update from `main`, your Go holds without a new
+  question when review's "Release Go check" shows that only `main` came in and CI is green;
+  otherwise it asks you again, naming what differs.
 
 When it asks, it names the rule that applies and the decision expected, in one sentence.
 
@@ -32,6 +35,13 @@ When you decide:
 
 - **Go:** it removes `factory:needs-human`, adds the label of the next step and comments the
   decision, quoting what you wrote.
+- **Go on a split plan:** when the question was the [PO's split plan](po.md#large-topics), it
+  first runs `squad forge issue-split`, which creates the sub-topics from the plan you approved,
+  then labels the topic `factory:split` and comments the numbers. The helper refuses (and
+  creates nothing) when the plan was edited after the question, when the question itself was
+  edited, or when the topic does not carry your Go. On a refusal, or when a forge call fails
+  midway, the gatekeeper asks you again whether to run it on the same plan: a new run completes
+  the sub-topics already created and never creates one twice; a No-go closes the topic.
 - **No-go:** it comments the decision and closes the issue as not planned, and the linked PR
   too. Then it closes the feedback issues linked to the topic as not planned, with a short
   message for the user that says the topic will not be done and why, unless another open topic
@@ -40,6 +50,12 @@ When you decide:
   `factory:blocked` whose dependencies are all closed is unblocked, and you are asked about a
   dependency closed as not planned. When you say Go to that question, the topic loses
   `factory:blocked` and resumes where it stopped.
+- **No-go on a split topic:** its open sub-topics are closed as not planned too. A No-go on one
+  sub-topic is noted on the original topic; on the last one, the original topic is closed.
+
+A sub-topic goes through every other rule of your policy (spec, process, size, `self-change`,
+`security`, `release`) exactly as any topic: only its product Go is covered by your Go on the
+split. A sub-topic written by hand, by discovery or by a bot gets its own Go, as any topic.
 
 ## What it never does
 

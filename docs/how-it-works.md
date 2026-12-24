@@ -28,6 +28,12 @@ whether an issue carries its label. If one does, the precheck takes the oldest f
 the bot's label (not locked, not blocked, not waiting for a human) and locks it with
 `factory:in-progress` before the bot starts. The bot then works on that issue, does its part and hands over by changing the label.
 
+At each hand-over, the bot also posts a short **topic state** (`### 📌 <bot> — Topic state`, at
+most 12 lines: where the topic stands, the decisions taken with their links, what comes next).
+The next bot reads that state and what came after it instead of the whole thread, and goes back
+to an older comment only when it needs one. Only comments from trusted authors are read, as for
+every comment.
+
 ## The roles
 
 Each bot has its own page in [The squad](squad.md).
@@ -58,6 +64,22 @@ on GitHub, quoting it, and the line moves again. You can also decide on GitHub b
 `human:go` or `human:no-go` label yourself.
 
 A bot may ask for you on top of the policy. It may never skip a rule.
+
+## Large topics are split
+
+A topic that is a whole feature (size L: more than 5 success items, 3 or more independent parts,
+the instructions of 4 or more bots, or clearly more than about 500 changed lines of code outside
+the tests) is not built as one piece. Spec too keeps each topic small, and proposes a cut when it
+cannot. `po` proposes a split into 3
+to 5 ordered sub-topics, and you answer **one** question for the whole feature. On your Go, the
+forge helper (`squad forge issue-split`) creates the sub-topics from exactly the plan you approved,
+writes their `Part of #n` and `Depends on #n` lines itself, and sends them to spec; the original
+topic waits with `factory:split`. Each sub-topic then goes through the line on its own, with
+every rule of your policy but the product Go. Every piece but the last is merged **inactive**
+(no user entry point reaches it, no user documentation mentions it) and released without a
+version; the last piece turns the feature on and ships it in one release. The links are plain
+text in the issues, so this works the same on GitHub and on GitLab. See
+[po](bots/po.md#large-topics).
 
 ## Topics that depend on other topics
 

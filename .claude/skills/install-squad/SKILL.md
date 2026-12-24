@@ -42,7 +42,7 @@ Ask in one message, with defaults:
 
 On GitLab, remove the trailing `/` characters of the instance URL the user gives, and nothing else
 (no other rewrite): `https://gitlab.example.com/` becomes `https://gitlab.example.com`. That one
-url is the one step 2 writes in `forge.url` (the `render.py` validation of step 2 then refuses any
+url is the one step 2 writes in `forge.url` (the render validation of step 2 then refuses any
 url the forge helper refuses) and the one step 5 passes as `<url>` to `glab-login.sh`.
 
 Then check the client side yourself and report:
@@ -76,8 +76,10 @@ If not, draft it:
    (`chore: add agentic-squad profile`). The squad reads `.factory/` from the default branch,
    so the PR must be merged before step 6. The user merges it.
 
-Validate the profile before moving on: `python3 squad/render.py --project <clone> --out <tmp>`
-must succeed (it needs PyYAML; `uv run --no-project --with pyyaml python3 ...` works too).
+Validate the profile before moving on: `bin/squad render --project <clone> --out <tmp>`, run in
+the kit, must succeed. The kit gets its `bin/squad` with `go build -o bin/squad ./cmd/squad` when
+Go is installed, or else with `bash install/squad-binary.sh $(git describe --tags --abbrev=0)`
+(the latest release's binary, checked against its `SHA256SUMS`).
 
 **GitLab.** The same steps, with these differences:
 - Read the project with `git clone <url>/<project>.git` into a temporary folder, not `gh`: check
@@ -185,6 +187,16 @@ git archive --format=tar HEAD | ssh -p <port> <user@host> \
 ssh -p <port> <user@host> "sudo -iu orca bash -lc 'mkdir -p ~/projects && { [ -d ~/projects/<repo-name> ] || git clone https://github.com/<repo>.git ~/projects/<repo-name>; } && orca-ide repo add --path ~/projects/<repo-name>'"
 ssh -p <port> <user@host> "sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>"
 ```
+
+When the kit's `HEAD` is a release tag (`git describe --tags --exact-match HEAD` prints `vX.Y.Z`
+on this computer), fetch that release's `squad` binary before the render, so the forge helper runs
+on it (it is checked against the release's `SHA256SUMS`; on a refusal, stop and tell the user):
+
+```sh
+ssh -p <port> <user@host> "sudo -iu orca bash -lc 'echo <vX.Y.Z> > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'"
+```
+
+Otherwise skip it: the forge helper runs on Python, and the next `update` brings the binary.
 
 On GitLab, the clone in the second command is
 `git clone <url>/<project>.git ~/projects/<repo-name>`
