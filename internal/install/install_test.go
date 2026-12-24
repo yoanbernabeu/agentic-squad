@@ -561,8 +561,8 @@ func gitConfig(home string) string {
 // stdin only; git pushes through glab's credential helper with the agentic-squad identity; the
 // token's scopes and its push access are advice, never a stop.
 func TestRuleGlabLoginSignsInAndOnlyAdvises(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Fatal("glab-login.sh reads the token's scopes with python3")
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Fatal("glab-login.sh reads the token's scopes with jq")
 	}
 	login := "auth login --hostname %s --stdin --git-protocol https --api-protocol https"
 	r, calls, stdin, home := glabLogin(t, "tok_SECRET\n", nil, "grp/sub/proj", "https://gitlab.example.com:8443/gl/")

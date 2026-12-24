@@ -284,7 +284,7 @@ func handEdit(t *testing.T, home, n string) *exec.Cmd {
 
 // Claim and lock (#41 AC28): the documented hand edit of taken.json holds claim.lock, as the
 // forge helper's verbs do, removes the number from every list, keeps the rest in order and the
-// file's mode, and issue-taken reads the result.
+// file's mode, and issue-taken reads the result. The spacing of the JSON is free (#103).
 func TestRuleTheDocumentedHandEditOfTheQueueHoldsClaimLock(t *testing.T) {
 	env := forgetest.NewEnv(t, forgetest.GitHubJSON)
 	q := env.Home + "/taken.json"
@@ -294,7 +294,7 @@ func TestRuleTheDocumentedHandEditOfTheQueueHoldsClaimLock(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(q)
 	info, _ := os.Stat(q)
-	if string(raw) != `{"factory:ready-for-dev": [9], "x": []}` || info.Mode().Perm() != 0o600 {
+	if compactJSON(t, raw) != `{"factory:ready-for-dev":[9],"x":[]}` || info.Mode().Perm() != 0o600 {
 		t.Errorf("taken.json: %s, mode %v", raw, info.Mode().Perm())
 	}
 	onGitHub.state(env.Fake, 9, true, "factory:ready-for-dev", "factory:in-progress")
@@ -321,7 +321,7 @@ func TestRuleTheDocumentedHandEditOfTheQueueHoldsClaimLock(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if raw, _ := os.ReadFile(q); string(raw) != `{"factory:ready-for-dev": []}` {
+	if raw, _ := os.ReadFile(q); compactJSON(t, raw) != `{"factory:ready-for-dev":[]}` {
 		t.Errorf("taken.json after the lock: %s", raw)
 	}
 }
