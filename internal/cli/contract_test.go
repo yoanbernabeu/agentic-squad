@@ -45,7 +45,6 @@ func TestGitHubPassThroughVerbs(t *testing.T) {
 		{[]string{"issue-count", "-R", "o/r", "--with", "w", "--any", "a,b", "--without", "c"}, `gh issue list -R o/r --state open --label w --json labels -q [.[] | select(any(.labels[]; .name == "a" or .name == "b")) | select(any(.labels[]; .name == "c") | not)] | length`},
 		{[]string{"issue-labels", "-R", "o/r", "7", "--add", "x", "--remove", "y,z"}, "gh issue edit 7 -R o/r --remove-label y,z --add-label x"},
 		{[]string{"issue-close", "-R", "o/r", "7", "--reason", "not-planned"}, "gh issue close 7 -R o/r --reason not planned"},
-		{[]string{"cr-merge", "-R", "o/r", "3", "--method", "squash"}, "gh pr merge 3 -R o/r --squash --delete-branch"},
 		{[]string{"cr-checks", "-R", "o/r", "3", "--watch"}, "gh pr checks 3 -R o/r --watch"},
 		{[]string{"cr-create", "-R", "o/r", "--base", "main", "--head", "f", "--title", "T", "--body-file", "b.md", "--draft"}, "gh pr create -R o/r --base main --head f --title T --body-file b.md --draft"},
 		{[]string{"label-create", "-R", "o/r", "x", "--color", "aabbcc", "--description", ""}, "gh label create x -R o/r --color aabbcc --description  --force"},

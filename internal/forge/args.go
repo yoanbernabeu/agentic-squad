@@ -26,6 +26,7 @@ var (
 	numberRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 	tagRe    = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	colorRe  = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
+	commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	hoursRe  = regexp.MustCompile(`^(?:0|[1-9][0-9]*)$`)
 	reserved = []string{"owner:topic"}
 )
@@ -110,6 +111,16 @@ func tag(v string) (any, error) {
 	return v, nil
 }
 
+// IsCommit says whether v is a full commit SHA: 40 lowercase hexadecimal characters.
+func IsCommit(v string) bool { return commitRe.MatchString(v) }
+
+func matchHead(v string) (any, error) {
+	if !IsCommit(v) {
+		return nil, usagef("--match-head must be 40 lowercase hexadecimal characters, got %s", r(v))
+	}
+	return v, nil
+}
+
 func color(v string) (any, error) {
 	if !colorRe.MatchString(v) {
 		return nil, usagef("the colour must be 6 hexadecimal digits, got %s", r(v))
@@ -182,7 +193,8 @@ var Verbs = map[string]verbSpec{
 	"cr-diff":           {[]positional{n}, nil},
 	"cr-checks":         {[]positional{n}, []option{opt("--watch", nil, false)}},
 	"cr-ready":          {[]positional{n}, nil},
-	"cr-merge":          {[]positional{n}, []option{opt("--method", choice("merge", "rebase", "squash"), true)}},
+	"cr-merge": {[]positional{n}, []option{opt("--method", choice("merge", "rebase", "squash"), true),
+		opt("--match-head", matchHead, true)}},
 	"cr-create": {nil, []option{opt("--base", text, true), opt("--head", text, true), opt("--title", text, true),
 		opt("--body-file", text, true), opt("--draft", nil, false)}},
 	"release-create": {[]positional{{"tag", tag}}, []option{opt("--notes-file", text, true)}},

@@ -13,6 +13,30 @@ from its first release.
   or when it landed under a version already released. See [review](docs/bots/review.md#what-it-does).
   ([#111](https://github.com/yoanbernabeu/agentic-squad/issues/111))
 
+## [0.34.1] - 2026-12-24
+
+### Fixed
+- With `release.merge: rebase`, release merges a topic whose branch was updated from `main`. GitHub
+  cannot rebase such a branch, so release asked you to merge it by hand. It now merges it with a
+  merge commit, and the comment on the topic says so. The repo must allow merge commits.
+  ([#110](https://github.com/yoanbernabeu/agentic-squad/issues/110))
+
+### Changed
+- Release merges the commit you approved and nothing else, on GitHub and GitLab: if the branch
+  moved, the forge merges nothing.
+  ([#110](https://github.com/yoanbernabeu/agentic-squad/issues/110))
+- When the forge refuses a merge, release tells you the reason read from the forge (a repo setting,
+  for example), or says that it is not known. It no longer offers to retry.
+  ([#110](https://github.com/yoanbernabeu/agentic-squad/issues/110))
+- On GitLab, release no longer rebases the branch before the merge, which could replace the approved
+  commit. The project's own merge method decides whether a merge commit is made.
+  ([#110](https://github.com/yoanbernabeu/agentic-squad/issues/110))
+
+### Notes
+- The foreman's "update" brings both parts of this change: the `squad` binary and release's
+  instructions. A release that runs between the two merges nothing and asks you: run "update" again
+  if it stopped halfway, then answer Go.
+
 ## [0.34.0] - 2026-12-24
 
 ### Added
