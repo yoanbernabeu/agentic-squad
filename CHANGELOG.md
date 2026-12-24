@@ -5,6 +5,14 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- The squad's web board works on GitLab, on gitlab.com or on a self-hosted instance: the same
+  `squad/board-web.sh install`, read-only, with the server's `glab` and the squad's `forge.json`,
+  and nothing more to set. The Orca panel still reads GitHub only. Nothing changes for a GitHub
+  squad, except that `board-web.sh` now stops on a `forge.json` it cannot use, and leaves the
+  installed board as it was. See [On GitLab](docs/squad-board.md#on-gitlab).
+  ([#47](https://github.com/yoanbernabeu/agentic-squad/issues/47))
+
 ## [0.31.0] - 2026-12-24
 
 ### Added
