@@ -45,6 +45,10 @@ For a new spec:
      fixtures) that the new criteria contradict on purpose, with the file, the check's name, the
      issue that added it and why it changes. The section is always there: it says `None` when
      the spec changes no existing check;
+   - **Protected files**, only with
+     [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on: the files
+     in a protected path that you will push yourself, each a copy of another file or with its exact
+     content, or `None`;
    - **Technical impact**: files involved, stored data format, dependencies, and the estimated
      size of the code change outside the tests folder;
    - **Risks**, referring to the rules of your policy;

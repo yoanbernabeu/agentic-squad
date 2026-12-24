@@ -68,6 +68,11 @@ the policy, `po` sends the topics you opened yourself to spec without asking, an
 asks you at the spec gate, before any test or code is written. See
 [deciding on the spec](configuration.md#deciding-on-the-spec).
 
+When a topic needs a new file in a protected path, such as a CI workflow, no bot may push it. With
+`planned_protected_changes: true` in the policy, the spec names the file, you say Go to it at the spec
+gate, dev gives you the command to push it, and your release Go is then enough to merge. See
+[a planned change in a protected path](configuration.md#a-planned-change-in-a-protected-path).
+
 A bot may ask for you on top of the policy. It may never skip a rule.
 
 ## Large topics are split

@@ -24,14 +24,17 @@ At a checkpoint, it looks at where the topic stands:
   `size` rules of your policy. No rule applies: the topic goes to [tests](tests.md). At least
   one: it asks you, and shows the spec's "Existing checks changed" section when it is not
   `None`. The section alone never makes it ask you. With `decide_on_spec` on, it **always** asks
-  you here (see [the spec gate](#the-spec-gate-with-decide_on_spec)).
+  you here (see [the spec gate](#the-spec-gate-with-decide_on_spec)). With
+  [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on, it also
+  asks when the spec declares protected files, and lists the ones you will push.
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
   review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
   and records the commit you approve. After an update from `main`, your Go holds without a new
   question when review's "Release Go check" shows that only `main` came in and CI is green;
   otherwise it asks you again, naming what differs. With CI green, your Go also holds when the
   topic's entry in `CHANGELOG.md` is unchanged, still under `## [Unreleased]`, and only its
-  surroundings moved.
+  surroundings moved. With `planned_protected_changes` on, a guard that is red only for the files you
+  pushed as planned counts as green: the question names them.
 
 When it asks, it names the rule that applies and the decision expected, in one sentence.
 

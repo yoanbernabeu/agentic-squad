@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 // adapter is a Forge that also serves the split verbs.
 type adapter interface {
 	forge.Forge
+	forge.ProtectedForge
 	SplitAdapter(e *forge.Env, repo string) split.Adapter
 }
 
@@ -73,6 +75,8 @@ func Forge(e *forge.Env, argv []string) int {
 		return forge.Taken(e, f, repo, a)
 	case "split-check", "issue-split", "issue-part":
 		return splitVerb(e, f, verb, repo, a)
+	case "cr-protected":
+		return forge.Protected(e, f, repo, a, func() (string, error) { return protectedGo(e, repo, a.S("--issue")) })
 	}
 	return f.Do(e, verb, repo, a)
 }
@@ -116,6 +120,7 @@ func splitVerb(e *forge.Env, f adapter, verb, repo string, a forge.Args) int {
 
 var (
 	releaseGo = regexp.MustCompile(`^<!-- factory:release-go head=([0-9a-f]{40}) -->$`)
+	blobGo    = regexp.MustCompile(`^<!-- factory:protected-go blob=([0-9a-f]{40}) -->$`)
 	anyHead   = regexp.MustCompile(`^--- (comment|review|inline) \S+ by @\S+ \(\S+\) at (\S+?)(?:,| on |$)`)
 	goTimeRe  = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$`)
 )
@@ -160,9 +165,9 @@ func goTime(v string) (string, bool) {
 	return t.UTC().Format("2006-01-02T15:04:05Z"), true
 }
 
-// latestGo is the time and head of the latest trusted issue comment holding a release-go
-// marker; ok false when a comment's time cannot be read.
-func latestGo(out string) (when, head string, found, ok bool) {
+// latestGo is the time and the commit or blob of the latest line that is marker, alone, in the
+// trusted issue comments; ok false when a comment's time cannot be read.
+func latestGo(out string, marker *regexp.Regexp) (when, id string, found, ok bool) {
 	lines := strings.Split(out, "\n")
 	current := ""
 	have := false
@@ -180,13 +185,25 @@ func latestGo(out string) (when, head string, found, ok bool) {
 			continue
 		}
 		if have {
-			if g := releaseGo.FindStringSubmatch(pyjson.Strip(lines[i])); g != nil {
-				when, head, found = current, g[1], true
+			if g := marker.FindStringSubmatch(pyjson.Strip(lines[i])); g != nil {
+				when, id, found = current, g[1], true
 			}
 		}
 		i++
 	}
-	return when, head, found, true
+	return when, id, found, true
+}
+
+// protectedGo is the blob of the latest factory:protected-go line of an issue ("": none).
+func protectedGo(e *forge.Env, repo, n string) (string, error) {
+	out, ok := selfRead(e, "comments", "-R", repo, "issue", n)
+	if ok {
+		_, blob, _, good := latestGo(out, blobGo)
+		if good {
+			return blob, nil
+		}
+	}
+	return "", errors.New("could not read the comments of #" + n)
 }
 
 // openTopics is the labels of each open issue, and their numbers in increasing order; ok false,
@@ -255,7 +272,7 @@ func releaseQueue(e *forge.Env, repo string, a forge.Args) int {
 		var when, head string
 		var found bool
 		if ok {
-			when, head, found, ok = latestGo(out)
+			when, head, found, ok = latestGo(out, releaseGo)
 		}
 		if !ok {
 			e.Errf("forge: %s: could not read the comments of #%d\n", verb, n)

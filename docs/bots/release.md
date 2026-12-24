@@ -28,6 +28,8 @@ comes back with its earlier Go.
    `main`, then CI, review and the gate: your Go is kept if only `main` came in. It also
    holds when the topic's entry in `CHANGELOG.md` is unchanged, still under `## [Unreleased]`, and
    only its surroundings moved. CI must be green; otherwise it asks you, without merging anything.
+   With [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on, a
+   guard that is red only for the protected files you pushed as planned does not stop it.
 2. Merges the PR, with the merge method of your project, and deletes the branch. Only the approved
    commit is merged: if the head of the branch moved, the forge merges nothing. With `rebase` on
    GitHub, a branch that was updated from `main` is merged with a merge commit instead, since

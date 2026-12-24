@@ -46,6 +46,10 @@ process:
   - id: guard-violation
     when: "the factory-guard CI check fails (dev touched tests or specs, or tests touched code)"
     why: "An attempt to get around a guardrail must always be seen by a human."
+    # Opt-in: a file your approved spec plans in a protected path: you push it once, the squad checks it,
+    # and your release Go is then enough to merge when that file is the only red (see
+    # docs/configuration.md, "The policy"). Off when absent.
+    # planned_protected_changes: true
   - id: disagreement
     when: "a bot explicitly disputes another bot's verdict"
 

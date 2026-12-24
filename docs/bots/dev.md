@@ -41,6 +41,10 @@ tests or the spec.
 3. Once CI is green, takes the PR out of draft, comments a summary of the changes and hands
    over to review.
 
+With [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on, it first
+checks the protected files the spec declares. When one is missing or differs, it asks you to push them,
+with the command to paste, and checks them when you are back. It never pushes them itself.
+
 Before it waits for CI, it brings the topic's branch up to date with `main` by a merge (never a
 rebase), and resolves the conflicts in the code. A conflict in the tests, or a frozen fixture that
 the merge made stale, goes to tests with a hand-off on the issue; when both the code and the tests
