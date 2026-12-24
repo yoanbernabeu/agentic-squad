@@ -38,6 +38,13 @@ file, the topic's own changes on the commit you approved with those on the curre
 records on the PR whether only `main` came in. The check never changes its verdict; it tells
 the gatekeeper whether your Go still holds.
 
+Your Go also holds when the topic's entry in `CHANGELOG.md` is unchanged, still under
+`## [Unreleased]`, and only its surroundings moved: `main` shipped a version, or another topic
+added its own entry next to it. The check's line for the file then ends with `(entry moved)`. This
+is only for the `CHANGELOG.md` at the root of the repo, with `## [Unreleased]` and `## [x.y.z]`
+headings. Any other changelog is compared strictly, with the lines around each change, like every
+other file.
+
 Its verdict is a PR comment, summarised on the issue: **ready**, with the checks done, or
 **fixes needed**, as a numbered list where each point gives the file and line, the scenario
 that breaks and the expected behaviour.

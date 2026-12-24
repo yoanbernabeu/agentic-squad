@@ -24,8 +24,9 @@ comes back with its earlier Go.
 1. Checks before acting: the PR is out of draft, the branch holds the latest `main`, and its
    head is the commit you approved, or one whose own changes review proved to be the same. A
    branch behind `main`, or a head your Go does not cover, goes back to dev for the update from
-   `main`, then CI, review and the gate: your Go is kept if only `main` came in. CI must be green;
-   otherwise it asks you, without merging anything.
+   `main`, then CI, review and the gate: your Go is kept if only `main` came in. It also
+   holds when the topic's entry in `CHANGELOG.md` is unchanged, still under `## [Unreleased]`, and
+   only its surroundings moved. CI must be green; otherwise it asks you, without merging anything.
 2. Merges the PR, with the merge method of your project, and deletes the branch.
 3. Computes the next version from the last `v*` tag: a `feat:` commit makes a minor version,
    otherwise a `fix:` makes a patch. Never a major one without your decision.
