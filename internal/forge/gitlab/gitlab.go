@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/yoanbernabeu/agentic-squad/internal/deps"
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
@@ -126,14 +125,11 @@ func labelNames(item *pyjson.Object, what string) ([]string, error) {
 }
 
 func readText(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	text, err := forge.ReadText(path)
 	if err != nil {
-		return "", failf("cannot read %s: %s", path, forge.Strerror(err))
+		return "", failf("%s", err)
 	}
-	if !utf8.Valid(raw) {
-		return "", failf("%s is not UTF-8", path)
-	}
-	return string(raw), nil
+	return text, nil
 }
 
 func ps(v any) string { return pyjson.PyStr(v) }
@@ -410,6 +406,8 @@ func (g *GitLab) Do(e *forge.Env, verb, repo string, a forge.Args) int {
 		err = g.comments(&out, repo, P, a)
 	case "issue-owner-topic":
 		err = g.ownerTopic(&out, P, a)
+	case "issue-opened-by-owner":
+		err = g.openedByOwner(&out, P, a)
 	case "cr-diff":
 		err = g.crDiff(&out, P, a)
 	case "cr-checks":
@@ -796,73 +794,140 @@ func (g *GitLab) comments(out *bytes.Buffer, repo, P string, a forge.Args) error
 }
 
 // ownerNo prints `no` and says why on stderr.
-func (g *GitLab) ownerNo(out *bytes.Buffer, reason string) error {
+func (g *GitLab) ownerNo(out *bytes.Buffer, verb, reason string) error {
 	g.e.Stdout.Write(append(out.Bytes(), "no\n"...))
 	out.Reset()
-	g.e.Errf("forge: issue-owner-topic: %s\n", pyjson.OneLine(reason))
+	g.e.Errf("forge: %s: %s\n", verb, pyjson.OneLine(reason))
+	return nil
+}
+
+// ownersIssue reads the project's owner and one of its issues, and with more what else a check
+// needs of the issue. reason says why the answer is no: not a person's project, or an issue that
+// is not open or has another author. strict fails on a missing kind or author id, which
+// issue-owner-topic takes for a no.
+func (g *GitLab) ownersIssue(P, n string, strict bool, more func(issue *pyjson.Object) error) (owner *pyjson.Object, login, reason string, err error) {
+	reason, err = func() (string, error) {
+		v, err := g.get(P)
+		if err != nil {
+			return "", err
+		}
+		project, err := obj(v, "the project")
+		if err != nil {
+			return "", err
+		}
+		ns, err := obj(project.Get("namespace"), "the project's namespace")
+		if err != nil {
+			return "", err
+		}
+		kind := ns.Get("kind")
+		if _, err := str(kind, "the kind of the project's namespace", false); err != nil && strict {
+			return "", err
+		}
+		if !pyjson.Equal(kind, "user") {
+			return "the project's namespace is not a person's account (kind " + ps(kind) + ")", nil
+		}
+		if owner, err = obj(project.Get("owner"), "the project's owner"); err != nil {
+			return "", err
+		}
+		if login, err = str(owner.Get("username"), "the owner's username", false); err != nil {
+			return "", err
+		}
+		if !pyjson.IsInt(owner.Get("id")) {
+			return "", failf("unexpected answer: the project's owner has no id")
+		}
+		if v, err = g.get(P + "/issues/" + n); err != nil {
+			return "", err
+		}
+		issue, err := obj(v, "the issue")
+		if err != nil {
+			return "", err
+		}
+		state, err := str(issue.Get("state"), "the issue's state", false)
+		if err != nil {
+			return "", err
+		}
+		author, err := obj(issue.Get("author"), "the author of the issue")
+		if err != nil {
+			return "", err
+		}
+		if strict && !pyjson.IsInt(author.Get("id")) {
+			return "", failf("unexpected answer: the author of the issue has no id")
+		}
+		if err := more(issue); err != nil {
+			return "", err
+		}
+		if state != "opened" {
+			return "#" + n + " is not open (state " + state + ")", nil
+		}
+		if !pyjson.Equal(author.Get("id"), owner.Get("id")) || !pyjson.Equal(author.Get("username"), login) {
+			who, err := str(author.Get("username"), "the author username", false)
+			if err != nil {
+				return "", err
+			}
+			return "#" + n + " was not opened by the owner " + login + " (author " + who + ")", nil
+		}
+		return "", nil
+	}()
+	return owner, login, reason, err
+}
+
+// openedByOwner is issue-opened-by-owner: who opened a topic, from the forge's record and the
+// marks of the bots, never from its labels.
+func (g *GitLab) openedByOwner(out *bytes.Buffer, P string, a forge.Args) error {
+	n := a.S("n")
+	since, err := g.e.Since()
+	if err != nil {
+		return err
+	}
+	var body string
+	var created time.Time
+	_, _, reason, err := g.ownersIssue(P, n, true, func(issue *pyjson.Object) error {
+		if !issue.Has("description") {
+			return failf("unexpected answer: the issue has no description")
+		}
+		var err error
+		if body, err = str(issue.Get("description"), "a description", true); err != nil {
+			return err
+		}
+		at, err := str(issue.Get("created_at"), "created_at", false)
+		if err != nil {
+			return err
+		}
+		var ok bool
+		if created, ok = forge.ParseCreated(at); !ok {
+			return failf("unexpected answer: created_at is not a time")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if reason == "" {
+		reason = forge.NotOwnersOwn(n, body, created, since)
+	}
+	if reason != "" {
+		return g.ownerNo(out, "issue-opened-by-owner", reason)
+	}
+	out.WriteString("yes\n")
 	return nil
 }
 
 func (g *GitLab) ownerTopic(out *bytes.Buffer, P string, a forge.Args) error {
+	const verb = "issue-owner-topic"
 	n := a.S("n")
-	v, err := g.get(P)
+	var names []string
+	owner, login, reason, err := g.ownersIssue(P, n, false, func(issue *pyjson.Object) (err error) {
+		names, err = labelNames(issue, "the issue")
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	project, err := obj(v, "the project")
-	if err != nil {
-		return err
-	}
-	ns, err := obj(project.Get("namespace"), "the project's namespace")
-	if err != nil {
-		return err
-	}
-	if kind := ns.Get("kind"); !pyjson.Equal(kind, "user") {
-		return g.ownerNo(out, "the project's namespace is not a person's account (kind "+ps(kind)+")")
-	}
-	owner, err := obj(project.Get("owner"), "the project's owner")
-	if err != nil {
-		return err
-	}
-	login, err := str(owner.Get("username"), "the owner's username", false)
-	if err != nil {
-		return err
-	}
-	if !pyjson.IsInt(owner.Get("id")) {
-		return failf("unexpected answer: the project's owner has no id")
-	}
-	v, err = g.get(P + "/issues/" + n)
-	if err != nil {
-		return err
-	}
-	issue, err := obj(v, "the issue")
-	if err != nil {
-		return err
-	}
-	state, err := str(issue.Get("state"), "the issue's state", false)
-	if err != nil {
-		return err
-	}
-	author, err := obj(issue.Get("author"), "the author of the issue")
-	if err != nil {
-		return err
-	}
-	names, err := labelNames(issue, "the issue")
-	if err != nil {
-		return err
-	}
-	if state != "opened" {
-		return g.ownerNo(out, "#"+n+" is not open (state "+state+")")
-	}
-	if !pyjson.Equal(author.Get("id"), owner.Get("id")) || !pyjson.Equal(author.Get("username"), login) {
-		who, err := str(author.Get("username"), "the author username", false)
-		if err != nil {
-			return err
-		}
-		return g.ownerNo(out, "#"+n+" was not opened by the owner "+login+" (author "+who+")")
+	if reason != "" {
+		return g.ownerNo(out, verb, reason)
 	}
 	if !forge.Contains(names, ownerTopic) {
-		return g.ownerNo(out, "#"+n+" does not carry "+ownerTopic)
+		return g.ownerNo(out, verb, "#"+n+" does not carry "+ownerTopic)
 	}
 	var last *pyjson.Object
 	err = g.pages(P+"/issues/"+n+"/resource_label_events", nil, func(ev *pyjson.Object) (bool, error) {
@@ -881,7 +946,7 @@ func (g *GitLab) ownerTopic(out *bytes.Buffer, P string, a forge.Args) error {
 		return err
 	}
 	if last == nil {
-		return g.ownerNo(out, "no label event adding "+ownerTopic+" on #"+n)
+		return g.ownerNo(out, verb, "no label event adding "+ownerTopic+" on #"+n)
 	}
 	user, err := obj(last.Get("user"), "the user of a label event")
 	if err != nil {
@@ -892,7 +957,7 @@ func (g *GitLab) ownerTopic(out *bytes.Buffer, P string, a forge.Args) error {
 		return err
 	}
 	if !pyjson.Equal(user.Get("id"), owner.Get("id")) || actor != login {
-		return g.ownerNo(out, ownerTopic+" was last added by "+actor+", not by the owner "+login)
+		return g.ownerNo(out, verb, ownerTopic+" was last added by "+actor+", not by the owner "+login)
 	}
 	out.WriteString("yes\n")
 	return nil
@@ -1094,7 +1159,27 @@ func (g *GitLab) issueBody(out *bytes.Buffer, P string, a forge.Args) error {
 	if err != nil {
 		return err
 	}
-	v, err := g.write("PUT", P+"/issues/"+a.S("n"), pyjson.NewObject().Set("description", text))
+	ep := P + "/issues/" + a.S("n")
+	v, err := g.get(ep)
+	if err != nil {
+		return err
+	}
+	issue, err := obj(v, "the issue")
+	if err != nil {
+		return err
+	}
+	// A missing description is not an empty one: it could hide a mark.
+	if !issue.Has("description") {
+		return failf("unexpected answer: a description is not a string")
+	}
+	current, err := str(issue.Get("description"), "a description", true)
+	if err != nil {
+		return err
+	}
+	if forge.Marked(current) {
+		text = forge.Mark(text)
+	}
+	v, err = g.write("PUT", ep, pyjson.NewObject().Set("description", text))
 	return g.emitWeb(out, v, err, "the issue")
 }
 
@@ -1418,7 +1503,7 @@ func (g *GitLab) issueCreate(out *bytes.Buffer, P string, a forge.Args) error {
 	if err != nil {
 		return err
 	}
-	body := pyjson.NewObject().Set("title", a.S("--title")).Set("description", text)
+	body := pyjson.NewObject().Set("title", a.S("--title")).Set("description", forge.Mark(text))
 	if a.Has("--label") {
 		body.Set("labels", strings.Join(a.L("--label"), ","))
 	}

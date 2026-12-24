@@ -102,9 +102,50 @@ Add the rules your project needs, in your own words: "the spec changes the payme
 "the PR touches the database schema". Remove the ones you don't want. The gatekeeper applies
 them as written, so write them as you would for a careful colleague.
 
-The `product-go-no-go` rule takes one optional key, `skip_for_owner_topics: true` (off by
-default): the PO then skips your Go on small topics you opened and labelled `owner:topic`
-yourself. See [the PO's page](bots/po.md#your-own-topics) before turning it on.
+The `product-go-no-go` rule takes two optional keys, both off by default and independent of each
+other. Only `true` or `false` are accepted, and only on that rule: anything else stops the render.
+
+- `skip_for_owner_topics: true`: the PO skips your Go on small topics you opened and labelled
+  `owner:topic` yourself. See [the PO's page](bots/po.md#your-own-topics) before turning it on.
+- `decide_on_spec: true`: you decide on the reviewed spec, not on the brief. The PO sends the topics
+  you opened yourself to spec without asking, and the gatekeeper always asks you at the spec gate,
+  before any test or code is written. See [below](#deciding-on-the-spec).
+
+| `skip_for_owner_topics` | `decide_on_spec` | At intake | At the spec gate |
+|---|---|---|---|
+| off | off | always asked | asked when a rule applies |
+| on | off | not asked for your S and M topics labelled `owner:topic` | asked when a rule applies |
+| off | on | not asked for the topics you opened yourself | always asked |
+| on | on | not asked for either kind | always asked |
+
+"Not asked" at intake always supposes that nothing else needs you: the PO still asks when it
+recommends a No-go, has a question, proposes a split plan, or when another rule applies. The release
+Go is the same in all four cases.
+
+### Deciding on the spec
+
+With `decide_on_spec: true`, add the key under the `product-go-no-go` rule, then ask the foreman for
+"update", then "sync".
+
+- **Which topics skip the question at intake.** A topic counts as yours when the forge says that you
+  opened it and its body carries no mark of a bot. With your own token, the forge names you as the
+  author of what the bots open too, so the forge helper adds a hidden line,
+  `<!-- factory:opened-by-bot -->`, to every issue it opens. No label is needed.
+- **Topics opened before you turned the option on** are asked about at intake, once each, even yours:
+  older issues carry no mark. The render records the time in `decide-on-spec-since`, in the squad's
+  home.
+- **A topic that a bot opened, even at your request,** is asked about at intake: it carries the mark.
+- **On a repo that belongs to an organisation or a group**, there is no single owner to recognise:
+  every topic is asked about at both places, intake and the spec gate, so the option brings nothing
+  there.
+- **Your Go holds for the exact spec you were shown.** When the spec's text changes afterwards, even
+  by one character, or when a new rule applies, the gatekeeper asks you again.
+- **A bot that opens an issue outside the helper**, against its instructions and with your own token,
+  leaves no mark: its topic passes intake, and you are still asked at the spec gate. A dedicated bot
+  account closes this gap.
+- **Before you turn it off**, let the topics that passed intake without a question go through the
+  spec gate. Once it is off, the gatekeeper asks there only when a rule applies, so such a topic could
+  reach the tests without your product Go.
 
 ## The guard
 

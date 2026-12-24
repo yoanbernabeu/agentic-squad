@@ -53,7 +53,8 @@ const (
 	triggerStaleMin    = 10
 	triggerWaitingMin  = 15
 	ownerTopicsKey     = "skip_for_owner_topics"
-	ownerTopicsRule    = "product-go-no-go"
+	decideOnSpecKey    = "decide_on_spec"
+	productGoRule      = "product-go-no-go"
 	ownerTopicsLabel   = `  - { name: "owner:topic",               color: "0052cc", description: "Added by the owner, by hand: my own topic (po may skip the Go)" }` + "\n"
 )
 

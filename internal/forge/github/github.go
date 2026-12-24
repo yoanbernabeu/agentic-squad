@@ -4,6 +4,7 @@
 package github
 
 import (
+	"os"
 	"strings"
 
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
@@ -131,8 +132,19 @@ func (g *GitHub) Do(e *forge.Env, verb, repo string, a forge.Args) int {
 		return Deps(e, repo, a.S("n"))
 	case "issue-owner-topic":
 		return OwnerTopic(e, repo, a.S("n"))
+	case "issue-opened-by-owner":
+		return OpenedByOwner(e, repo, a.S("n"))
 	case "cr-merge":
 		return Merge(e, repo, a.S("n"), a.S("--method"), a.S("--match-head"))
+	}
+	if verb == "issue-create" || verb == "issue-body" {
+		tmp, ok := markBody(e, verb, repo, a)
+		if tmp != "" {
+			defer os.Remove(tmp)
+		}
+		if !ok {
+			return 1
+		}
 	}
 	argv := Command(verb, repo, a)
 	rc, err := e.Run.Run(argv, e.Stdin, e.Stdout, e.Stderr)
@@ -141,6 +153,63 @@ func (g *GitHub) Do(e *forge.Env, verb, repo string, a forge.Args) int {
 		return 1
 	}
 	return rc
+}
+
+// markBody makes --body-file the text to send (forge.Mark): the caller's own file, or a temporary
+// one, tmp, which the caller of markBody removes. ok is false, with the reason on stderr, when
+// nothing may be sent.
+func markBody(e *forge.Env, verb, repo string, a forge.Args) (tmp string, ok bool) {
+	path := a.S("--body-file")
+	text, err := forge.ReadText(path)
+	if err != nil {
+		e.Errf("forge: %s: %s\n", verb, err)
+		return "", false
+	}
+	if verb == "issue-body" {
+		current, ok := currentBody(e, verb, repo, a.S("n"))
+		if !ok {
+			return "", false
+		}
+		// Only a regular file can be read again by gh: a pipe is empty by now.
+		info, err := os.Stat(path)
+		if !forge.Marked(current) && err == nil && info.Mode().IsRegular() {
+			return "", true
+		}
+		if forge.Marked(current) {
+			text = forge.Mark(text)
+		}
+	} else {
+		text = forge.Mark(text)
+	}
+	if tmp, err = bodyFile(text); err != nil {
+		e.Errf("forge: %s: %s\n", verb, err)
+		return "", false
+	}
+	a["--body-file"] = tmp
+	return tmp, true
+}
+
+// currentBody is the body of an issue as the forge holds it now; ok is false, with the reason on
+// stderr, when it cannot be read.
+func currentBody(e *forge.Env, verb, repo, n string) (string, bool) {
+	var out []byte
+	rc, ok := call(e, verb, []string{"gh", "issue", "view", n, "-R", repo, "--json", "body"}, &out)
+	if !ok {
+		return "", false
+	}
+	if rc != 0 {
+		e.Errf("forge: %s: could not read #%s\n", verb, n)
+		return "", false
+	}
+	v, err, utf8ok := pyjson.LoadsBytes(out)
+	o, isObj := v.(*pyjson.Object)
+	if utf8ok && err == nil && isObj && o.Has("body") {
+		if body, err := textOf(o.Get("body"), "the body"); err == nil {
+			return body, true
+		}
+	}
+	e.Errf("forge: %s: could not read #%s: unexpected answer\n", verb, n)
+	return "", false
 }
 
 // claimState reads gh's JSON of `issue view --json state,labels`: open, and the label names.

@@ -213,6 +213,8 @@ var Verbs = map[string]verbSpec{
 	"split-check":     {[]positional{{"parent", number("number")}, {"comment_id", number("number")}}, nil},
 	"issue-split":     {[]positional{{"parent", number("number")}}, nil},
 	"issue-part":      {[]positional{n}, nil},
+
+	"issue-opened-by-owner": {[]positional{n}, nil},
 }
 
 func contains(list []string, s string) bool {
