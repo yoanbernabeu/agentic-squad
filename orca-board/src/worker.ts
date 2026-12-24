@@ -4,9 +4,12 @@
 // an issue outside the squad in (`issues.bringIn`). Between two reads it keeps where each topic
 // stood, to mark what moved; it says in Orca's status bar how many topics wait for the owner, and
 // shows a notification when one starts waiting.
+// A squad on GitLab is followed by its project's address, read with the GitLab CLI (`glab`) signed
+// in here, through src/gitlab.ts: many calls, so one read at a time, which the requests share.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { hostOf, isAddress, notThisSquad, places, readAddress, type Place } from './address'
 import {
   buildBoard,
   isRepo,
@@ -19,8 +22,11 @@ import {
   type Moves,
   type Positions
 } from './board'
-import type { BoardAnswer } from './protocol'
+import { readGitLab, type Run } from './gitlab'
+import { glab } from './glab'
+import type { BoardAnswer, Forge } from './protocol'
 
+/** `owner/name` on GitHub, or the address of a GitLab project (src/address.ts). */
 const REPO = 'repo'
 /** Where each topic stood at the last read, and its recent moves: `{ repo, positions, moves }`. */
 const TRACK = 'track'
@@ -30,6 +36,8 @@ const STATUS_ITEM = 'squad-board-status'
 const CACHE_MS = 30_000
 /** The bots move cards every few minutes: look again every minute, tell the panels on a change. */
 const POLL_MS = 60_000
+/** Orca refuses a longer status bar tooltip, and the whole update with it. */
+const TOOLTIP_MAX = 256
 
 /** Small on purpose: a few points of GitHub's 5,000 an hour, so a refresh a minute is cheap. */
 export const QUERY = `
@@ -70,7 +78,7 @@ fragment Topic on Issue {
   }
 }`
 
-/** Runs `gh` and answers its stdout. Swapped out by the tests. */
+/** Runs `gh`, or `glab`, and answers its stdout. Swapped out by the tests. */
 export const deps = {
   gh(args: string[]): Promise<string> {
     // Apps started from the Dock do not get the shell's PATH: try the usual install places too.
@@ -88,6 +96,7 @@ export const deps = {
       )
     })
   },
+  glab: glab as Run,
   now: () => Date.now()
 }
 
@@ -132,18 +141,18 @@ async function board(repo: string, force: boolean): Promise<BoardAnswer> {
 type Track = { repo: string; positions: Positions; moves: Moves }
 
 /** Marks what moved since the last read, and tells the owner about each topic newly waiting. */
-async function track(built: Board, now: number): Promise<void> {
+async function track(built: Board, now: number, repo = built.repo): Promise<void> {
   const orca = host
   if (!orca) return
   const stored = (await orca.storage.get(TRACK)) as Track | null
-  const same = stored?.repo === built.repo
+  const same = stored?.repo === repo
   const { positions, moves, newlyWaiting } = trackMoves(
     built,
     same ? stored.positions : null,
     same ? stored.moves : {},
     now
   )
-  await orca.storage.set(TRACK, { repo: built.repo, positions, moves })
+  await orca.storage.set(TRACK, { repo, positions, moves })
   for (const c of newlyWaiting) await notify(orca, `${c.bot ?? 'The squad'} asks you, on #${c.number}`, c.question ?? c.title)
 }
 
@@ -183,15 +192,24 @@ async function showStatus(answer: BoardAnswer): Promise<void> {
     await orca.host.call('statusBar.update', { id: STATUS_ITEM, visible: false }).catch(() => undefined)
     return
   }
-  await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...item, visible: true }).catch((e) => orca.log(String(e)))
+  await orca.host.call('statusBar.update', {
+    id: STATUS_ITEM,
+    ...item,
+    tooltip: item.tooltip.slice(0, TOOLTIP_MAX),
+    visible: true
+  }).catch((e) => orca.log(String(e)))
 }
 
 /** One refresh of the stored repo; posts the board to open panels when it changed. */
 export async function poll(): Promise<void> {
   const orca = host
   if (!orca) return
-  const value = await orca.storage.get(REPO)
-  if (typeof value !== 'string' || !isRepo(value)) return
+  const value = await storedRepo()
+  if (!value) return
+  if (!isRepo(value)) {
+    if (!reading.has(value)) await start(value).answer
+    return
+  }
   const before = cache?.repo === value ? shown(cache.answer) : ''
   const answer = await board(value, true)
   if (shown(answer) !== before) orca.panels.post('board.changed', answer)
@@ -209,55 +227,227 @@ function explain(error: unknown): string {
   return message.split('\n')[0].slice(0, 200)
 }
 
+/** What the owner chose to follow. */
+async function storedRepo(): Promise<string | null> {
+  const value = await host?.storage.get(REPO)
+  return typeof value === 'string' && (isRepo(value) || isAddress(value)) ? value : null
+}
+
+const refused = (message: string, code: string) => Object.assign(new Error(message), { code })
+
+// ---------- a GitLab project ----------
+
+/** A read of a GitLab project that runs. Its answer is null when the owner followed another
+ *  repository meanwhile. */
+type Read = {
+  answer: Promise<BoardAnswer | null>
+  settle: (answer: BoardAnswer | null | Promise<BoardAnswer | null>) => void
+}
+
+/** The reads that run, by address: one each. */
+const reading = new Map<string, Read>()
+/** The answer of the last read that ended, for the stored address, and the project it found. */
+let last: { address: string; answer: BoardAnswer; place: Place | null } | null = null
+/** The end of a read and a change of the stored address wait for each other. */
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const mine = turn.then(job)
+  turn = mine.catch(() => undefined)
+  return mine
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const login = (at: string) => `\`glab auth login --hostname ${at}\``
+const notSignedIn = (at: string) =>
+  `The GitLab CLI (glab) is not signed in to ${at} on this computer, or its token has expired. Run ${login(at)}.`
+
+/** glab's failure on `at` (`<host>[:<port>]`), for the owner. */
+function explainGitLab(error: unknown, at: string): string {
+  const message = messageOf(error)
+  if (/\bspawn .*ENOENT\b/.test(message))
+    return `The GitLab CLI (glab) is not installed on this computer. Install it, then run ${login(at)}.`
+  if (/\bHTTP 401\b/.test(message)) return notSignedIn(at)
+  return message.split('\n')[0].slice(0, 200)
+}
+
+/** One call to the API of an instance: the JSON object it answers, or null for anything else. */
+async function ask(url: string, args: string[]): Promise<Record<string, unknown> | null> {
+  const out = await deps.glab(['api', '--hostname', hostOf(url), ...args])
+  try {
+    const value: unknown = JSON.parse(out)
+    return typeof value === 'object' ? (value as Record<string, unknown> | null) : null
+  } catch {
+    return null
+  }
+}
+
+/** The instance and the project an address names, or why none is found. */
+async function find(address: string): Promise<Place | string> {
+  const tries = places(address)
+  for (const { url, project } of tries) {
+    try {
+      const path = (await ask(url, [`${url}/api/v4/projects/${encodeURIComponent(project)}`]))?.path_with_namespace
+      if (typeof path === 'string' && path.toLowerCase() === project.toLowerCase()) return { url, project: path }
+    } catch (error) {
+      if (!/\bHTTP 40[134]\b/.test(messageOf(error))) throw error
+    }
+  }
+  // Signed out, GitLab answers for a private project as for one that does not exist.
+  let signedOut = false
+  for (const { url } of tries) {
+    try {
+      if (typeof (await ask(url, [`${url}/api/v4/user`]))?.username !== 'string') continue
+      signedOut = false
+      break
+    } catch (error) {
+      signedOut ||= /\bHTTP 401\b/.test(messageOf(error))
+    }
+  }
+  const at = hostOf(address)
+  return signedOut
+    ? notSignedIn(at)
+    : `GitLab project not found at ${address}, or the account glab is signed in with cannot see it. Check the address, or run ${login(at)} with another account.`
+}
+
+/** Reads the project at an address; `place` is null when it must be searched again next time. */
+async function readProject(
+  address: string,
+  known: Place | null,
+  now: number
+): Promise<{ answer: BoardAnswer; place: Place | null }> {
+  let place = known
+  const failure = (message: string): BoardAnswer => {
+    const forge: Forge = { type: 'gitlab', url: place?.url ?? `https://${hostOf(address)}` }
+    return { state: 'error', repo: place?.project ?? address, message, forge }
+  }
+  try {
+    const found = place ?? (await find(address))
+    if (typeof found === 'string') return { answer: failure(found), place: null }
+    place = found
+    const read = await readGitLab(deps.glab, place.url, place.project)
+    const why = notThisSquad(read.data.repository?.profile?.text ?? null, place)
+    if (why) return { answer: failure(why), place }
+    const forge: Forge = { type: 'gitlab', url: place.url }
+    return { answer: { state: 'ok', ...buildBoard(place.project, read, now), forge }, place }
+  } catch (error) {
+    return { answer: failure(explainGitLab(error, hostOf(address))), place: null }
+  }
+}
+
+/** Starts a read of a GitLab project; the one that runs for the same address, if any, is dropped,
+ *  and who waits for it gets the answer of this one. `post`: also when nothing changed. */
+function start(address: string, post = false): Read {
+  let settle!: Read['settle']
+  const answer = new Promise<BoardAnswer | null>((resolve) => (settle = resolve))
+  const read: Read = { answer, settle }
+  reading.get(address)?.settle(read.answer)
+  reading.set(address, read)
+  const now = deps.now()
+  void readProject(address, last?.address === address ? last.place : null, now)
+    .then((done) => inTurn(() => end(address, read, done, now, post)))
+    .catch((error) => {
+      host?.log(String(error))
+      if (reading.get(address) === read) reading.delete(address)
+      return null
+    })
+    .then(settle)
+  return read
+}
+
+/** A read ended: keeps its answer and shows it, unless it was dropped. */
+async function end(
+  address: string,
+  read: Read,
+  { answer, place }: { answer: BoardAnswer; place: Place | null },
+  now: number,
+  post: boolean
+): Promise<BoardAnswer | null> {
+  const stored = await storedRepo()
+  if (reading.get(address) !== read) return null
+  if (stored !== address) {
+    reading.delete(address)
+    return null
+  }
+  if (answer.state === 'ok') await track(answer, now, address).catch((error) => host?.log(String(error)))
+  if (!host) return null
+  const before = last ? shown(last.answer) : ''
+  last = { address, answer, place }
+  if (reading.get(address) === read) reading.delete(address)
+  await showStatus(answer)
+  if (post || shown(answer) !== before) host.panels.post('board.changed', answer)
+  return answer
+}
+
+/** The board of the repository stored now. On GitLab, `force` waits for a read, the one that runs
+ *  or a new one; without it, the last answer does. */
+async function follow(force: boolean): Promise<BoardAnswer> {
+  const repo = await storedRepo()
+  if (!repo) return { state: 'no-repo' }
+  if (isRepo(repo)) return board(repo, force)
+  if (!force && last?.address === repo) return last.answer
+  return waitFor(reading.get(repo) ?? start(repo))
+}
+
+/** Never the answer of a dropped read: the one for the repository stored since. */
+const waitFor = async (read: Read) => (await read.answer) ?? follow(false)
+
+/** Adds a label to an issue of the board, and checks that GitLab did. */
+async function addLabel({ url, project }: Place, issue: number, label: string): Promise<void> {
+  const done = await ask(url, [
+    '--method', 'PUT',
+    '--raw-field', `add_labels=${label}`,
+    `${url}/api/v4/projects/${encodeURIComponent(project)}/issues/${issue}`
+  ])
+  if (!Array.isArray(done?.labels) || !done.labels.includes(label))
+    throw new Error('GitLab did not add it: this account may not set labels on the project.')
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   host = orca
-  const storedRepo = async () => {
-    const value = await orca.storage.get(REPO)
-    return typeof value === 'string' && isRepo(value) ? value : null
-  }
 
-  orca.panels.handle('board.get', async ({ force }) => {
-    const repo = await storedRepo()
-    return repo ? board(repo, Boolean(force)) : { state: 'no-repo' as const }
-  })
+  orca.panels.handle('board.get', ({ force }) => follow(Boolean(force)))
 
   orca.panels.handle('repo.set', async ({ repo }) => {
-    const value = repo.trim()
-    if (!isRepo(value)) {
-      throw Object.assign(new Error('Write the repo as owner/name, like acme/shop.'), {
-        code: 'invalid_params'
-      })
+    const typed = repo.trim()
+    const value = isRepo(typed) ? typed : readAddress(typed)
+    if (!value) {
+      throw refused(
+        'Write the repo as owner/name, like acme/shop, or paste the address of your GitLab project, like https://gitlab.com/group/project.',
+        'invalid_params'
+      )
     }
-    await orca.storage.set(REPO, value)
+    await inTurn(async () => {
+      await orca.storage.set(REPO, value)
+      if (last?.address !== value) last = null
+    })
     supportLabel = 'support'
-    return board(value, true)
+    return isRepo(value) ? board(value, true) : follow(true)
   })
 
   orca.panels.handle('issues.bringIn', async ({ numbers, to }) => {
     const repo = await storedRepo()
-    const shown = cache?.answer.state === 'ok' && cache.answer.repo === repo ? cache.answer : null
+    const kept = last && last.address === repo ? last.answer : cache?.answer
+    const shown = kept?.state === 'ok' && (kept.forge || kept.repo === repo) ? kept : null
     // Only issues the board shows outside the squad: never a label on an issue chosen elsewhere.
     const allowed = new Set(shown?.outside.map((i) => i.number) ?? [])
     const chosen = Array.isArray(numbers) ? numbers.filter((n) => allowed.has(n)) : []
     if (!repo || !shown || chosen.length === 0 || (to !== 'discovery' && to !== 'po')) {
-      throw Object.assign(new Error('These issues are no longer outside the squad: read the board again.'), {
-        code: 'invalid_params'
-      })
+      throw refused('These issues are no longer outside the squad: read the board again.', 'invalid_params')
     }
     const label = to === 'po' ? 'factory:intake' : shown.supportLabel
     const failed: string[] = []
     for (const n of chosen) {
       try {
-        await deps.gh(['issue', 'edit', String(n), '--repo', repo, '--add-label', label])
+        if (shown.forge) await addLabel({ url: shown.forge.url, project: shown.repo }, n, label)
+        else await deps.gh(['issue', 'edit', String(n), '--repo', repo, '--add-label', label])
       } catch (error) {
-        failed.push(`#${n}: ${explain(error)}`)
+        failed.push(`#${n}: ${shown.forge ? explainGitLab(error, hostOf(shown.forge.url)) : explain(error)}`)
       }
     }
-    const answer = await board(repo, true)
-    orca.panels.post('board.changed', answer)
-    if (failed.length > 0) {
-      throw Object.assign(new Error(`Could not add ${label} to ${failed.join('; ')}`), { code: 'action_failed' })
-    }
+    // On GitLab, a read that started before the label may lack it: a new one takes its place.
+    const answer = shown.forge ? await waitFor(start(repo, true)) : await board(repo, true)
+    if (!shown.forge) orca.panels.post('board.changed', answer)
+    if (failed.length > 0) throw refused(`Could not add ${label} to ${failed.join('; ')}`, 'action_failed')
     return answer
   })
 
@@ -266,9 +456,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     const repo = await storedRepo()
     if (!repo) return 'Choose the repo to follow in the Squad board panel first.'
     const before = cache?.repo === repo ? shown(cache.answer) : ''
-    const answer = await board(repo, true)
-    if (shown(answer) !== before) orca.panels.post('board.changed', answer)
-    return answer.state === 'ok' ? `Squad board read ${repo} again.` : `Squad board: ${answer.state === 'error' ? answer.message : 'no repo'}`
+    const answer = await follow(true)
+    // A read of a GitLab project posts by itself.
+    if (isRepo(repo) && shown(answer) !== before) orca.panels.post('board.changed', answer)
+    return answer.state === 'ok' ? `Squad board read ${answer.repo} again.` : `Squad board: ${answer.state === 'error' ? answer.message : 'no repo'}`
   })
 
   // Shows the item at once, and starts following the repo even before the panel opens.
@@ -282,6 +473,9 @@ export function deactivate(): void {
   if (timer) clearInterval(timer)
   timer = null
   cache = null
+  last = null
+  reading.clear()
+  turn = Promise.resolve()
   host = null
   supportLabel = 'support'
 }

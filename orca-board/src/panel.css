@@ -196,7 +196,7 @@ a.dep:hover { border-color: var(--muted); text-decoration: none; }
 .welcome h1 { font-size: 14px; font-weight: 600; }
 .welcome p { color: var(--muted); margin: 4px 0 14px; max-width: 36em; }
 .repo-form { display: grid; gap: 4px; margin-top: 12px; }
-.repo-form label { font-size: 12px; color: var(--muted); }
+.repo-form label, .repo-form .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .field { display: flex; gap: 6px; }
 .field input { flex: 1; min-width: 0; }
 .field input[aria-invalid="true"] { border-color: var(--bad); }

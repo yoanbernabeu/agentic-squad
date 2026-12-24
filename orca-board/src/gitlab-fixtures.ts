@@ -97,3 +97,52 @@ export const onGitHub = (i: Item, pr?: NonNullable<GhIssue['closedByPullRequests
     comments: { nodes: i.notes.map((n) => ({ body: n.body, createdAt: n.created_at })) },
     closedByPullRequestsReferences: { nodes: pr ? [pr] : [] }
   })
+
+/** A project the panel follows: `fakeGlab` with what the panel's worker also asks. */
+export type World = {
+  url: string
+  repo: string
+  items: Item[]
+  profile: string | null
+  /** glab's message for a call that fails; undefined lets it through. */
+  fail?: (url: string) => string | undefined
+  /** Each read of the board waits for the next of these, when there is one. */
+  gates: Promise<void>[]
+  calls: string[][]
+}
+export const profileOf = (url: string) => `repo: x/y\nforge:\n  type: gitlab\n  url: ${url}\n`
+export const world = (extra: Partial<World> = {}): World => ({
+  url: URL_,
+  repo: REPO,
+  items: [],
+  profile: profileOf(extra.url ?? URL_),
+  gates: [],
+  calls: [],
+  ...extra
+})
+/** The call that each read of a board makes once. */
+export const isRead = (args: string[]) => args.at(-1)?.includes('/repository/files/') ?? false
+
+/** `glab` over these projects: any other address is `glab: HTTP 404`, unless `fail` says more. */
+export function panelGlab(...worlds: World[]) {
+  return async (args: string[]): Promise<string> => {
+    const asked = args.at(-1) ?? ''
+    const own = (w: World) => `${w.url}/api/v4/projects/${encodeURIComponent(w.repo)}`
+    // A path is found whatever its case, as GitLab does.
+    const isOf = (x: World) => `${asked}/`.toLowerCase().startsWith(`${own(x)}/`.toLowerCase())
+    const w = worlds.find(isOf) ?? worlds[0]
+    const url = isOf(w) ? own(w) + asked.slice(own(w).length) : asked
+    w.calls.push(args)
+    const message = w.fail?.(url)
+    if (message !== undefined) throw new Error(message)
+    if (!url.startsWith(own(w))) throw new Error('glab: HTTP 404')
+    if (isRead(args)) await w.gates.shift()
+    if (args.includes('PUT')) {
+      const found = w.items.find((i) => i.iid === Number(url.split('/').at(-1)))
+      found?.labels.push(args[args.indexOf('--raw-field') + 1].replace('add_labels=', ''))
+      return JSON.stringify({ labels: found?.labels })
+    }
+    const out = await fakeGlab(w.items, w.profile)([...args.slice(0, 3), API + url.slice(own(w).length)])
+    return url === own(w) ? JSON.stringify({ ...JSON.parse(out), path_with_namespace: w.repo }) : out
+  }
+}
