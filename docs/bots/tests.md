@@ -54,6 +54,11 @@ copy in `tests/fixtures/` is stale only because of a `main` commit, and its prod
 byte for byte, tests re-freezes it in its own commit and posts a note on the PR naming the `main`
 commits that moved it.
 
+With [`arbitrate`](../configuration.md#settling-disputes-between-bots) on, a dispute with dev or review on a
+criterion goes to the [gatekeeper](gatekeeper.md) before you. When an arbitration asks tests to act, it
+does that step only and leaves the rest of its suite as it is. A criterion it cannot test still comes to
+you: that is about the spec.
+
 ## What it never does
 
 - Write the code that makes its tests pass.

@@ -49,6 +49,10 @@ Its verdict is a PR comment, summarised on the issue: **ready**, with the checks
 **fixes needed**, as a numbered list where each point gives the file and line, the scenario
 that breaks and the expected behaviour.
 
+With [`arbitrate`](../configuration.md#settling-disputes-between-bots) on, a dispute with tests or dev on
+a criterion goes to the [gatekeeper](gatekeeper.md) before you. Review reads the topic's arbitration even
+though it starts from a fresh context, and does not reopen what was settled.
+
 ## What it never does
 
 - Fix the code itself.

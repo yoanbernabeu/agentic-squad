@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/arbitration"
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyjson"
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
@@ -276,13 +277,13 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 	return v, nil
 }
 
-// productGoOption says whether the policy turns a key of one rule on (skip_for_owner_topics or
-// decide_on_spec on product-go-no-go, planned_protected_changes on guard-violation), refusing a
-// value or a place it cannot take. The key is looked for on every mapping item of every top-level
-// list.
-func productGoOption(data any, key, only string) (bool, error) {
+// productGoOption is the rules a key of the policy is on for, among those that may carry it
+// (skip_for_owner_topics and decide_on_spec on product-go-no-go, planned_protected_changes on
+// guard-violation, arbitrate on disagreement and dev-attempts), in their order, refusing a value or
+// a place it cannot take. The key is looked for on every mapping item of every top-level list.
+func productGoOption(data any, key string, allowed ...string) ([]string, error) {
 	where := "policy.yaml: " + key
-	found := map[bool]bool{}
+	found := map[string]map[bool]bool{}
 	if m, ok := data.(*pyyaml.Map); ok {
 		for _, section := range m.Keys {
 			items, ok := m.Get(section).([]any)
@@ -294,30 +295,44 @@ func productGoOption(data any, key, only string) (bool, error) {
 				if !ok || !im.Has(key) {
 					continue
 				}
-				rule := im.Get("id")
-				if s, ok := rule.(string); !ok || s != only {
-					return false, failf("%s is only allowed on the rule %s, found on %s in %s", where, only, pyyaml.Repr(rule), pyyaml.Repr(section))
+				rule, _ := im.Get("id").(string)
+				if !contains(allowed, rule) {
+					rules := "rule "
+					if len(allowed) > 1 {
+						rules = "rules "
+					}
+					return nil, failf("%s is only allowed on the %s, found on %s in %s", where, rules+strings.Join(allowed, " and "), pyyaml.Repr(im.Get("id")), pyyaml.Repr(section))
 				}
 				value := im.Get(key)
 				if _, ok := value.(bool); value != nil && !ok {
-					return false, failf("%s must be true or false, got %s", where, pyyaml.Repr(value))
+					return nil, failf("%s must be true or false, got %s", where, pyyaml.Repr(value))
 				}
-				found[pyyaml.Truthy(value)] = true
+				if found[rule] == nil {
+					found[rule] = map[bool]bool{}
+				}
+				found[rule][pyyaml.Truthy(value)] = true
 			}
 		}
 	}
-	if len(found) > 1 {
-		return false, failf("%s is set both on and off on two %s rules: keep one", where, only)
+	var on []string
+	for _, rule := range allowed {
+		if len(found[rule]) > 1 {
+			return nil, failf("%s is set both on and off on two %s rules: keep one", where, rule)
+		}
+		if found[rule][true] {
+			on = append(on, rule)
+		}
 	}
-	return found[true], nil
+	return on, nil
 }
 
 // policy is a policy.yaml once filled, and the options it turns on.
 type policy struct {
 	text            string
-	skipOwnerTopics bool // skip_for_owner_topics
-	decideOnSpec    bool // decide_on_spec
-	plannedChanges  bool // planned_protected_changes
+	skipOwnerTopics bool     // skip_for_owner_topics
+	decideOnSpec    bool     // decide_on_spec
+	plannedChanges  bool     // planned_protected_changes
+	arbitrated      []string // the rules arbitrate is on for
 }
 
 // loadPolicy reads and checks the policy. Nothing is written.
@@ -338,13 +353,17 @@ func (k *Kit) loadPolicy(project string, v Values) (*policy, error) {
 	if err != nil {
 		return nil, failf("policy.yaml does not parse once filled: %s", pyjson.OneLine(err.Error()))
 	}
-	if p.skipOwnerTopics, err = productGoOption(data, ownerTopicsKey, productGoRule); err != nil {
-		return nil, err
+	for _, o := range []struct {
+		key, rule string
+		on        *bool
+	}{{ownerTopicsKey, productGoRule, &p.skipOwnerTopics}, {decideOnSpecKey, productGoRule, &p.decideOnSpec}, {plannedChangesKey, guardRule, &p.plannedChanges}} {
+		rules, err := productGoOption(data, o.key, o.rule)
+		if err != nil {
+			return nil, err
+		}
+		*o.on = len(rules) > 0
 	}
-	if p.decideOnSpec, err = productGoOption(data, decideOnSpecKey, productGoRule); err != nil {
-		return nil, err
-	}
-	if p.plannedChanges, err = productGoOption(data, plannedChangesKey, guardRule); err != nil {
+	if p.arbitrated, err = productGoOption(data, arbitrateKey, arbitration.Disagreement, arbitration.DevAttempts); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -403,6 +422,26 @@ var plannedOff = Values{
 func (k *Kit) plannedOn(v Values, rule int, guard string) (Values, error) {
 	v = v.with(Values{"planned_rule_number": int64(rule), "guard_check": guard})
 	return k.optionTexts(plannedOff, v, map[string]string{}, "PLANNED_CHANGES.md", "")
+}
+
+// arbitrateOff is the placeholders of arbitrate, and today's text, when the option is off.
+var arbitrateOff = Values{
+	"arbitrate_flow_rule":    "",
+	"arbitrate_start":        "",
+	"arbitrate_disputes":     "",
+	"arbitrate_gate":         "",
+	"arbitrate_gate_section": "",
+	"arbitrate_go_checks":    "",
+	"arbitrate_go_reason":    "",
+	"arbitrate_release":      "",
+	"arbitrate_judge":        "",
+}
+
+// arbitrateOn is the same placeholders when the option is on for these rules: the texts of
+// ARBITRATION.md. number is the number of its rule in FLOW.md.
+func (k *Kit) arbitrateOn(v Values, rules []string, number int) (Values, error) {
+	v = v.with(Values{"arbitrate_rule_number": int64(number), "arbitrated_rules": "`" + strings.Join(rules, "`, `") + "`"})
+	return k.optionTexts(arbitrateOff, v, map[string]string{}, "ARBITRATION.md", "")
 }
 
 // optionTexts is the placeholders of off, filled with the texts of an option: those given, and
@@ -545,6 +584,19 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 		}
 	}
 	v = v.with(decide)
+	arbitrate := arbitrateOff
+	if len(pol.arbitrated) > 0 {
+		number := 9
+		for _, on := range []bool{pol.decideOnSpec, pol.plannedChanges} {
+			if on {
+				number++
+			}
+		}
+		if arbitrate, err = k.arbitrateOn(v, pol.arbitrated, number); err != nil {
+			return "", err
+		}
+	}
+	v = v.with(arbitrate)
 	v["owner_topic_rule"] = ""
 	if pol.skipOwnerTopics {
 		section, err := k.read("squad", "bots", "po", "OWNER_TOPICS.md")

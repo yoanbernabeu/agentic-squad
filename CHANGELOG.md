@@ -5,6 +5,17 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- A dispute between bots no longer always waits for you. With `arbitrate: true` on the policy's
+  `disagreement` or `dev-attempts` rule, the gatekeeper settles a dispute among tests, dev and review
+  once, within the spec you approved, or passes it to you when the spec does not hold the answer.
+  At most two per topic, never twice on the same criterion, and never on security, user data, a new
+  dependency or the other rules that stay yours. The release question lists every decision. Off by
+  default. See [the policy](docs/configuration.md#settling-disputes-between-bots).
+  ([#115](https://github.com/yoanbernabeu/agentic-squad/issues/115))
+- `squad forge issue-arbitrations` lists a topic's arbitrations and says whether a new one is allowed,
+  on GitHub and GitLab. ([#115](https://github.com/yoanbernabeu/agentic-squad/issues/115))
+
 ## [0.37.0] - 2026-12-24
 
 ### Added

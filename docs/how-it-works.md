@@ -73,6 +73,11 @@ When a topic needs a new file in a protected path, such as a CI workflow, no bot
 gate, dev gives you the command to push it, and your release Go is then enough to merge. See
 [a planned change in a protected path](configuration.md#a-planned-change-in-a-protected-path).
 
+When two bots disagree on what the spec asks, you are asked too. With `arbitrate: true` on the policy's
+`disagreement` or `dev-attempts` rule, the gatekeeper may settle a dispute among tests, dev and review
+first, within the spec you approved. You see its decisions in the release question. See
+[settling disputes between bots](configuration.md#settling-disputes-between-bots).
+
 A bot may ask for you on top of the policy. It may never skip a rule.
 
 ## Large topics are split

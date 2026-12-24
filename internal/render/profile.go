@@ -55,6 +55,7 @@ const (
 	ownerTopicsKey     = "skip_for_owner_topics"
 	decideOnSpecKey    = "decide_on_spec"
 	plannedChangesKey  = "planned_protected_changes"
+	arbitrateKey       = "arbitrate"
 	productGoRule      = "product-go-no-go"
 	guardRule          = "guard-violation"
 	ownerTopicsLabel   = `  - { name: "owner:topic",               color: "0052cc", description: "Added by the owner, by hand: my own topic (po may skip the Go)" }` + "\n"

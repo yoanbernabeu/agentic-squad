@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yoanbernabeu/agentic-squad/internal/arbitration"
 	"github.com/yoanbernabeu/agentic-squad/internal/forge"
 	"github.com/yoanbernabeu/agentic-squad/internal/forge/github"
 	"github.com/yoanbernabeu/agentic-squad/internal/forge/gitlab"
@@ -67,6 +68,8 @@ func Forge(e *forge.Env, argv []string) int {
 		return releaseQueue(e, repo, a)
 	case "issue-waiting":
 		return issueWaiting(e, repo, a)
+	case "issue-arbitrations":
+		return issueArbitrations(e, f, repo, a)
 	case "issue-claim":
 		return forge.Claim(e, f, repo, a)
 	case "issue-take":
@@ -370,4 +373,87 @@ func issueWaiting(e *forge.Env, repo string, a forge.Args) int {
 	}
 	e.Errf("forge: %s: no waiting topic to act on\n", verb)
 	return 4
+}
+
+// --- The arbitrations of a topic: issue-arbitrations ----------------------------------------
+
+// topicComments is the trusted comments of an issue, oldest first (by creation time, then id).
+func topicComments(fx split.Adapter, n int64) ([]arbitration.Comment, error) {
+	all, err := fx.Comments(n)
+	if err != nil {
+		return nil, err
+	}
+	type dated struct {
+		at time.Time
+		id int64
+		arbitration.Comment
+	}
+	var kept []dated
+	for _, c := range all {
+		id, isID := c.ID.(int64)
+		created, _ := c.CreatedAt.(string)
+		at, err := time.Parse(time.RFC3339, created)
+		if !isID || err != nil {
+			return nil, errors.New("unexpected answer: a comment has no id or no creation time")
+		}
+		if c.Trusted {
+			kept = append(kept, dated{at, id, arbitration.Comment{URL: fx.PlanURL(n, id), Body: c.Body}})
+		}
+	}
+	sort.Slice(kept, func(i, j int) bool {
+		if !kept[i].at.Equal(kept[j].at) {
+			return kept[i].at.Before(kept[j].at)
+		}
+		return kept[i].id < kept[j].id
+	})
+	var out []arbitration.Comment
+	for _, c := range kept {
+		out = append(out, c.Comment)
+	}
+	return out, nil
+}
+
+// issueArbitrations prints the topic's arbitrations or, given a dispute, the marker line of its
+// request when it may be arbitrated. It only reads.
+func issueArbitrations(e *forge.Env, f adapter, repo string, a forge.Args) int {
+	const verb = "issue-arbitrations"
+	ask := func(reason string) int {
+		e.Errf("forge: %s: ask the owner: %s\n", verb, reason)
+		return 4
+	}
+	rule, by, against := a.S("--rule"), a.S("--by"), a.S("--against")
+	if rule != "" && !arbitration.CanArbitrate(rule, by, against) {
+		return ask("no role can arbitrate between " + by + " and " + against)
+	}
+	n := num(a.S("n"))
+	comments, err := topicComments(f.SplitAdapter(e, repo), n)
+	if err != nil {
+		e.Errf("forge: %s: could not read the comments of #%d: %s\n", verb, n, orNotFound(err))
+		return 1
+	}
+	if rule != "" {
+		criteria, _ := arbitration.Criteria(a.S("--criteria"))
+		if reason := arbitration.Refusal(comments, n, criteria); reason != "" {
+			return ask(reason)
+		}
+		e.Outf("%s\n", arbitration.Mark(rule, by, against, criteria))
+		return 0
+	}
+	lines := arbitration.Lines(comments)
+	if len(lines) == 0 {
+		e.Errf("forge: %s: no arbitration on #%d\n", verb, n)
+		return 4
+	}
+	for _, l := range lines {
+		e.Outf("%s\n", l)
+	}
+	return 0
+}
+
+// orNotFound is an adapter's error; a 404 has no message of its own.
+func orNotFound(err error) string {
+	if _, ok := err.(split.NotFound); ok {
+		return "not found"
+	}
+	return err.Error()
 }

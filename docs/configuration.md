@@ -128,6 +128,11 @@ The `guard-violation` rule takes one optional key, off by default and read in th
   once, and your release Go is then enough to merge, even though the guard is red for that file. See
   [below](#a-planned-change-in-a-protected-path).
 
+The `disagreement` and `dev-attempts` rules each take one optional key, also off by default:
+
+- `arbitrate: true`: the gatekeeper may settle the dispute before you are asked. See
+  [below](#settling-disputes-between-bots).
+
 ### Deciding on the spec
 
 With `decide_on_spec: true`, add the key under the `product-go-no-go` rule, then ask the foreman for
@@ -191,6 +196,31 @@ What to know before you turn it on:
 - **Who pushed cannot be proven** when the bots use your token. What is checked is the content, the path
   and the commit, and the release question shows them.
 - **Topics already past the spec gate** have no "Protected files" section: nothing changes for them.
+
+### Settling disputes between bots
+
+When two bots disagree, or when dev cannot make the tests pass, the topic stops and waits for you, even
+when the spec you approved already holds the answer. Put `arbitrate: true` under the `disagreement` rule,
+the `dev-attempts` rule, or both (then "update" and "sync", as above), and a bot outside the dispute looks
+at it first. It is off by default, each rule has its own key, and no other rule takes it.
+
+- **Who arbitrates.** The gatekeeper, and only between two of tests, dev and review: it writes no code,
+  test or spec, so it is never a party. A dispute with any other bot comes to you.
+- **What it decides.** One way out that meets the spec as written, once, in a comment that quotes the
+  criterion it rests on. When the spec does not settle the point, or when it doubts, it asks you.
+- **The two limits.** At most two arbitrations per topic, and never two on the same point: two disputes
+  are on the same point when they share one criterion number of the spec. A dispute tied to no criterion
+  comes to you. `squad forge issue-arbitrations` checks this, not the bots.
+- **What always comes to you.** Anything that one of these seven rules covers, even if your policy does
+  not have the rule or you already said Go to it: `security`, `user-data`, `new-dependency`,
+  `untrusted-instructions`, `guard-violation`, `self-change` and `release`.
+- **You see every decision.** The release question lists the topic's arbitrations, with links. An
+  arbitration is never a Go, and one made after your release Go makes the gatekeeper ask you again.
+- **It works the same on GitHub and GitLab.**
+- **Give the gatekeeper's workers a strong model** (`roles.gatekeeper.workers.model` in `project.yaml`):
+  they read the code of the dispute.
+- **Before you turn it off**, let the disputes under way end. Once it is off, the gatekeeper does not know
+  a request that waits at `factory:gate`, and the release question no longer lists past decisions.
 
 ## The guard
 

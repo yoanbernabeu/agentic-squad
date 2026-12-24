@@ -90,7 +90,7 @@ func TestParseIssueWaiting(t *testing.T) {
 }
 
 func TestEveryVerbIsListed(t *testing.T) {
-	if len(Verbs) != 36 {
-		t.Errorf("%d verbs, want 36: forge.py's 33, issue-waiting (#108), issue-opened-by-owner (#114) and cr-protected (#116)", len(Verbs))
+	if len(Verbs) != 37 {
+		t.Errorf("%d verbs, want 37: forge.py's 33, issue-waiting (#108), issue-opened-by-owner (#114), cr-protected (#116) and issue-arbitrations (#115)", len(Verbs))
 	}
 }
