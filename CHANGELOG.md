@@ -3,6 +3,35 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Changed
+- The install needs no Python: new servers no longer get `python3` and `python3-yaml` from the
+  bootstrap. If your project needs Python (native Node.js modules built by `node-gyp`, for
+  example), run the bootstrap with `EXTRA_APT="python3"`. `glab-login.sh` checks the token with
+  `jq`, with the same advice as before.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+- The bootstrap's default model is the profile template's, `claude-opus-5-6` (it was
+  `claude-opus-5-5`).
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+
+### Fixed
+- The install skill and the manual setup fetch the `squad` binary before the render, and stop
+  before anything is shipped when the kit is not on a release: only a release has a binary for the
+  server.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+- The hand edit of `taken.json` in the
+  [troubleshooting guide](docs/troubleshooting.md) works without Python, and leaves the file as it
+  was when anything goes wrong.
+  ([#103](https://github.com/yoanbernabeu/agentic-squad/issues/103))
+
+### Upgrading
+- Python stays on servers already installed: nothing removes it.
+- On a GitLab squad, run `glab-install.sh` again, as root, from the updated kit: it puts the new
+  `glab-login.sh` in place in the `orca` user's home.
+- Running the bootstrap again without `SQUAD_MODEL` sets the server's default model to
+  `claude-opus-5-6`. Pass `SQUAD_MODEL=<model>` to keep another one.
+
 ## [0.32.0] - 2026-12-24
 
 ### Added

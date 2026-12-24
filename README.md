@@ -128,7 +128,7 @@ for the new kit, and stops with nothing changed when it cannot; each render copi
 squad's home (`<home>/bin/squad`). `squad/*.sh` are thin shims over it, kept for the paths the
 docs and older kits call. The kit cannot run without the binary: a kit installed from a checkout
 has none until you build it (`go build -o bin/squad ./cmd/squad`). No Python is needed on the
-server for a GitHub squad, once every live bot session uses the new command (see the
+server, on GitHub or on GitLab, once every live bot session uses the new command (see the
 [changelog](CHANGELOG.md), Upgrading).
 
 ## Security model
@@ -143,7 +143,7 @@ server for a GitHub squad, once every live bot session uses the new command (see
 ## Develop the kit
 
 ```sh
-go test -p 3 ./...                     # the kit's tests (see CONTRIBUTING.md; needs bash, git, yq v4, python3)
+go test -p 3 ./...                     # the kit's tests (see CONTRIBUTING.md; needs bash, git, jq, yq v4, python3)
 cd site && pnpm install && pnpm dev    # the website, on http://localhost:4321/
 ```
 
