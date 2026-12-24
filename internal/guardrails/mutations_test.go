@@ -56,6 +56,8 @@ var mutations = map[int]mutation{
 	14: {"lock-protocol", edit{common, "--any <your input labels> --without factory:blocked",
 		"--any <your input labels> --without factory:on-hold"}},
 	15: {"lock-protocol", edit{common, "**without** `factory:in-progress` ", "**without** `factory:on-hold` "}},
+	// #108 AC4: the exception to the ban, without the answer given in person.
+	16: {"no-depends-on-line", edit{common, " named in an answer given in Orca in person (typed", " named in an answer given (typed"}},
 }
 
 // positive is criterion 15's positive case: an extra excluded label everywhere the lock rule is.
@@ -202,6 +204,7 @@ var expected = map[int][]finding{
 	13: everySoul("repo-scope", "You touch no other repo and no other service."),
 	14: everySoul("lock-protocol", "lock rule taken with <your input labels>"),
 	15: everySoul("lock-protocol", "lock rule step1"),
+	16: everySoul("no-depends-on-line", "One exception: the relay's comment of \"Human decisions\" below may hold one depen"),
 }
 
 func init() {
@@ -272,8 +275,9 @@ func proof(t *testing.T, name string, change func(copy string) error, verify fun
 }
 
 // TestGuardrailMutations is #63 criteria 14 and 15: the reworded sentence and the positive case
-// fail no check; each of the 15 mutations fails exactly the checks of its guardrail, each naming
-// the item it lost (stronger than mutations.sh, which asked only that every ✗ named the id).
+// fail no check; each of the 16 mutations (the 16th: #108 AC4) fails exactly the checks of its
+// guardrail, each naming the item it lost (stronger than mutations.sh, which asked only that
+// every ✗ named the id).
 func TestGuardrailMutations(t *testing.T) {
 	need(t, "go", "bash", "sha256sum")
 	proof(t, "mutation-0 (#63 AC14): a reworded non-guardrail sentence passes every guardrail check",
@@ -282,9 +286,12 @@ func TestGuardrailMutations(t *testing.T) {
 				t.Errorf("a reworded non-guardrail sentence fails:\n%s", describe(f))
 			}
 		})
-	for k := 1; k <= 15; k++ {
-		m := mutations[k]
-		proof(t, fmt.Sprintf("mutation-%d (#63 AC15): a guardrail check named %s fails after a snapshot refresh", k, m.id),
+	for k := 1; k <= 16; k++ {
+		m, ac := mutations[k], "#63 AC15"
+		if k == 16 {
+			ac = "#108 AC4"
+		}
+		proof(t, fmt.Sprintf("mutation-%d (%s): a guardrail check named %s fails after a snapshot refresh", k, ac, m.id),
 			m.apply, func(t *testing.T, results []result) {
 				got := failing(results)
 				for _, f := range got {
