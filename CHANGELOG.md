@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-24
+
 ### Changed
 - The install needs no Python: new servers no longer get `python3` and `python3-yaml` from the
   bootstrap. If your project needs Python (native Node.js modules built by `node-gyp`, for
