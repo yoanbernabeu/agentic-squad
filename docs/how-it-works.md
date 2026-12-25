@@ -78,6 +78,11 @@ When two bots disagree on what the spec asks, you are asked too. With `arbitrate
 first, within the spec you approved. You see its decisions in the release question. See
 [settling disputes between bots](configuration.md#settling-disputes-between-bots).
 
+Some topics have nothing a new test could cover. With `owner_may_skip_tests: true` in the policy, the spec
+says how each criterion is checked instead, by a CI check or a command. The gatekeeper always asks you,
+and on your Go the topic goes from the spec gate straight to dev. See
+[skipping new tests](configuration.md#skipping-new-tests).
+
 A bot may ask for you on top of the policy. It may never skip a rule.
 
 ## Large topics are split

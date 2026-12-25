@@ -68,8 +68,12 @@ func (r *refusal) add(format string, a ...any) {
 // Protected is the cr-protected verb. lastGo is the blob of the latest trusted factory:protected-go
 // line of the issue ("" when there is none).
 func Protected(e *Env, f ProtectedForge, repo string, a Args, lastGo func() (string, error)) int {
-	const verb = "cr-protected"
 	out, err := protected(e, f, repo, a, lastGo)
+	return answer(e, "cr-protected", out, err)
+}
+
+// answer prints what a verb found, or why it refuses or cannot tell: the exit code.
+func answer(e *Env, verb, out string, err error) int {
 	switch x := err.(type) {
 	case nil:
 		e.Outf("%s", out)
@@ -84,46 +88,58 @@ func Protected(e *Env, f ProtectedForge, repo string, a Args, lastGo func() (str
 	return 1
 }
 
-func protected(e *Env, f ProtectedForge, repo string, a Args, lastGo func() (string, error)) (string, error) {
+// topicSpec is a topic's PR and its spec, as the clone holds them once fetched.
+type topicSpec struct {
+	g              gitClone
+	pr             Change
+	base           string // the base branch's tip
+	atBase, atHead map[string]entry
+	paths          *pyyaml.Map // of the base branch's profile
+	specs          string      // the specs folder
+	path           string
+	blob, text     string
+}
+
+// readTopic checks the PR of --issue, fetches it in --clone and finds its spec.
+func readTopic(e *Env, f ProtectedForge, repo string, a Args) (t topicSpec, err error) {
 	n, topic := a.S("n"), a.S("--issue")
-	pr, err := f.Change(e, repo, n)
-	if err != nil {
-		return "", fmt.Errorf("could not read #%s: %w", n, err)
+	if t.pr, err = f.Change(e, repo, n); err != nil {
+		return t, fmt.Errorf("could not read #%s: %w", n, err)
 	}
-	if !pr.Open || !pr.SameRepo || !strings.HasPrefix(pr.Branch, "factory/"+topic+"-") {
-		return "", refusal{"not an open PR of this repo on a factory/" + topic + "- branch"}
+	if !t.pr.Open || !t.pr.SameRepo || !strings.HasPrefix(t.pr.Branch, "factory/"+topic+"-") {
+		return t, refusal{"not an open PR of this repo on a factory/" + topic + "- branch"}
 	}
-	g := gitClone{e, a.S("--clone")}
-	base, err := g.fetch(pr)
-	if err != nil {
-		return "", err
+	t.g = gitClone{e, a.S("--clone")}
+	if t.base, err = t.g.fetch(t.pr); err != nil {
+		return t, err
 	}
-	atBase, err := g.tree(base)
-	if err != nil {
-		return "", err
+	if t.atBase, err = t.g.tree(t.base); err != nil {
+		return t, err
 	}
-	atHead, err := g.tree(pr.Head)
-	if err != nil {
-		return "", err
+	if t.atHead, err = t.g.tree(t.pr.Head); err != nil {
+		return t, err
 	}
-	paths, err := g.profile(atBase)
-	if err != nil {
-		return "", err
+	if t.paths, err = t.g.profile(t.atBase); err != nil {
+		return t, err
 	}
-	specs, err := lanePrefix(paths, "specs", "specs/")
-	if err != nil {
-		return "", err
+	if t.specs, err = lanePrefix(t.paths, "specs", "specs/"); err != nil {
+		return t, err
 	}
-	spec, err := findSpec(atHead, specs, topic)
-	if err != nil {
-		return "", err
+	if t.path, err = findSpec(t.atHead, t.specs, topic); err != nil {
+		return t, err
 	}
-	blob := atHead[spec].id
-	text, err := g.run("cat-file", "blob", blob)
+	t.blob = t.atHead[t.path].id
+	t.text, err = t.g.run("cat-file", "blob", t.blob)
+	return t, err
+}
+
+func protected(e *Env, f ProtectedForge, repo string, a Args, lastGo func() (string, error)) (string, error) {
+	t, err := readTopic(e, f, repo, a)
 	if err != nil {
 		return "", err
 	}
-	files, badLine := readDeclaration(text)
+	n, topic, g, pr, paths, blob := a.S("n"), a.S("--issue"), t.g, t.pr, t.paths, t.blob
+	files, badLine := readDeclaration(t.text)
 	if badLine > 0 {
 		return "", refusal{fmt.Sprintf(`the "Protected files" section cannot be read at line %d`, badLine)}
 	}
@@ -160,16 +176,16 @@ func protected(e *Env, f ProtectedForge, repo string, a Args, lastGo func() (str
 	if err != nil {
 		return "", err
 	}
-	planned, err := g.plannedCommits(base, pr.Head, files, lanes{specs, guarded, tests})
+	planned, err := g.plannedCommits(t.base, pr.Head, files, lanes{t.specs, guarded, tests})
 	if err != nil {
 		return "", err
 	}
-	right, bad := compare(files, atBase, atHead)
+	right, bad := compare(files, t.atBase, t.atHead)
 	if len(bad) > 0 {
 		return "", bad
 	}
 	if !right {
-		return pushCommand(files, pr, spec, topic)
+		return pushCommand(files, pr, t.path, topic)
 	}
 	checks, err := f.ChangeChecks(e, repo, n, pr)
 	if err != nil {

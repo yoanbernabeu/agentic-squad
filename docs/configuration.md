@@ -102,7 +102,7 @@ Add the rules your project needs, in your own words: "the spec changes the payme
 "the PR touches the database schema". Remove the ones you don't want. The gatekeeper applies
 them as written, so write them as you would for a careful colleague.
 
-The `product-go-no-go` rule takes two optional keys, both off by default and independent of each
+The `product-go-no-go` rule takes three optional keys, all off by default and independent of each
 other. Only `true` or `false` are accepted, and only on that rule: anything else stops the render.
 
 - `skip_for_owner_topics: true`: the PO skips your Go on small topics you opened and labelled
@@ -110,6 +110,8 @@ other. Only `true` or `false` are accepted, and only on that rule: anything else
 - `decide_on_spec: true`: you decide on the reviewed spec, not on the brief. The PO sends the topics
   you opened yourself to spec without asking, and the gatekeeper always asks you at the spec gate,
   before any test or code is written. See [below](#deciding-on-the-spec).
+- `owner_may_skip_tests: true`: an approved spec may say that a topic needs no new test, and how each
+  criterion is checked instead. You are always asked first. See [below](#skipping-new-tests).
 
 | `skip_for_owner_topics` | `decide_on_spec` | At intake | At the spec gate |
 |---|---|---|---|
@@ -221,6 +223,51 @@ at it first. It is off by default, each rule has its own key, and no other rule 
   they read the code of the dispute.
 - **Before you turn it off**, let the disputes under way end. Once it is off, the gatekeeper does not know
   a request that waits at `factory:gate`, and the release question no longer lists past decisions.
+
+### Skipping new tests
+
+Some topics have nothing a new test could cover: a patched build tool, a wording fix. With
+`owner_may_skip_tests: true` under the `product-go-no-go` rule (then "update" and "sync", as above), an
+approved spec may say so, and the topic goes straight to dev when you agree. The spec then holds this
+section:
+
+````
+## No new automated test
+
+Reason: a patched version of a build tool, no code of ours changes.
+
+- Criterion 1: CI check `site`
+- Criterion 2: command, reaches the network
+```
+pnpm --dir site audit
+```
+- Criterion 3: command
+```
+test "$(grep -c domutils site/package.json)" -eq 1
+```
+````
+
+- **Every criterion needs a check**: a CI check, by its name, or a command, which passes when it exits 0.
+  A topic where only some criteria can be tested declares nothing and goes through tests, and so does one
+  that changes an existing test.
+- **A CI check must already run on the spec's PR.** One that starts only for some files may be missing
+  there: the spec then uses a command.
+- **You are always asked at the spec gate**, with the whole list, commands included, even after a Go at
+  intake or on a split plan. Your Go covers that exact spec: if its text changes, even by one character,
+  you are asked again.
+- **The commands run on the squad's server, with the bots' rights**, by dev, then by review. There is no
+  sandbox. A command must need no secret, write only in the worktree, a temporary folder or a tool's
+  cache, and say when it reaches the network, but these limits are instructions: read each command before
+  your Go. The bots run the approved text only, taken from the version you saw.
+- **You see the results on the PR**: dev and review each post what every check gave. Review never says
+  ready when one does not pass.
+- **The way back.** When dev or review finds that the change needs code a test can cover, the topic goes
+  back to tests, once, without a question. The checks you approved still run.
+- **A check that cannot be run**, or that can never pass, comes back to you. On your Go, the spec is
+  corrected, and you are asked about the new text.
+- `squad forge cr-declared-checks` reads the section, your Go and the CI checks, on GitHub and GitLab.
+- **Before you turn it off**, let the topics under way finish. Once it is off, the bots do not know the
+  section, and review asks for tests.
 
 ## The guard
 

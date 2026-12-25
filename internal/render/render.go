@@ -278,7 +278,7 @@ func (p *Profile) Variables(clone, squadHome, kit string) (Values, error) {
 }
 
 // productGoOption is the rules a key of the policy is on for, among those that may carry it
-// (skip_for_owner_topics and decide_on_spec on product-go-no-go, planned_protected_changes on
+// (skip_for_owner_topics, decide_on_spec and owner_may_skip_tests on product-go-no-go, planned_protected_changes on
 // guard-violation, arbitrate on disagreement and dev-attempts), in their order, refusing a value or
 // a place it cannot take. The key is looked for on every mapping item of every top-level list.
 func productGoOption(data any, key string, allowed ...string) ([]string, error) {
@@ -332,6 +332,7 @@ type policy struct {
 	skipOwnerTopics bool     // skip_for_owner_topics
 	decideOnSpec    bool     // decide_on_spec
 	plannedChanges  bool     // planned_protected_changes
+	ownerMaySkip    bool     // owner_may_skip_tests
 	arbitrated      []string // the rules arbitrate is on for
 }
 
@@ -356,7 +357,7 @@ func (k *Kit) loadPolicy(project string, v Values) (*policy, error) {
 	for _, o := range []struct {
 		key, rule string
 		on        *bool
-	}{{ownerTopicsKey, productGoRule, &p.skipOwnerTopics}, {decideOnSpecKey, productGoRule, &p.decideOnSpec}, {plannedChangesKey, guardRule, &p.plannedChanges}} {
+	}{{ownerTopicsKey, productGoRule, &p.skipOwnerTopics}, {decideOnSpecKey, productGoRule, &p.decideOnSpec}, {plannedChangesKey, guardRule, &p.plannedChanges}, {ownerMaySkipKey, productGoRule, &p.ownerMaySkip}} {
 		rules, err := productGoOption(data, o.key, o.rule)
 		if err != nil {
 			return nil, err
@@ -442,6 +443,31 @@ var arbitrateOff = Values{
 func (k *Kit) arbitrateOn(v Values, rules []string, number int) (Values, error) {
 	v = v.with(Values{"arbitrate_rule_number": int64(number), "arbitrated_rules": "`" + strings.Join(rules, "`, `") + "`"})
 	return k.optionTexts(arbitrateOff, v, map[string]string{}, "ARBITRATION.md", "")
+}
+
+// skipOff is the placeholders of owner_may_skip_tests, and today's text, when the option is off.
+var skipOff = Values{
+	"skip_flow_rule":      "",
+	"skip_spec_section":   "",
+	"skip_spec_fix":       "",
+	"skip_spec_review":    "",
+	"skip_gate":           "",
+	"skip_gate_section":   "",
+	"skip_spec_go":        "",
+	"skip_relay":          "",
+	"skip_dev_start":      "",
+	"skip_dev_step":       "",
+	"skip_dev_section":    "",
+	"skip_review":         "",
+	"skip_review_section": "",
+	"skip_checks":         "", // shared by dev and review: it goes on with the comment their section starts
+	"skip_tests":          "",
+}
+
+// skipOn is the same placeholders when the option is on: the texts of SKIP_TESTS.md. number is the
+// number of its rule in FLOW.md.
+func (k *Kit) skipOn(v Values, number int) (Values, error) {
+	return k.optionTexts(skipOff, v.with(Values{"skip_rule_number": int64(number)}), map[string]string{}, "SKIP_TESTS.md", "")
 }
 
 // optionTexts is the placeholders of off, filled with the texts of an option: those given, and
@@ -562,6 +588,19 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	skip := skipOff
+	if pol.ownerMaySkip {
+		number := 9
+		for _, on := range []bool{pol.decideOnSpec, pol.plannedChanges, len(pol.arbitrated) > 0} {
+			if on {
+				number++
+			}
+		}
+		if skip, err = k.skipOn(v, number); err != nil {
+			return "", err
+		}
+	}
+	v = v.with(skip)
 	planned := plannedOff
 	if pol.plannedChanges {
 		rule := 9

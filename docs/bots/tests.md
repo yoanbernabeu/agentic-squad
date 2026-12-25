@@ -59,6 +59,11 @@ criterion goes to the [gatekeeper](gatekeeper.md) before you. When an arbitratio
 does that step only and leaves the rest of its suite as it is. A criterion it cannot test still comes to
 you: that is about the spec.
 
+With [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, a topic you approved without new
+tests skips this step. When dev or review finds a behaviour a test can cover, the topic comes back here:
+tests covers the criteria they name and any other it can, and the rest keep their declared check. An
+update from `main` handed over by dev on such a topic is only the update.
+
 ## What it never does
 
 - Write the code that makes its tests pass.

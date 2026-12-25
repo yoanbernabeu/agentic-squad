@@ -49,6 +49,9 @@ For a new spec:
      [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on: the files
      in a protected path that you will push yourself, each a copy of another file or with its exact
      content, or `None`;
+   - **No new automated test**, only with
+     [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, and only when no
+     criterion can be covered by a test: the reason, and the CI check or command that checks each one;
    - **Technical impact**: files involved, stored data format, dependencies, and the estimated
      size of the code change outside the tests folder;
    - **Risks**, referring to the rules of your policy;
@@ -60,7 +63,8 @@ For a spec to fix, it reads spec-review's verdicts on the PR, then checks rule `
 a point spec-review tagged `[recurring]`, a round with more points than the previous one, an
 untagged point, or a round past the ceiling makes it ask you, with the signal named. Otherwise it
 applies the fixes on the same branch and answers point by point. Your Go covers one verdict: the
-next one is checked again.
+next one is checked again. When you said Go to correct a declared check that cannot be run, it does only
+that, and this is not a round.
 
 ## What it never does
 

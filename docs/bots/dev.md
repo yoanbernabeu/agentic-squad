@@ -45,6 +45,11 @@ With [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-pro
 checks the protected files the spec declares. When one is missing or differs, it asks you to push them,
 with the command to paste, and checks them when you are back. It never pushes them itself.
 
+With [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, it first checks whether you
+approved the spec's declared checks, and asks you when you did not. It then works without new tests,
+runs each check on the commit it hands over and posts the results on the PR. When the change needs code a
+test can cover, it sends the topic back to tests.
+
 Before it waits for CI, it brings the topic's branch up to date with `main` by a merge (never a
 rebase), and resolves the conflicts in the code. A conflict in the tests, or a frozen fixture that
 the merge made stale, goes to tests with a hand-off on the issue; when both the code and the tests

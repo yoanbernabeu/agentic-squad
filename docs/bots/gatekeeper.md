@@ -26,7 +26,10 @@ At a checkpoint, it looks at where the topic stands:
   `None`. The section alone never makes it ask you. With `decide_on_spec` on, it **always** asks
   you here (see [the spec gate](#the-spec-gate-with-decide_on_spec)). With
   [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on, it also
-  asks when the spec declares protected files, and lists the ones you will push.
+  asks when the spec declares protected files, and lists the ones you will push. With
+  [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, it always asks when the spec
+  declares no new test, and shows how each criterion is checked instead. On your Go, it checks that the
+  spec did not change, then sends the topic straight to [dev](dev.md).
 - **After review**, the code approved: it checks the `process` and `size` rules (diff size, CI,
   review rounds, `factory-guard`), then always the `release` rule. It asks you whether to ship,
   and records the commit you approve. After an update from `main`, your Go holds without a new
