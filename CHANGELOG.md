@@ -15,6 +15,12 @@ from its first release.
 - `squad forge cr-declared-checks` reads these checks, your Go and the state of the CI checks, on GitHub
   and GitLab. ([#123](https://github.com/yoanbernabeu/agentic-squad/issues/123))
 
+## [0.38.1] - 2026-12-25
+
+### Fixed
+- The website build no longer uses `domutils` 3.2.2, which had 6 known vulnerabilities (2 high, 4 moderate).
+  The built website is unchanged. ([#122](https://github.com/yoanbernabeu/agentic-squad/issues/122))
+
 ## [0.38.0] - 2026-12-24
 
 ### Added
