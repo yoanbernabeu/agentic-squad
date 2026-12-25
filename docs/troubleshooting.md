@@ -34,7 +34,6 @@ next `issue-take` of that issue.
 `gh` cannot read issue `<n>`. When that lasts (the issue was deleted, transferred or converted to
 a discussion after its precheck took it), the scheduled runs still work, but `#<n>` stays in
 `taken.json` and every run of that bot started by hand stops on it while it is alone in its list.
-The list named in the message can be another bot's, when the bot asked with the wrong labels.
 Then, and only then, remove it by hand. Check first that the issue is really gone
 (`gh issue view <n> -R <repo>`); if it is only a passing `gh` error, wait instead. Run this as
 the `orca` user, with `<home>` the squad's home:
@@ -47,6 +46,8 @@ It holds `claim.lock` (the lock the forge helper's verbs take) for the whole edi
 from every list, and keeps every other number in order and the file's owner and mode. If anything
 goes wrong (the file is missing or is not a valid queue, `jq` fails), it exits non-zero and leaves
 `taken.json` as it was.
+
+The list named in the message can be another bot's, when the bot asked with the wrong labels.
 
 ## A bot says `a topic was taken under another list`
 `squad forge issue-taken` exited with code 5: the bot asked for its topic with the wrong list of labels,
