@@ -3,7 +3,7 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.39.0] - 2026-12-25
 
 ### Added
 - A topic with nothing to test can go straight to dev. With `owner_may_skip_tests: true` on the policy's
