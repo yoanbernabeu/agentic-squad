@@ -36,6 +36,9 @@ process:
     when: "spec-review stops converging (a point raised in an earlier round comes back, or a round asks for more changes than the previous one), or more than 5 round trips between spec and spec-review"
   - id: dev-attempts
     when: "dev cannot make the tests pass after 5 attempts"
+    # The gatekeeper settles it once within the approved spec, or asks Yoan
+    # (docs/configuration.md, "Settling disputes between bots").
+    arbitrate: true
   - id: review-rounds
     when: "more than 2 round trips between review and dev"
   - id: guard-violation
@@ -46,6 +49,9 @@ process:
     planned_protected_changes: true
   - id: disagreement
     when: "a bot explicitly disputes another bot's verdict"
+    # The gatekeeper settles it once within the approved spec, or asks Yoan
+    # (docs/configuration.md, "Settling disputes between bots").
+    arbitrate: true
 
 size:
   - id: large-diff
