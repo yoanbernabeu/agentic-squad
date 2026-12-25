@@ -34,6 +34,7 @@ next `issue-take` of that issue.
 `gh` cannot read issue `<n>`. When that lasts (the issue was deleted, transferred or converted to
 a discussion after its precheck took it), the scheduled runs still work, but `#<n>` stays in
 `taken.json` and every run of that bot started by hand stops on it while it is alone in its list.
+The list named in the message can be another bot's, when the bot asked with the wrong labels.
 Then, and only then, remove it by hand. Check first that the issue is really gone
 (`gh issue view <n> -R <repo>`); if it is only a passing `gh` error, wait instead. Run this as
 the `orca` user, with `<home>` the squad's home:
@@ -46,6 +47,15 @@ It holds `claim.lock` (the lock the forge helper's verbs take) for the whole edi
 from every list, and keeps every other number in order and the file's owner and mode. If anything
 goes wrong (the file is missing or is not a valid queue, `jq` fails), it exits non-zero and leaves
 `taken.json` as it was.
+
+## A bot says `a topic was taken under another list`
+`squad forge issue-taken` exited with code 5: the bot asked for its topic with the wrong list of labels,
+and a topic is recorded under another list that shares a label with it. No lock and no record of that
+other list was changed, and the bot asks again by itself, with the command of its own instructions.
+
+When it happens twice in a run, the bot stops and tells you: the labels of its instructions and those of
+its automation's precheck no longer match. Ask the squad's foreman to "sync", and do not edit
+`taken.json`: the topic stays there for the right bot.
 
 ## The release is tagged but GitHub Pages refuses to deploy
 The `github-pages` environment only accepts the default branch. Allow tags:
