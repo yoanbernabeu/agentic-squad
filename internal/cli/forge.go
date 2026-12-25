@@ -80,6 +80,11 @@ func Forge(e *forge.Env, argv []string) int {
 		return splitVerb(e, f, verb, repo, a)
 	case "cr-protected":
 		return forge.Protected(e, f, repo, a, func() (string, error) { return protectedGo(e, repo, a.S("--issue")) })
+	case "cr-declared-checks":
+		return forge.DeclaredChecks(e, f, repo, a, func() (string, bool, error) {
+			last, err := lastMarks(e, repo, a.S("--issue"), noTestsGo, noTestsOver)
+			return last[0], last[1] != "", err
+		})
 	}
 	return f.Do(e, verb, repo, a)
 }
@@ -124,8 +129,11 @@ func splitVerb(e *forge.Env, f adapter, verb, repo string, a forge.Args) int {
 var (
 	releaseGo = regexp.MustCompile(`^<!-- factory:release-go head=([0-9a-f]{40}) -->$`)
 	blobGo    = regexp.MustCompile(`^<!-- factory:protected-go blob=([0-9a-f]{40}) -->$`)
-	anyHead   = regexp.MustCompile(`^--- (comment|review|inline) \S+ by @\S+ \(\S+\) at (\S+?)(?:,| on |$)`)
-	goTimeRe  = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$`)
+	// The Go of cr-declared-checks, and the topic that went back to tests.
+	noTestsGo   = regexp.MustCompile(`^<!-- factory:no-tests-go blob=([0-9a-f]{40}) -->$`)
+	noTestsOver = regexp.MustCompile(`^<!-- factory:(no-tests-over) -->$`)
+	anyHead     = regexp.MustCompile(`^--- (comment|review|inline) \S+ by @\S+ \(\S+\) at (\S+?)(?:,| on |$)`)
+	goTimeRe    = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$`)
 )
 
 // selfRead runs a read verb of this helper (the same forge.json, so the same adapter): its
@@ -199,14 +207,23 @@ func latestGo(out string, marker *regexp.Regexp) (when, id string, found, ok boo
 
 // protectedGo is the blob of the latest factory:protected-go line of an issue ("": none).
 func protectedGo(e *forge.Env, repo, n string) (string, error) {
+	last, err := lastMarks(e, repo, n, blobGo)
+	return last[0], err
+}
+
+// lastMarks is what the latest line of each marker holds in the trusted comments of an issue ("": none).
+func lastMarks(e *forge.Env, repo, n string, markers ...*regexp.Regexp) ([]string, error) {
+	last := make([]string, len(markers))
 	out, ok := selfRead(e, "comments", "-R", repo, "issue", n)
-	if ok {
-		_, blob, _, good := latestGo(out, blobGo)
-		if good {
-			return blob, nil
+	for i, m := range markers {
+		if ok {
+			_, last[i], _, ok = latestGo(out, m)
 		}
 	}
-	return "", errors.New("could not read the comments of #" + n)
+	if !ok {
+		return last, errors.New("could not read the comments of #" + n)
+	}
+	return last, nil
 }
 
 // openTopics is the labels of each open issue, and their numbers in increasing order; ok false,

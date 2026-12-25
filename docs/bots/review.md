@@ -53,6 +53,11 @@ With [`arbitrate`](../configuration.md#settling-disputes-between-bots) on, a dis
 a criterion goes to the [gatekeeper](gatekeeper.md) before you. Review reads the topic's arbitration even
 though it starts from a fresh context, and does not reopen what was settled.
 
+With [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on and a spec you approved without new
+tests, review runs every declared check again itself and posts the results. It never says ready when one
+does not pass, or when dev did not post its own on the same commit. Code that a test can cover sends the
+topic back to tests.
+
 ## What it never does
 
 - Fix the code itself.

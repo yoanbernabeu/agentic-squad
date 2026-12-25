@@ -5,6 +5,16 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- A topic with nothing to test can go straight to dev. With `owner_may_skip_tests: true` on the policy's
+  `product-go-no-go` rule, a spec may declare the CI check or the command that checks each criterion
+  instead of a new test. The gatekeeper always asks you first, with the whole list, and your Go holds for
+  that exact text. Dev, then review, run every check, and a change that needs a test after all goes back
+  to tests. Off by default. See [the policy](docs/configuration.md#skipping-new-tests).
+  ([#123](https://github.com/yoanbernabeu/agentic-squad/issues/123))
+- `squad forge cr-declared-checks` reads these checks, your Go and the state of the CI checks, on GitHub
+  and GitLab. ([#123](https://github.com/yoanbernabeu/agentic-squad/issues/123))
+
 ## [0.38.0] - 2026-12-24
 
 ### Added

@@ -229,6 +229,7 @@ var Verbs = map[string]verbSpec{
 		opt("--by", anyRole, false), opt("--against", anyRole, false), opt("--criteria", criteria, false)}},
 	"issue-opened-by-owner": {[]positional{n}, nil},
 	"cr-protected":          {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true), opt("--declared", nil, false)}},
+	"cr-declared-checks":    {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true)}},
 }
 
 func contains(list []string, s string) bool {

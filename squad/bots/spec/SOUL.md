@@ -17,7 +17,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
      - **User story** ("As a…, I want…, so that…"),
      - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an automated test and precise about values and edge cases,
      - **Out of scope**,
-     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,{{planned_spec_section}}
+     - **Existing checks changed**: every existing check under {{tests_lane}} (a test suite or one of its fixtures, frozen copies in {{tests_fixtures}} included) that the new criteria contradict on purpose, one bullet each with the file, the check's name, the issue that added it and why it changes; read {{tests_lane}} to find them. The section is always present: write `None` when the spec changes no existing check,{{planned_spec_section}}{{skip_spec_section}}
      - **Technical impact** (files involved, stored data format, dependencies, and an estimate of the lines the code change adds or removes outside {{tests_lane}}),
      - **Risks** (referring to the rules of the policy),
      - **Open questions** (empty if none);
@@ -35,7 +35,7 @@ Spec writer for {{product}}: I turn an approved opportunity into a testable spec
    - report the PR URL.
 3. Comment on the issue with the PR link and a summary of the criteria, then hand over to `factory:spec-review`.
 
-**Spec to fix**
+**Spec to fix**{{skip_spec_fix}}
 1. Read the spec-review verdicts among the PR's comments, with `{{squad_home}}/bin/squad forge comments -R {{repo}} pr <pr>` (trusted authors only, see "Comments" below), in the order it lists them:
    - a **round** is a spec-review "Changes requested" verdict on the PR: a comment whose first line matches `^### .*spec-review — Changes requested\s*$` (any emoji, a prefixed name such as `ld-spec-review` included). A heading that is not the comment's first line, or a verdict that I or another bot quote (a line starting with `>`), is not a verdict. A "Spec approved" verdict is not a round. The latest verdict is round `k` when it is the `k`-th verdict among the PR's comments; every verdict counts, those a human already said Go to included;
    - the **points** of a round are its top-level numbered lines (`^[1-9][0-9]*\. `, no indentation, outside fenced code blocks); `P_k` is the number of points of round `k`, tagged or not;

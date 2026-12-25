@@ -30,6 +30,10 @@ checks:
    contradict. Each one must be listed under "Existing checks changed", with why it changes; a
    check not listed, or a missing section, means changes requested.
 
+With [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, a spec may declare how each
+criterion is checked instead of by a new test. Spec-review refuses the declaration when a test could cover
+a criterion, when a check does not prove its criterion, or when a command is not safe to run.
+
 Its verdict goes on the PR and is summarised on the issue: **spec approved**, with what it
 checked, or **changes requested**, as a numbered list where each point is precise and
 actionable. Each point of "changes requested" is tagged `[new]` or
