@@ -315,6 +315,9 @@ Lines added or removed outside the tests lane, counted per file:
 | `site/` (it builds its pages from `docs/`) | 0 |
 | **Total** | **about 620** |
 
+- The estimate is above the squad's aim of 500 lines: Yoan chose to
+  [ship the whole scope, with no cut](https://github.com/yoanbernabeu/agentic-squad/issues/123#issuecomment-8062992726),
+  CI checks and commands together.
 - The adapters do not change: both already give a PR and its checks to `cr-protected`.
 - No two braces in a row in the new texts, except placeholders.
 - Stored data: three comment markers, `factory:no-tests-ask`, `factory:no-tests-go` and
@@ -349,10 +352,4 @@ Lines added or removed outside the tests lane, counted per file:
 
 ## Open questions
 
-1. The estimate, about 620 lines, is above the squad's aim of 500, and just above the brief's 400 to 600.
-   Ship it whole, or cut it?
-   - **Whole (recommended).** The declaration, the Go and the checks only make sense together.
-   - **The cut:** this topic ships declarations whose checks are all existing CI checks, about 480 lines, and no
-     bot runs a command from a spec. The commands (their form, criterion 8, dev's and review's runs) become
-     their own topic. Until then, a topic that needs an audit or a one-time comparison still goes through tests,
-     and that is the case that opened this issue.
+None
