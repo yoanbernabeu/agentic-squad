@@ -137,8 +137,9 @@ edit of the two paragraphs made these checks fail, and no other among the render
   the "off is today's render" cases of `TestArbitrateIsAKeyOfTwoRules` (#115),
   `TestPlannedChangesIsReadAsDecideOnSpec` (#116) and `TestOwnerMaySkipTestsIsReadAsDecideOnSpec` (#123),
   whose code does not change.
-- `internal/render/testdata/golden-options/decide/bots/gatekeeper/SOUL.md`, read by the same three tests
-  (#116): same reason.
+- `internal/render/testdata/golden-options/decide/bots/gatekeeper/SOUL.md`, read by
+  `TestPlannedChangesIsReadAsDecideOnSpec` (#116) and `TestOwnerMaySkipTestsIsReadAsDecideOnSpec` (#123):
+  same reason.
 - `internal/render/testdata/before-123.sha256`, its four `bots/gatekeeper/SOUL.md` lines, read by
   `TestOwnerMaySkipTestsIsReadAsDecideOnSpec` (#123): same reason. The other lines do not change.
 
