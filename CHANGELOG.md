@@ -3,7 +3,11 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
+## [0.38.1] - 2026-12-25
+
+### Fixed
+- The website build no longer uses `domutils` 3.2.2, which had 6 known vulnerabilities (2 high, 4 moderate).
+  The built website is unchanged. ([#122](https://github.com/yoanbernabeu/agentic-squad/issues/122))
 
 ## [0.38.0] - 2026-12-24
 
