@@ -10,6 +10,9 @@ always:
     skip_for_owner_topics: true
     # Yoan decides on the reviewed spec, not on the brief (docs/configuration.md, "Deciding on the spec").
     decide_on_spec: true
+    # A spec may declare that a topic needs no new test; Yoan reads its commands and decides at the spec
+    # gate (docs/configuration.md, "Skipping new tests").
+    owner_may_skip_tests: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
     why: "A release reaches users and is costly to undo."
