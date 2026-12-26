@@ -36,7 +36,10 @@ At a checkpoint, it looks at where the topic stands:
   question when review's "Release Go check" shows that only `main` came in and CI is green;
   otherwise it asks you again, naming what differs. With CI green, your Go also holds when the
   topic's entry in `CHANGELOG.md` is unchanged, still under `## [Unreleased]`, and only its
-  surroundings moved. With `planned_protected_changes` on, a guard that is red only for the files you
+  surroundings moved. A Go that covered `large-diff` also holds when only `main` came in, even if the
+  line count moved: the comment that says so gives both counts, the one you approved and the one now.
+  It still asks you when that Go did not cover `large-diff`, or when one of the counts cannot be read.
+  With `planned_protected_changes` on, a guard that is red only for the files you
   pushed as planned counts as green: the question names them.
 
 When it asks, it names the rule that applies and the decision expected, in one sentence.

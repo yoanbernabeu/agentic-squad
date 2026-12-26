@@ -3,6 +3,14 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [Unreleased]
+
+### Fixed
+- You are no longer asked twice to release the same large diff. When your release Go covered `large-diff`
+  and only `main` came in since, that Go now holds even if the line count moved, and the gatekeeper's
+  comment gives both counts. It still asks you when the topic's own changes differ, or when your Go did
+  not cover `large-diff`. ([#127](https://github.com/yoanbernabeu/agentic-squad/issues/127))
+
 ## [0.39.1] - 2026-12-25
 
 ### Fixed
