@@ -2,6 +2,7 @@ package forge
 
 import (
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -258,8 +259,47 @@ func Take(e *Env, f Forge, repo string, a Args) int {
 	return 4
 }
 
+// takenElsewhere looks, for issue-taken, at the records of the other lists that share a label with
+// the asked one: the keys, sorted, of those with a live topic (open, locked, with a label of that
+// record's list), and whether a number could not be read. It changes nothing, on the forge or in
+// the queue. A record is read up to its first live topic.
+func takenElsewhere(e *Env, f Forge, repo string, q *pyjson.Object, a Args) (live []string, unreadable bool) {
+	verb, anys, lock := "issue-taken", a.L("--any"), a.S("--lock")
+	keys := append([]string(nil), q.Keys...)
+	sort.Strings(keys)
+	for _, key := range keys {
+		labels := strings.Split(key, ",")
+		if key == queueKey(anys) || !anyIn(anys, labels) {
+			continue
+		}
+		for _, x := range ints(q.Vals[key]) {
+			var open, ok bool
+			var names []string
+			if n, isInt := pyjson.Int(x); isInt {
+				open, names, ok = f.IssueState(e, verb, repo, int(n), true)
+			}
+			if !ok {
+				unreadable = true
+				e.cannotRead(verb, x, key)
+				continue
+			}
+			if open && contains(names, lock) && anyIn(labels, names) {
+				live = append(live, key)
+				break
+			}
+		}
+	}
+	return live, unreadable
+}
+
+// cannotRead says that a number of the queue's record key could not be read.
+func (e *Env) cannotRead(verb string, x any, key string) {
+	e.Errf("forge: %s: cannot read #%s; it stays in %s under \"%s\"\n", verb, pyjson.PyStr(x), e.Queue(), key)
+}
+
 // Taken is issue-taken: 0 the topic taken for the bot, 4 nothing taken, 1 when a number could
-// not be read.
+// not be read, 5 when nothing was taken under this list but a topic was under another one that
+// shares a label with it (the message gives the command for each such list, never the topic).
 func Taken(e *Env, f Forge, repo string, a Args) int {
 	verb, anys, lock := "issue-taken", a.L("--any"), a.S("--lock")
 	// A topic the owner took over after its precheck is never the bot's own: its lock is released.
@@ -276,10 +316,6 @@ func Taken(e *Env, f Forge, repo string, a Args) int {
 		return e.badQueue()
 	}
 	tried := append([]any(nil), ints(q.Get(key))...)
-	if len(tried) == 0 {
-		e.Errf("forge: %s: nothing taken for %s\n", verb, key)
-		return 4
-	}
 	order := append([]any(nil), tried...)
 	remove := func(x any) {
 		for i, y := range order {
@@ -326,7 +362,7 @@ func Taken(e *Env, f Forge, repo string, a Args) int {
 		unreadable = true
 		remove(x)
 		order = append([]any{x}, order...)
-		e.Errf("forge: %s: cannot read #%s; it stays in %s under \"%s\"\n", verb, pyjson.PyStr(x), e.Queue(), key)
+		e.cannotRead(verb, x, key)
 	}
 	if !pyjson.Equal(order, tried) {
 		q.Set(key, order)
@@ -338,6 +374,22 @@ func Taken(e *Env, f Forge, repo string, a Args) int {
 	if found >= 0 {
 		e.Outf("#%d %s\n", found, foundLabel)
 		return 0
+	}
+	if unreadable {
+		return 1
+	}
+	live, unreadable := takenElsewhere(e, f, repo, q, a)
+	if len(live) > 0 {
+		e.Errf("forge: %s: a topic was taken under another list than \"%s\": claim nothing, run %s again with your own input labels only\n", verb, key, verb)
+		opts := " --lock " + lock
+		if a.Has("--without") {
+			opts = " --without " + strings.Join(a.L("--without"), ",") + opts
+		}
+		for _, k := range live {
+			e.Errf("forge: %s: only if your input labels are %s: %s forge %s -R %s --any %s%s\n",
+				verb, k, filepath.Join(e.Home, "bin", "squad"), verb, repo, k, opts)
+		}
+		return 5
 	}
 	if unreadable {
 		return 1

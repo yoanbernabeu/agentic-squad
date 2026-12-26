@@ -3,6 +3,15 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
+## [0.39.1] - 2026-12-25
+
+### Fixed
+- A bot that asks for its topic with the wrong labels is now told so, instead of hearing that nothing was
+  taken and leaving the topic locked for hours. `squad forge issue-taken` exits 5 and gives the command
+  to run for each list a topic was taken under, on GitHub and GitLab. The bots' instructions say to ask
+  again once with their own labels, and never to claim another topic instead.
+  ([#126](https://github.com/yoanbernabeu/agentic-squad/issues/126))
+
 ## [0.39.0] - 2026-12-25
 
 ### Added
