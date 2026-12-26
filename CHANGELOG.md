@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-26
+
 ### Fixed
 - You are no longer asked twice to release the same large diff. When your release Go covered `large-diff`
   and only `main` came in since, that Go now holds even if the line count moved, and the gatekeeper's
