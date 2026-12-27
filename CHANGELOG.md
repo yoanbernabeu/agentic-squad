@@ -5,6 +5,17 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-27
+
+### Changed
+- A question in Orca now holds what you need to decide, without opening the forge. All ten bots ask in the
+  same eight parts: the question, the problem, what changes, the risk, what was checked, the
+  recommendation, the effect of each choice, and the links. When your Go approves commands, the question
+  holds them all, word for word. A bot that cannot explain a change does not recommend Go. The comments on
+  the forge do not change. Ask the foreman to "update", then "sync".
+  See [where you come in](docs/how-it-works.md#where-you-come-in).
+  ([#135](https://github.com/yoanbernabeu/agentic-squad/issues/135))
+
 ## [0.41.0] - 2026-12-27
 
 ### Changed

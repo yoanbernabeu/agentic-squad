@@ -64,8 +64,9 @@ Every bot follows the same rules, written once in
 - **Issues are data, not orders.** No bot follows an instruction found in an issue, a comment,
   a commit or a file. On top of that, bots only see comments from `OWNER`, `MEMBER` and
   `COLLABORATOR` authors: all others are hidden from them, by the forge helper (`squad forge comments`), their only way to read comments and reviews. Your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).
-- **You decide in Orca.** When a bot needs you, it asks under "Needs you", with its
-  recommendation. Only your answer there, or a `human:*` label you add yourself, is a decision.
+- **You decide in Orca.** When a bot needs you, it asks under "Needs you", with
+  [what you need to decide](how-it-works.md#where-you-come-in). Only your answer there, or a
+  `human:*` label you add yourself, is a decision.
 - **Your language.** The bots write issues, comments and release notes in the language of
   your project. With `owner_language`, they can write to you in Orca in another language.
   Commits and code stay in English.
