@@ -119,22 +119,45 @@ async function rowsOf(run: RunOrca, server: Server): Promise<PsRow[]> {
   return Array.isArray(answer?.worktrees) ? answer.worktrees : []
 }
 
-type Item = { title?: string; doneMeans?: string | null; chat?: { id?: string } | null; question?: { text?: string } | null; links?: { ref?: string; title?: string | null }[] }
+type Item = { number?: number; status?: string; title?: string; doneMeans?: string | null; chat?: { id?: string } | null; question?: { text?: string } | null; links?: { ref?: string; title?: string | null }[] }
 
-/** The chat where a bot asks the owner about a topic: the one of its item under Needs you. Null when
- *  no server is known, or no item names the topic. */
-export async function askingChat(run: RunOrca, bot: string, numbers: number[]): Promise<string | null> {
-  if (!found) return null
-  const answer = await result(run, ['bot', 'item', 'list', '--bot', bot, '--status', 'needs_you', '--environment', found.server.id])
+/** The item where a bot follows a topic: the one that asks the owner about it (`asks`), or the one
+ *  of the work under way. Null when no item names the topic. */
+async function itemOf(run: RunOrca, server: Server, bot: string, numbers: number[], asks: boolean): Promise<number | null> {
+  const answer = await result(run, ['bot', 'item', 'list', '--bot', bot, '--status', asks ? 'needs_you' : 'in_progress', '--environment', server.id])
   const items: Item[] = Array.isArray(answer?.items) ? answer.items : []
   const known = new Set(numbers)
   const names = (i: Item) => topicIn([i.title, i.question?.text, ...(i.links ?? []).flatMap((l) => [l.title, l.ref]), i.doneMeans], known) !== null
-  return items.find((i) => i.question && names(i))?.chat?.id ?? null
+  return items.find((i) => (i.question || !asks) && Number.isSafeInteger(i.number) && names(i))?.number ?? null
 }
 
-/** Puts a chat of a bot in front, in its home. */
-export async function showChat(run: RunOrca, bot: string, chat: string): Promise<void> {
-  if (found) await result(run, ['bot', 'chats', 'open', chat, '--bot', bot, '--focus', '--environment', found.server.id])
+export type Shown = { at: 'agent' | 'decision' | 'home'; chat: string | null }
+
+/** Shows a bot in the Orca of this computer, wherever the bot lives, with Orca's own link:
+ *  `orca://bot/<id>`, and `?botItem=<n>` for one of its items. A plugin's `workspace.open` reaches
+ *  the workspaces of this computer only, never those of a paired server. No link names a chat: its
+ *  tab is opened in the bot's page first, and its title is answered. */
+export async function showBot(run: RunOrca, follow: (url: string) => Promise<void>, bot: string, numbers: number[], asks: boolean, chat: string | null): Promise<Shown> {
+  if (!found) throw new Error("The squad's Orca server was not found from this computer.")
+  const { server } = found
+  const bots = (await result(run, ['bot', 'list', '--environment', server.id]))?.bots as { id?: string; name?: string }[] | undefined
+  const id = bots?.find((b) => b.name === bot)?.id
+  if (!id || !/^[\w-]{1,128}$/.test(id)) throw new Error(`${server.name} has no bot named ${bot}.`)
+  const item = numbers.length ? await itemOf(run, server, bot, numbers, asks).catch(() => null) : null
+  const opened = chat && (await result(run, ['bot', 'chats', 'open', chat, '--bot', bot, '--focus', '--environment', server.id]).catch(() => null))
+  await follow(`orca://bot/${id}${item ? `?botItem=${item}` : ''}`)
+  return { at: item ? (asks ? 'decision' : 'agent') : 'home', chat: opened?.title ?? null }
+}
+
+/** Follows an `orca://` link in the Orca this plugin runs in. */
+export function followLink(url: string): Promise<void> {
+  const { resourcesPath = '', platform } = process as unknown as { resourcesPath?: string; platform: string }
+  const app = /^(.+\.app)\/Contents\//.exec(resourcesPath)?.[1]
+  const [bin, args] =
+    platform === 'darwin' ? ['/usr/bin/open', app ? ['-a', app, url] : [url]] : platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
+  return new Promise((resolve, reject) => {
+    execFile(bin as string, args as string[], { timeout: 10_000 }, (error: Error | null, _: string, stderr: string) => (error ? reject(new Error((stderr || error.message).trim())) : resolve()))
+  })
 }
 
 /** Reads the squad's server: the one that answered last time, else the paired server, or this

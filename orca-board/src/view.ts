@@ -66,8 +66,8 @@ export type Ui = {
   floor?: string | null
   /** The question being answered, and where that stands. Only Orca's panel answers. */
   answering?: Answering | null
-  /** Why a bot could not be shown in Orca. */
-  openError?: string
+  /** What the last press on "Decide in Orca", "Go to the agent" or "Open in Orca" gave. */
+  went?: Went | null
 }
 export type Answering = {
   number: number
@@ -75,6 +75,7 @@ export type Answering = {
   question?: Question
   error?: string
 }
+export type Went = { bot: string; topic?: number; text: string; bad?: boolean }
 export const DEFAULT_UI: Ui = { open: [], outsideOpen: false, shippedOpen: false, seenAt: 0 }
 
 const stationTitle = (id: string) => STATIONS.find((s) => s.id === id)?.title ?? id
@@ -231,12 +232,16 @@ export function prose(text: string, forge?: Forge): string {
     .replace(/\n/g, '<br>')
 }
 
+/** Under the button that was pressed: what Orca was asked to show, or why it was not. */
+const went = (ui: Ui, bot: string | null | undefined, topic?: number) =>
+  ui.went && ui.went.bot === bot && ui.went.topic === topic ? `<p class="${ui.went.bad ? 'error' : 'hint'} went" role="${ui.went.bad ? 'alert' : 'status'}">${esc(ui.went.text)}</p>` : ''
+
 /** Under a topic that waits for the owner: answer here (GitHub), or go where it waits. */
 function answerTools(card: Card, ui: Ui, forge?: Forge): string {
   const a = ui.answering?.number === card.number ? ui.answering : null
   const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}" data-topic="${card.number}" data-decision>Decide in Orca</button>` : ''
   const see = `<a class="btn quiet" href="${href(card.url, forge)}" data-external>See on ${forge ? 'GitLab' : 'GitHub'}</a>`
-  if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">Answer</button>`}${go}${see}</p>`
+  if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">Answer</button>`}${go}${see}</p>${went(ui, card.bot, card.number)}`
   const close = '<button type="button" class="btn quiet" data-answer-close>Close</button>'
   if (a.step === 'reading') return '<p class="sheet calm" role="status">Reading the question…</p>'
   if (a.step === 'failed' || !a.question)
@@ -389,6 +394,7 @@ function job(card: Card, now: number, ui: Ui, step: string, board: Board, at: Jo
   ${pips(step)}
   <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
   <p class="actions">${at?.live ? `<button type="button" class="btn" data-open-bot="${at.bot}" data-topic="${card.number}">Go to the agent</button>` : ''}<a class="btn quiet" href="${href(card.url, forge)}" data-external>Issue #${card.number}</a>${card.pr ? `<a class="btn quiet" href="${href(card.pr.url, forge)}" data-external>${forge ? 'MR' : 'PR'} #${card.pr.number}</a>` : ''}</p>
+  ${at?.live ? went(ui, at.bot, card.number) : ''}
 </li>`
 }
 
@@ -419,12 +425,12 @@ export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, 
   ${face(k, mode, true)}
   <div><h3>${esc(k)}</h3><p class="doing">${doing}</p>
   ${said ? `<p class="said" title="What it last wrote in Orca">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}
-  <p class="actions"><button type="button" class="btn quiet" data-open-bot="${k}">Open in Orca</button></p></div>
+  <p class="actions"><button type="button" class="btn quiet" data-open-bot="${k}">Open in Orca</button></p>${went(ui, k)}</div>
 </li>`
     })
     .join('')
   const asks = f.asks
-    .map((a) => `<li class="job needs"><h3><i class="pix bang" aria-hidden="true"></i><span>#${a.topic} waits for you</span></h3><p class="actions"><button type="button" class="btn" data-goto="${a.topic}">See the question</button><button type="button" class="btn quiet" data-open-bot="${a.bot}" data-topic="${a.topic}" data-decision>Decide in Orca</button></p></li>`)
+    .map((a) => `<li class="job needs"><h3><i class="pix bang" aria-hidden="true"></i><span>#${a.topic} waits for you</span></h3><p class="actions"><button type="button" class="btn" data-goto="${a.topic}">See the question</button><button type="button" class="btn quiet" data-open-bot="${a.bot}" data-topic="${a.topic}" data-decision>Decide in Orca</button></p>${went(ui, a.bot, a.topic)}</li>`)
     .join('')
   const cards = station?.cards.filter((c) => !c.needsYou) ?? []
   return `<section class="room" aria-label="${esc(f.title)}">
@@ -494,7 +500,6 @@ ${repoForm(answer.repo, formError)}`
     movedCount > 0 ? ` <button type="button" class="link" data-seen>${movedCount} changed since your last look, mark as seen</button>` : ''
   }`
 
-  const openError = ui.openError ? `<p class="error" role="alert">${esc(ui.openError)}</p>` : ''
   const shipped = shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge, Boolean(ui.view))
   const foot = `<p class="foot">${changeRepo}<span>Experimental</span></p>`
   if (ui.view === 'building') {
@@ -507,14 +512,14 @@ ${repoForm(answer.repo, formError)}`
           ? `Live from ${esc(live.server)}. Press a floor to look inside.`
           : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
     return `<div class="sky">${head(status)}
-${openError}${needsSection(answer, now, ui, answer.forge)}</div>
+${needsSection(answer, now, ui, answer.forge)}</div>
 <div data-stage></div>
 <div class="soil"><p class="hint live-source">${source}</p>
 ${shipped}
 ${foot}</div>`
   }
   return `${head(status)}
-${openError}${focus(answer, now, ui, answer.forge)}
+${focus(answer, now, ui, answer.forge)}
 ${shipped}
 ${foot}`
 }

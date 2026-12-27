@@ -16,11 +16,7 @@ async function squad(comments: C[], labels = ['factory:needs-human', 'factory:ga
     if (!args.some((a) => a.includes('comments(last: 40)'))) return JSON.stringify(answer([issue(9, labels), issue(10, ['factory:ready-for-dev'])]))
     return JSON.stringify({ data: { repository: { issue: { number: 9, title: 'T', state: world.state, labels: { nodes: world.labels.map((name) => ({ name })) }, comments: { nodes: world.comments } } } } })
   }
-  const host = mockHost({ workspaces: [
-    { id: 'here', kind: 'folder', path: '/Users/me/.orca/bots/gatekeeper', hostId: 'local' },
-    { id: 'far', kind: 'folder', path: '/home/orca/.orca/bots/gatekeeper', hostId: 'runtime:abc' },
-    { id: 'work', kind: 'worktree', path: '/w/dev-10', hostId: 'runtime:abc' }
-  ] })
+  const host = mockHost()
   const worker = await mountWorker(main, { host })
   await worker.request('repo.set', { repo: 'acme/shop' })
   const fails = async (name: string, input: unknown): Promise<string> => {
@@ -68,33 +64,40 @@ test('never answers a question that changed, was answered, or that nobody asked'
   await s.worker.deactivate()
 })
 
-test('goes to the agent at work, to the question, or to the home of the bot', async () => {
+test('opens the question, the work under way, or the page of the bot, with a link of Orca', async () => {
   const s = await squad([])
-  const items = [
-    { title: 'Other', question: { text: 'And #7?' }, chat: { id: 'wrong' } },
-    { title: 'Export', question: { text: 'Ship #9?' }, chat: { id: 'asks' } }
+  let items: object[] = [
+    { number: 3, title: 'Other', question: { text: 'And #7?' } },
+    { number: 4, title: 'Export', question: { text: 'Ship #9?' } }
   ]
   const ran: string[][] = []
+  const links: string[] = []
+  main.deps.follow = async (url) => void links.push(url)
   main.deps.orca = async (args) => {
     ran.push(args)
     const result =
       args[0] === 'environment' ? { environments: [{ id: 'far', name: 'far' }] }
       : args[1] === 'item' ? { items }
+      : args[1] === 'list' ? { bots: [{ id: 'id-gk', name: 'gatekeeper' }, { id: 'id-dev', name: 'dev' }, { id: 'x?y', name: 'po' }] }
+      : args[1] === 'chats' ? { title: 'Gate run' }
       : args[0] === 'worktree' ? { worktrees: [
-          { bot: 'gatekeeper', repo: 'Bots', workspaceKind: 'folder-workspace', path: '/home/orca/.orca/bots/gatekeeper', agents: [{ state: 'working', orcaSessionId: 'run', updatedAt: 1 }] },
+          { bot: 'gatekeeper', repo: 'Bots', workspaceKind: 'folder-workspace', agents: [{ state: 'working', orcaSessionId: 'run', updatedAt: 1 }] },
           { bot: 'dev', repo: 'shop', path: '/w/dev-10', branch: 'dev-10', agents: [{ state: 'working', updatedAt: 1 }] }
         ] } : {}
     return JSON.stringify({ result })
   }
-  const opened = () => s.host.callsOf('workspace.open').at(-1).workspaceId
+  const go = async (input: object) => [await s.worker.request('bot.open', input), links.at(-1)]
   await s.worker.request('live.get', {})
-  assert.deepEqual([await s.worker.request('bot.open', { bot: 'dev', topic: 10 }), opened()], [{ at: 'agent' }, 'work'])
-  assert.deepEqual([await s.worker.request('bot.open', { bot: 'gatekeeper', topic: 9, decision: true }), opened()], [{ at: 'decision' }, 'far'])
-  assert.deepEqual(ran.at(-1)?.slice(0, 7), ['bot', 'chats', 'open', 'asks', '--bot', 'gatekeeper', '--focus'])
-  assert.deepEqual([await s.worker.request('bot.open', { bot: 'gatekeeper' }), ran.at(-1)?.[3]], [{ at: 'agent' }, 'run'])
-  items.length = 0
-  assert.deepEqual(await s.worker.request('bot.open', { bot: 'gatekeeper', topic: 9, decision: true }), { at: 'home' })
-  assert.match(await s.fails('bot.open', { bot: 'spec' }), /does not list/)
+  assert.deepEqual(await go({ bot: 'gatekeeper', topic: 9, decision: true }), [{ at: 'decision', chat: null }, 'orca://bot/id-gk?botItem=4'])
+  assert.deepEqual(await go({ bot: 'gatekeeper' }), [{ at: 'home', chat: 'Gate run' }, 'orca://bot/id-gk'])
+  assert.deepEqual(ran.at(-1)?.slice(0, 7), ['bot', 'chats', 'open', 'run', '--bot', 'gatekeeper', '--focus'])
+  items = [{ number: 8, title: 'Work', links: [{ ref: 'https://github.com/acme/shop/issues/10' }] }]
+  assert.deepEqual(await go({ bot: 'dev', topic: 10 }), [{ at: 'agent', chat: null }, 'orca://bot/id-dev?botItem=8'])
+  assert.deepEqual(await go({ bot: 'gatekeeper', topic: 9, decision: true }), [{ at: 'home', chat: null }, 'orca://bot/id-gk'])
+  const before = links.length
+  assert.match(await s.fails('bot.open', { bot: 'spec' }), /no bot named spec/)
+  assert.match(await s.fails('bot.open', { bot: 'po' }), /no bot named po/)
   assert.match(await s.fails('bot.open', { bot: '../x' }), /No such bot/)
+  assert.equal(links.length, before)
   await s.worker.deactivate()
 })

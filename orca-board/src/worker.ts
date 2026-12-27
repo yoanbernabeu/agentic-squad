@@ -27,7 +27,7 @@ import {
 } from './board'
 import { readGitLab, type Run } from './gitlab'
 import { glab } from './glab'
-import { askingChat, CREW, orcaCommand, readLive, showChat, type LiveAnswer, type LiveJob, type RunOrca } from './live'
+import { CREW, followLink, orcaCommand, readLive, showBot, type LiveAnswer, type LiveJob, type RunOrca, type Shown } from './live'
 import type { BoardAnswer, Forge } from './protocol'
 
 /** `owner/name` on GitHub, or the address of a GitLab project (src/address.ts). */
@@ -102,6 +102,7 @@ export const deps = {
   },
   glab: glab as Run,
   orca: orcaCommand as RunOrca,
+  follow: followLink,
   now: () => Date.now()
 }
 
@@ -506,40 +507,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     return answer
   })
 
-  orca.panels.handle('bot.open', async ({ bot, topic, decision }): Promise<{ at: 'agent' | 'decision' | 'home' }> => {
+  orca.panels.handle('bot.open', async ({ bot, topic, decision }): Promise<Shown> => {
     if (!CREW.includes(bot)) throw refused('No such bot.', 'invalid_params')
     const shown = await current()
     const name = shown?.botPrefix ? `${shown.botPrefix}-${bot}` : bot
-    const { workspaces } = await orca.host.call('workspace.list', {})
-    // The squad's workspaces are on the paired server, if there is one.
-    const open = async (is: (path: string) => boolean) => {
-      const all = workspaces.filter((w) => is(w.path))
-      const one = all.find((w) => w.hostId?.startsWith('runtime:')) ?? all[0]
-      if (one) await orca.host.call('workspace.open', { workspaceId: one.id })
-      return Boolean(one)
+    // An item names its topic, or the PR of its topic.
+    const cards = [...(shown?.waiting ?? []), ...(shown?.stations ?? []).flatMap((s) => s.cards)]
+    const pr = cards.find((c) => c.number === topic)?.pr?.number
+    const job = decision ? undefined : seen.find((j) => j.bot === bot && j.topic === (topic ?? null))
+    try {
+      return await showBot(deps.orca, deps.follow, name, topic ? [topic, ...(pr ? [pr] : [])] : [], decision === true, job?.at.chat ?? null)
+    } catch (error) {
+      const why = error instanceof Error ? error.message.split('\n')[0] : String(error)
+      orca.log(`bot.open ${name}: ${why}`)
+      throw refusal(`Orca did not open ${name}: ${why}`)
     }
-    const home = (path: string) => path.split(/[\\/]/).slice(-2).join('/') === `bots/${name}`
-    let chat: string | null = null
-    let at: 'agent' | 'decision' | 'home' = 'home'
-    if (decision && topic) {
-      // The question names its topic, or the PR of its topic.
-      const pr = shown?.waiting.find((c) => c.number === topic)?.pr?.number
-      chat = await askingChat(deps.orca, name, pr ? [topic, pr] : [topic]).catch(() => null)
-      if (chat) at = 'decision'
-    } else {
-      const job = seen.find((j) => j.bot === bot && j.topic === (topic ?? null))
-      if (job && !job.at.chat && job.at.path && (await open((path) => path === job.at.path))) return { at: 'agent' }
-      chat = job?.at.chat ?? null
-      if (chat) at = 'agent'
-    }
-    if (chat) {
-      await showChat(deps.orca, name, chat).catch((error) => {
-        orca.log(`chat: ${String(error)}`)
-        at = 'home'
-      })
-    }
-    if (!(await open(home))) throw refusal(`Orca does not list the bot ${name} here: open it from the sidebar, under Bots.`)
-    return { at }
   })
 
   // Pressing the status bar item reads the repo again at once.

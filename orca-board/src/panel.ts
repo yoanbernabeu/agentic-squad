@@ -65,7 +65,7 @@ function drawBuilding(): void {
 
 /** Opens a floor, or closes the open one. */
 function openFloor(floor: string | null): void {
-  choose({ floor, openError: undefined })
+  choose({ floor, went: null })
   if (floor) stage.drawer.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
@@ -110,12 +110,15 @@ async function send(decision: Decision): Promise<void> {
 }
 
 async function openBot(bot: Crew, topic?: number, decision = false): Promise<void> {
-  choose({ openError: undefined })
+  const went = (text: string, bad = false) => choose({ went: { bot, topic, text, bad } })
+  went('Opening in Orca…')
   try {
-    const { at } = await orca.plugin.request('bot.open', { bot, topic, decision }, PATIENCE)
-    if (topic && at === 'home') choose({ openError: decision ? `The question of #${topic} was not found in Orca: this is the home of ${bot}.` : `The agent on #${topic} was not found: this is the home of ${bot}.` })
+    const { at, chat } = await orca.plugin.request('bot.open', { bot, topic, decision }, PATIENCE)
+    const tab = chat ? ` Its chat is the tab "${chat}".` : ''
+    if (at !== 'home') went(`${at === 'decision' ? `The question of ${bot}` : `The work of ${bot}`} is open in Orca.${tab}`)
+    else went(topic ? `This is the page of ${bot}: ${decision ? 'no question' : 'no item'} there names #${topic}.${tab}` : `The page of ${bot} is open in Orca.${tab}`)
   } catch (error) {
-    choose({ openError: said(error) })
+    went(said(error), true)
   }
 }
 
