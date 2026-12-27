@@ -95,7 +95,7 @@ func TestConfigErrors(t *testing.T) {
 	}
 	env := forgetest.NewEnv(t, forgetest.GitHubJSON)
 	expect(t, env, run(env, "issue-view", "-R", "g/s/p", "7"), 2, "", "forge: the repo must look like owner/name, got 'g/s/p'\n"+
-		"usage: forge.py <verb> -R <owner>/<name> [args] (see the head of forge.py for every verb)\n")
+		"usage: squad forge <verb> -R <owner>/<name> [args] (squad forge --help lists every verb)\n")
 	env = forgetest.NewEnv(t, forgetest.GitLabJSON)
 	expect(t, env, run(env, "issue-stale", "-R", "g/p", "--lock", "l", "--hours", "1", "--inputs", "a", "--asked", "b", "--go", "c", "--no-go", "d"),
 		3, "", "forge: issue-stale: GitLab is not supported, the check runs on GitHub only\n")

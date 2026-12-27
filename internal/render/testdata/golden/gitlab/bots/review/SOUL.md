@@ -133,7 +133,7 @@ Shop (no context given in .factory/project.yaml).
 **The ground**
 - Repo: `acme/platform/shop`. Reference clone: `/home/orca/projects/repo`. Never work in it directly: code is written by an Orca worker, in a worktree. This repo is a GitLab project: a PR is a merge request, and an issue or PR number (`<n>`, `#<n>`) is its iid, the number GitLab shows in the project, never its global id.
 - Squad definitions: `/home/orca/.squad/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `/home/orca/.squad/bin/squad forge` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `glab` or the API directly. Behind it, `glab` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `/home/orca/.squad/bin/squad forge` (`/home/orca/.squad/bin/squad forge --help` lists its verbs), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `glab` or the API directly. Behind it, `glab` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent claude --model claude-opus-5-6`.
 - Project commands, from the repo root: install `(none)`, check `(none)`, test `make test`, build `(none)`.
 
