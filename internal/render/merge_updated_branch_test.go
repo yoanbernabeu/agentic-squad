@@ -1,8 +1,6 @@
 package render
 
 import (
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -12,7 +10,7 @@ import (
 // internal/cli (cr_merge_test.go).
 //
 // testdata/before-110 holds release's step 1, which this change must leave as it was. A later
-// change that means to touch it changes the copy with it.
+// change that means to touch it changes the copy with it: #134 did (cr-update).
 
 // mergeStep is step 2 of release's SOUL, up to "A piece of a split topic".
 func mergeStep(t *testing.T, r rendered) string {
@@ -55,8 +53,8 @@ func TestReleaseMergesTheCoveredCommit(t *testing.T) {
 	})
 	t.Run("AC8 — exit 5 or 1: step 1 again, once per run", func(t *testing.T) {
 		each(t, func(t *testing.T, r rendered, where, step string) {
-			says(t, where, step, "to start step 1 again from git fetch, once per run, asking nothing yet", `\bexit 5\b`, `\b(exit|or) 1\b`, `\b(ask nothing|nothing is asked)\b`,
-				`\bstep 1 again\b`, "`git fetch\\b", `\bstep 2\b`, `\bonce per run\b`)
+			says(t, where, step, "to start step 1 again from cr-update, once per run, asking nothing yet", `\bexit 5\b`, `\b(exit|or) 1\b`, `\b(ask nothing|nothing is asked)\b`,
+				`\bstep 1 again\b`, "`cr-update\\b", `\bstep 2\b`, `\bonce per run\b`)
 			says(t, where, step, "that a head not covered or a moved main goes back to dev by step 1's rule", `\bno longer covered\b`, "`main` that moved|`main` moved", `\bback to dev\b`, `\bstep 1's own rule\b`)
 		})
 	})
@@ -120,17 +118,5 @@ func TestTheDocumentsTellTheMergeOfAnUpdatedBranch(t *testing.T) {
 		says(t, where, both, "that a branch updated from main is merged with a merge commit", "\\bupdated from `?main\\b", `\bwith a merge commit\b`)
 		says(t, where, both, "that only the approved commit is merged", `\bonly\b[^.;]*\b(commit you approved|approved commit)\b|\b(commit you approved|approved commit)\b[^.;]*\b(only|nothing else)\b`)
 		says(t, where, both, "that a refusal comes to you with its reason", `\brefus(es|al|ed)\b`, `\breason\b`)
-	})
-	// The section is found by its link: a release renames "Unreleased".
-	t.Run("AC10 — CHANGELOG.md has an entry that links the issue", func(t *testing.T) {
-		entry := regexp.MustCompile(`\]\(https://github\.com/yoanbernabeu/agentic-squad/issues/110\)`)
-		for _, sec := range strings.Split(read(t, filepath.Join(kit, "CHANGELOG.md")), "\n## [")[1:] {
-			for _, u := range units(sec) {
-				if strings.HasPrefix(strings.TrimSpace(u), "- ") && entry.MatchString(u) {
-					return
-				}
-			}
-		}
-		t.Error("no entry of CHANGELOG.md links https://github.com/yoanbernabeu/agentic-squad/issues/110")
 	})
 }

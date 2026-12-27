@@ -390,18 +390,4 @@ func TestTheDocumentsTellGoAfter(t *testing.T) {
 			t.Errorf("SKILL.md does not say 12 automations, or still says 11")
 		}
 	})
-	t.Run("AC11 — CHANGELOG.md: update creates the automation, with nothing to do by hand", func(t *testing.T) {
-		found := false
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ") {
-			if !strings.Contains(sec, "/issues/108)") {
-				continue
-			}
-			found = true
-			says(t, "the changelog section of #108", sec, `that the foreman's "update" creates "Waiting topics", with nothing to do by hand`,
-				`\bforeman`, `\bupdate\b`, `\bcreates?\b`, `\bWaiting topics\b`, `\bnothing\b.*\bby hand\b`)
-		}
-		if !found {
-			t.Errorf("CHANGELOG.md has no section that links /issues/108")
-		}
-	})
 }

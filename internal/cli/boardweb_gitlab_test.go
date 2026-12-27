@@ -614,7 +614,6 @@ var changedFiles = []string{
 	"README.md",
 	".claude/skills/install-squad/SKILL.md",
 	"squad/bots/foreman/SOUL.md",
-	"CHANGELOG.md",
 }
 
 func TestBoardGitLabChangedFiles(t *testing.T) {
@@ -920,11 +919,6 @@ func TestOrcaPanelGitLabDocs(t *testing.T) {
 	t.Run("AC14 — orca-board/README.md says that the Orca panel works on GitLab", func(t *testing.T) {
 		wantPanelWorks(t, "orca-board/README.md", kitText(t, "orca-board/README.md"))
 	})
-	t.Run("AC14 — the released entry of CHANGELOG.md stays", func(t *testing.T) {
-		if !strings.Contains(prose(kitText(t, "CHANGELOG.md")), "The Orca panel still reads GitHub only.") {
-			t.Errorf("the entry of 0.32.0 on the Orca panel changed")
-		}
-	})
 	t.Run("AC14 — no file says that the Orca panel is GitHub only or does not work on GitLab", func(t *testing.T) {
 		root := kitRoot(t)
 		read := 0
@@ -986,7 +980,6 @@ var panelChangedFiles = []string{
 	"docs/quick-start.md",
 	"README.md",
 	".claude/skills/install-squad/SKILL.md",
-	"CHANGELOG.md",
 }
 
 func TestOrcaPanelGitLabChangedFiles(t *testing.T) {

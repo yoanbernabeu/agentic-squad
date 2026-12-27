@@ -699,14 +699,4 @@ func TestTheDocumentsTellArbitrate(t *testing.T) {
 			mentions(t, "docs/bots/"+b+".md", doc("bots", b+".md"), `\barbitrat`)
 		}
 	})
-	// A release moves the entry under its version: the section that links #115 is the one read.
-	t.Run("AC12 — CHANGELOG.md has an entry", func(t *testing.T) {
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ") {
-			if strings.Contains(sec, "/issues/115)") {
-				says(t, "the changelog section of #115", sec, "the option", "`arbitrate")
-				return
-			}
-		}
-		t.Errorf("no section of CHANGELOG.md links #115")
-	})
 }

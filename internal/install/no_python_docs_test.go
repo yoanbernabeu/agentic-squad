@@ -240,54 +240,13 @@ func TestTheBinaryComesBeforeTheRender(t *testing.T) {
 	})
 }
 
-// Facts criterion 7 wants both in the changelog and in the manual, as patterns.
+// Facts criterion 7 wants in the manual, as patterns.
 var (
 	pythonStays = []string{`\bpython`, `\b(stays?|keeps?|kept|remains?|left|still|untouched|(not|never|nor) (removed?|uninstall(s|ed)?))\b`, `\balready\b|\bexisting\b|\binstalled (server|before)`}
 	extraPython = regexp.QuoteMeta(`EXTRA_APT="python3"`)
 )
 
 func TestOwnersAreToldAboutPython(t *testing.T) {
-	facts := []struct {
-		name     string
-		patterns []string
-	}{
-		{"new servers no longer get python3 and python3-yaml from the bootstrap",
-			[]string{`python3-yaml`, `python3([^-\w]|$)`, `\bbootstrap`, `\bnew\b.*\b(servers?|installs?)\b|\b(servers?|installs?)\b.*\bnew\b`, `\b(no longer|no more|not|without|neither|stops?|drops?|removed?)\b`}},
-		{"Python stays on servers already installed", pythonStays},
-		{`EXTRA_APT="python3" brings it for a project that needs it`, []string{extraPython, `\bprojects?\b`}},
-		{"glab-install.sh, run again, puts the new glab-login.sh in place", []string{`glab-install\.sh`, `glab-login\.sh`, `\bagain\b|\bre-?run|\bonce more\b`}},
-		{"a bootstrap run again without SQUAD_MODEL sets the default model to claude-opus-5-6",
-			[]string{`\bbootstrap`, `\bagain\b|\bre-?run|\bonce more\b`, `SQUAD_MODEL`, `\b(without|unset|unless|no)\b|\bnot (set|given|pass)`, `claude-opus-5-6`}},
-	}
-	// The section that links #103 (Unreleased today, a version after the release); if several do,
-	// the one that says the most.
-	const link = "https://github.com/yoanbernabeu/agentic-squad/issues/103"
-	entry, best := "", -1
-	for _, s := range regexp.MustCompile(`(?m)^## `).Split(read(t, "CHANGELOG.md"), -1)[1:] {
-		if !regexp.MustCompile(regexp.QuoteMeta(link) + `\b`).MatchString(s) {
-			continue
-		}
-		n := 0
-		for _, f := range facts {
-			if says(s, f.patterns...) {
-				n++
-			}
-		}
-		if n > best {
-			entry, best = s, n
-		}
-	}
-	for _, f := range facts {
-		t.Run("AC7 — the changelog says that "+f.name, func(t *testing.T) {
-			if entry == "" {
-				t.Fatalf("no section of CHANGELOG.md links %s", link)
-			}
-			if !says(entry, f.patterns...) {
-				t.Errorf("the changelog section that links #103 does not say that %s", f.name)
-			}
-		})
-	}
-
 	manual := section(t, "docs/manual-setup.md", read(t, "docs/manual-setup.md"), "## 3. ")
 	t.Run("AC7 — section 3 of the manual says the bootstrap installs no Python", func(t *testing.T) {
 		if !says(manual, `\bbootstrap`, `\b(no|not|without|never|neither)\b.*\bpython`) {

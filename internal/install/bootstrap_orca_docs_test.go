@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Criteria 10 and 11 of specs/131-bootstrap-latest-orca.md: what the bootstrap's header, the manual,
-// the install skill and the changelog tell. The checks hold the facts, not one wording of them.
+// Criterion 10 of specs/131-bootstrap-latest-orca.md: what the bootstrap's header, the manual and
+// the install skill tell. The checks hold the facts, not one wording of them.
 
 // tells tells whether at most n sentences of text in a row match every pattern (case ignored).
 func tells(text string, n int, patterns ...string) bool {
@@ -98,35 +98,6 @@ func TestOwnersReadWhichOrcaTheBootstrapInstalls(t *testing.T) {
 					t.Errorf("%s still mentions a pinned version: %s", p[0], s)
 				}
 			}
-		})
-	}
-}
-
-func TestOwnersAreToldAboutTheLatestOrca(t *testing.T) {
-	const link = "https://github.com/yoanbernabeu/agentic-squad/issues/131"
-	facts := []orcaFact{
-		{"the bootstrap installs the latest stable Orca", 2, []string{`\bbootstrap`, `\bOrca\b`, latestStable, `\binstall|\bgets?\b`}},
-		{"an installed Orca never changes without ORCA_VERSION", 3, []string{`\bOrca\b`, `\b(install|already|existing)`, unchanged, `\bORCA_VERSION\b`}},
-		{"a server on 1.4.308 needs one manual upgrade", 3, []string{`\b1\.4\.308\b`, `\bonce\b|\bone\b|\bsingle\b`, `\bmanual|\bby hand\b|\byourself\b|\bORCA_VERSION=`, `\bupgrad|\bupdat`}},
-	}
-	// The sections that link #131, whatever their heading: [Unreleased], then a version once released.
-	var entries []string
-	for _, s := range regexp.MustCompile(`(?m)^## `).Split(read(t, "CHANGELOG.md"), -1)[1:] {
-		if regexp.MustCompile(regexp.QuoteMeta(link) + `\b`).MatchString(s) {
-			entries = append(entries, s)
-		}
-	}
-	for _, f := range facts {
-		t.Run("AC11 - the changelog says that "+f.name, func(t *testing.T) {
-			if len(entries) == 0 {
-				t.Fatalf("no section of CHANGELOG.md links %s", link)
-			}
-			for _, s := range entries {
-				if tells(s, f.n, f.patterns...) {
-					return
-				}
-			}
-			t.Errorf("no changelog section that links #131 says that %s (no %d sentences in a row match all of %q)", f.name, f.n, f.patterns)
 		})
 	}
 }

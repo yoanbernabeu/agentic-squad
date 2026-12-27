@@ -929,14 +929,4 @@ func TestTheDocumentsTellOwnerMaySkipTests(t *testing.T) {
 			}
 		}
 	})
-	// A release moves the entry under its version: the section that links #123 is the one read.
-	t.Run("AC11 — CHANGELOG.md has an entry", func(t *testing.T) {
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ") {
-			if strings.Contains(sec, "/issues/123)") {
-				says(t, "the changelog section of #123", sec, "the option", option)
-				return
-			}
-		}
-		t.Errorf("no section of CHANGELOG.md links #123")
-	})
 }

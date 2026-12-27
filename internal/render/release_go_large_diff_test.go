@@ -1,10 +1,8 @@
 package render
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -394,34 +392,5 @@ func TestTheDocumentsTellAGoThatCoveredLargeDiff(t *testing.T) {
 	})
 	t.Run("AC7 — the gatekeeper's page: still asked when the Go did not cover it", func(t *testing.T) {
 		rlSays(t, where, page, "that you are still asked when that Go did not cover large-diff", `\basks?(ed)?\b[^.]*\bdid not cover `+rlID+`|\bdid not cover `+rlID+`[^.]*\basks?(ed)?\b`)
-	})
-	// A release moves the entry under its version: the section that links #127 is the one read. It is
-	// never one of a version released before this topic.
-	t.Run("AC7 — CHANGELOG.md has an entry, under no version released before", func(t *testing.T) {
-		found := false
-		for _, sec := range strings.Split(read(t, filepath.Join(kit, "CHANGELOG.md")), "\n## ")[1:] {
-			if !strings.Contains(sec, "/issues/127)") {
-				continue
-			}
-			found = true
-			head, _, _ := strings.Cut(sec, "\n")
-			if m := regexp.MustCompile(`^\[(\d+)\.(\d+)\.(\d+)\]`).FindStringSubmatch(head); m != nil {
-				var v []int
-				for _, n := range m[1:] {
-					i, _ := strconv.Atoi(n)
-					v = append(v, i)
-				}
-				if slices.Compare(v, []int{0, 39, 1}) <= 0 {
-					t.Errorf("the entry of #127 is under %s, released before it", head)
-				}
-			} else if head != "[Unreleased]" {
-				t.Errorf("the entry of #127 is under %q", head)
-			}
-			says(t, "the changelog section of #127", sec, "that the release Go on a large diff holds even if the line count moved",
-				`/issues/127\)`, `\bGo\b`, `\b(holds?|kept|keeps?|stands?)\b`, "\\blarge.diff\\b|\\bbig diff\\b", `\b(line count|number of (changed )?lines|count of (changed )?lines)\b[^.]*\b(mov|chang|differ|went|goes)`)
-		}
-		if !found {
-			t.Errorf("no section of CHANGELOG.md links #127")
-		}
 	})
 }

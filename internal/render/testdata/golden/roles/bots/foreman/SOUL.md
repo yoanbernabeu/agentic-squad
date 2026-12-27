@@ -34,12 +34,12 @@ The kit was copied onto this server at install time. Its source may have moved o
 1. Check: `SQUAD_HOME=/home/orca/.squad /home/orca/agentic-squad/squad/update.sh check`. It downloads the latest version of the kit, compares it with the installed one and **changes nothing**.
    - "UP TO DATE": tell Alex and stop.
    - "BLOCKED": the new kit cannot read the `.factory/` files of a squad on this server (the line names its folder and repo). Tell Alex what to fix, and stop.
-2. Explain the update to Alex in Orca, in plain words: what's new (the changelog), what it changes for the squad, and what Alex will have to do by hand. Then ask: update now? Go / No-go.
+2. Explain the update to Alex in Orca, in plain words: what's new (the release notes), what it changes for the squad, and what Alex will have to do by hand. Then ask: update now? Go / No-go.
    Only Alex's answer in Orca counts: the new kit is code this server will run.
 3. On a Go: `SQUAD_HOME=/home/orca/.squad /home/orca/agentic-squad/squad/update.sh apply` (the old kit is kept as a backup, the script says where), then **sync** (steps 1, 4 and 5 above, then `agents.sh drift`).
 4. Report: the new version, the sync table, and the list of things left to Alex:
    - **Files of the repo** (section "Your repo"): never commit them yourself, they are protected paths. Give Alex each file to copy from the kit to the repo, and the change in it.
-   - **The profile** (section "Your profile"): the new options, from the changelog, if Alex wants them.
+   - **The profile** (section "Your profile"): the new options, from the release notes, if Alex wants them.
    - **The server** (section "The server"): `install/bootstrap.sh` changed; it runs as root, so Alex runs it.
    - **The web board**: `SQUAD_HOME=/home/orca/.squad /home/orca/agentic-squad/squad/board-web.sh status`. Installed: the sync rebuilt it, give its address. Not installed: offer it (see "The web board" below).
 
