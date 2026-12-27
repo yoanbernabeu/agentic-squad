@@ -252,9 +252,9 @@ test "$(grep -c domutils site/package.json)" -eq 1
   that changes an existing test.
 - **A CI check must already run on the spec's PR.** One that starts only for some files may be missing
   there: the spec then uses a command.
-- **You are always asked at the spec gate**, with the whole list, commands included, even after a Go at
-  intake or on a split plan. Your Go covers that exact spec: if its text changes, even by one character,
-  you are asked again.
+- **You are always asked at the spec gate**, even after a Go at intake or on a split plan. The question in
+  Orca holds the whole list, commands included, word for word. Your Go covers that exact spec: if its text
+  changes, even by one character, you are asked again.
 - **The commands run on the squad's server, with the bots' rights**, by dev, then by review. There is no
   sandbox. A command must need no secret, write only in the worktree, a temporary folder or a tool's
   cache, and say when it reaches the network, but these limits are instructions: read each command before
