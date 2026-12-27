@@ -79,6 +79,7 @@ func answer(e *Env, verb, out string, err error) int {
 		e.Outf("%s", out)
 		return 0
 	case refusal:
+		e.Outf("%s", out) // cr-update's `back` line; the others say nothing
 		for _, reason := range x {
 			e.Errf("forge: %s: refused: %s\n", verb, reason)
 		}
@@ -109,7 +110,7 @@ func readTopic(e *Env, f ProtectedForge, repo string, a Args) (t topicSpec, err 
 	if !t.pr.Open || !t.pr.SameRepo || !strings.HasPrefix(t.pr.Branch, "factory/"+topic+"-") {
 		return t, refusal{"not an open PR of this repo on a factory/" + topic + "- branch"}
 	}
-	t.g = gitClone{e, a.S("--clone")}
+	t.g = gitClone{e: e, dir: a.S("--clone")}
 	if t.base, err = t.g.fetch(t.pr); err != nil {
 		return t, err
 	}
@@ -545,21 +546,31 @@ func PatternProblem(g any) string {
 
 // gitClone runs git in the clone. Its messages are kept for the error, never printed as they come.
 type gitClone struct {
-	e   *Env
-	dir string
+	e       *Env
+	dir     string
+	noHooks bool // no hook of the clone runs, whatever the command
 }
 
 func (g gitClone) run(args ...string) (string, error) {
+	out, _, err := g.ask(false, args...)
+	return out, err
+}
+
+// ask is run for a command that may answer no: with orOne, exit 1 is an answer and not an error.
+func (g gitClone) ask(orOne bool, args ...string) (out string, yes bool, err error) {
 	var errb bytes.Buffer
-	argv := append([]string{"git", "-C", g.dir, "--no-replace-objects", "-c", "log.showSignature=false", "-c", "trailer.separators=:"}, args...)
-	out, rc, err := g.e.Output(argv, nil, &errb)
+	argv := []string{"git", "-C", g.dir, "--no-replace-objects", "-c", "log.showSignature=false", "-c", "trailer.separators=:"}
+	if g.noHooks {
+		argv = append(argv, "-c", "core.hooksPath=/dev/null")
+	}
+	raw, rc, err := g.e.Output(append(argv, args...), nil, &errb)
 	if err != nil {
-		return "", fmt.Errorf("could not run git: %s", Strerror(err))
+		return "", false, fmt.Errorf("could not run git: %s", Strerror(err))
 	}
-	if rc != 0 {
-		return "", fmt.Errorf("git %s exited with code %d: %.300s", args[0], rc, pyjson.OneLine(errb.String()))
+	if rc != 0 && !(orOne && rc == 1) {
+		return "", false, fmt.Errorf("git %s exited with code %d: %.300s", args[0], rc, pyjson.OneLine(errb.String()))
 	}
-	return string(out), nil
+	return string(raw), rc == 0, nil
 }
 
 // records splits what git printed with -z; every record must be whole.
