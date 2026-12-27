@@ -46,8 +46,8 @@ url is the one step 2 writes in `forge.url` (the render validation of step 2 the
 url the forge helper refuses) and the one step 5 passes as `<url>` to `glab-login.sh`.
 
 Then check the client side yourself and report:
-- `orca --version`: the Orca app must be the version pinned in `install/bootstrap.sh`
-  (`ORCA_VERSION`). Older clients usually pair, but recommend the same version.
+- `orca --version`: recommend the latest Orca app. It must not be older than the server's Orca,
+  and a new server gets the latest stable one (step 3).
 - `tailscale status`: Tailscale must be installed and logged in on this computer. If not,
   stop and point the user to https://tailscale.com/download.
 - `ssh -p <port> -o BatchMode=yes <user@host> true`: SSH works with a key.
@@ -120,6 +120,17 @@ the same command again yourself (no terminal needed): it installs the Orca servi
 the server's Tailscale IP. Check `ssh ... 'sudo -iu orca orca-ide status'`.
 
 `orca-ide status` reporting "Browser automation has no backend" is expected on a server.
+
+**Which Orca the server runs.** A new server gets the latest stable Orca. Running the bootstrap again
+never changes an Orca that is already installed. `ORCA_VERSION=x.y.z` in the command installs exactly
+that version, and refuses one older than the installed Orca. Give it only when the user asks for a
+version. Later updates:
+- on x64, from the Orca app paired with the server;
+- on arm64, which has no remote update, with `ORCA_VERSION`, as below;
+- Orca 1.4.308 has no remote update either, on any server: upgrade it once, as below.
+
+To update by hand, run `ORCA_VERSION=x.y.z bash bootstrap.sh` on the server, with the other options of
+the first run. Ask the user first, and do it while no bot is working: the Orca service restarts.
 
 **GitLab.** Copy `install/glab-install.sh` and `install/glab-login.sh` too, next to the bootstrap
 files (`scp -P <port> install/bootstrap.sh install/gh-login.sh install/glab-install.sh install/glab-login.sh <user@host>:`).

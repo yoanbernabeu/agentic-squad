@@ -12,7 +12,7 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 | # | | Step |
 |---|---|---|
 | 1.1 | ✋ | Install [Tailscale](https://tailscale.com/download) and log in. |
-| 1.2 | ✋ | Install [Orca](https://github.com/stablyai/orca), ideally the version pinned in `install/bootstrap.sh`. |
+| 1.2 | ✋ | Install [Orca](https://github.com/stablyai/orca), the latest version. It must not be older than the Orca of your server. |
 
 ## 2. Your repo's profile
 
@@ -35,6 +35,20 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 The bootstrap always installs yq v4 (mikefarah), pinned and checksum-checked, at `/usr/local/bin/yq`. Do not add `EXTRA_APT=yq` for it: apt's `yq` is a different tool (kislyuk/yq) that fails with `jq: Unknown option -o=json`.
 
 The bootstrap installs no Python: the squad does not need it. If your project does (native Node.js modules built by `node-gyp`, for example), add `EXTRA_APT="python3"` to the command of 3.2. A server that is already installed keeps its own Python: running the bootstrap again does not remove it.
+
+### Which Orca the server runs
+
+A new server gets the latest stable Orca, checked against the sha256 digest GitHub publishes with it. Running the bootstrap again never changes an Orca that is already installed, wherever its service runs it from. To choose the version, add `ORCA_VERSION=x.y.z` to the command of 3.2: it installs exactly that version, and refuses one older than the installed Orca.
+
+Later updates depend on the server:
+
+- **x64:** update it from the Orca app paired with the server.
+- **arm64:** Orca has no remote update there. Update it with `ORCA_VERSION`, as below.
+- **Orca 1.4.308, on any server:** it has no remote update either. Upgrade it once by hand, as below; on x64, the app can do the next ones.
+
+To update by hand, run `ORCA_VERSION=x.y.z bash bootstrap.sh` on the server, with the other options of the first run (`TS_HOSTNAME`, `NODE_MAJOR`...). Do it while no bot is working: the Orca service restarts.
+
+Orca's own terminals set `ORCA_VERSION` to another number. If the bootstrap refuses a value you did not give, run `unset ORCA_VERSION` first.
 
 ## 4. Pair your Orca with the server
 
