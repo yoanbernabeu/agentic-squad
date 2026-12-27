@@ -7,6 +7,7 @@ package forge
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -15,7 +16,9 @@ import (
 )
 
 // Usage is the line printed after every usage error.
-const Usage = "usage: forge.py <verb> -R <owner>/<name> [args] (see the head of forge.py for every verb)"
+const Usage = usageLine + " (squad forge --help lists every verb)"
+
+const usageLine = "usage: squad forge <verb> -R <owner>/<name> [args]"
 
 // RepoMessage is the usage error of a repo that does not fit the forge.
 const RepoMessage = "the repo must look like owner/name, got %s"
@@ -230,6 +233,36 @@ var Verbs = map[string]verbSpec{
 	"issue-opened-by-owner": {[]positional{n}, nil},
 	"cr-protected":          {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true), opt("--declared", nil, false)}},
 	"cr-declared-checks":    {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true)}},
+}
+
+// Help is what `squad forge --help` prints: the usage line, then every verb with its arguments,
+// read from Verbs.
+func Help() string {
+	names := make([]string, 0, len(Verbs))
+	for name := range Verbs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	b.WriteString(usageLine + "\n\nVerbs:\n")
+	for _, name := range names {
+		b.WriteString("  " + name)
+		for _, p := range Verbs[name].pos {
+			b.WriteString(" <" + p.name + ">")
+		}
+		for _, o := range Verbs[name].opts {
+			form := o.name
+			if o.check != nil {
+				form += " <value>"
+			}
+			if !o.required {
+				form = "[" + form + "]"
+			}
+			b.WriteString(" " + form)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 func contains(list []string, s string) bool {
