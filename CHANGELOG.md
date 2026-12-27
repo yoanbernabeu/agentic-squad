@@ -5,6 +5,8 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-27
+
 ### Changed
 - A question in Orca now holds what you need to decide, without opening the forge. All ten bots ask in the
   same eight parts: the question, the problem, what changes, the risk, what was checked, the
