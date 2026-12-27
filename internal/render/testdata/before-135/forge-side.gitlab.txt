@@ -1,4 +1,4 @@
-FLOW.md sha256 537ed8c3107af87e697ae03a4c939f429c0a3e240234da9078233ef23aa38d59
+FLOW.md sha256 e65fb48c3f1e5fb5dfb38d2d63174d219df2ee4a08431f74e273daa61e6e0e53
 automations.yaml sha256 776940b3e116b41716a2a1683cc83e5a2625ccaeb7f3cbf0cf2f02d9dd19286e
 forge.json sha256 9a2cd020ca811e3036ae04db2dda55704936899b85b503cd104bf7758d04cbde
 labels.yaml sha256 2d57ca67d6a3f1600d26f1247d473208936cf39e3c55b1adfb08d480c54c264c
@@ -225,8 +225,6 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 
 === release
 1 x <!-- factory:next=<step> -->
-1 x <!-- factory:release-go head=<A> -->
-1 x <!-- factory:release-holds approved=<A> head=<H> -->
 1 x <!-- factory:release-update main=<M> head=<H> -->
 2 x <!-- factory:release-wait behind=<h> -->
 2 x <!-- factory:state -->
@@ -240,8 +238,8 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 1 x squad forge cr-checks <pr>
 1 x squad forge cr-merge <pr> --method rebase --match-head <H>
 1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-update <pr> --issue <n> --clone /home/orca/projects/repo --base main
 1 x squad forge cr-view <n>
-1 x squad forge cr-view <pr>
 1 x squad forge issue-claim <h> --with factory:ready-to-release --without factory:blocked,factory:needs-human --lock factory:in-progress
 1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
 1 x squad forge issue-close <p> --reason completed
@@ -269,7 +267,8 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 1 x squad forge release-queue --steps factory:ready-to-release,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:gate --without factory:needs-human,factory:blocked
 1 x squad forge run-list
 1 x squad forge run-watch <run-id>
-comment c7525a7b5b7ab5a1c40e0426 - Up to date and covered: CI must be green, `/home/orca/.squad/bin/squ
+comment a2b086ead9da7496e267d996 - **Exit 0**, `ready <H> <M> <k>`: `<H>` is up to date and **covered**
+comment 486e1ede95aa7d94f52705d2 - **Exit 1**: run it once more. **A second exit 1, any other exit, or 
 comment 3939531de83564a29ef50f7a - **Exit 6, or a second exit other than 0 in the same run, or any othe
 comment 80d4421a9d0b6cde60aeead6 - A line ends with ` not-planned` or ` not-found`, and `<b>` does not 
 comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
