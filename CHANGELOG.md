@@ -5,12 +5,16 @@ from its first release.
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-27
+
 ### Changed
 - The bootstrap installs the latest stable Orca on a new server, checked against the digest GitHub
   publishes, instead of a version fixed in the script. Running it again never changes an Orca that is
   already installed, wherever its service runs it from: only `ORCA_VERSION=x.y.z` does. It installs that
   exact version, and refuses an older one. A failed download or check leaves the installed Orca as it was.
   ([#131](https://github.com/yoanbernabeu/agentic-squad/issues/131))
+
+### Notes
 - **To do once:** a server on Orca 1.4.308 needs one manual upgrade, because that version cannot be
   updated from the Orca app. While no bot is working, run `ORCA_VERSION=x.y.z bash bootstrap.sh` with the
   other options of the first run. See [the manual](docs/manual-setup.md#which-orca-the-server-runs).
