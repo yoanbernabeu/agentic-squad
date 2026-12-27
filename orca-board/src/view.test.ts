@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { answer, issue, labeled, NOW } from './fixtures'
 import { DEFAULT_UI, duration, render } from './view'
+import { buildScene } from './scene'
 
 const ok = (topics: Parameters<typeof answer>[0]) => ({
   state: 'ok' as const,
@@ -337,4 +338,37 @@ test('escapes what comes from GitLab, wherever it is shown', () => {
   for (const html of [board, error]) assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'))
   // Title, question, and of the outside issue its title, author and label, and twice in the failure.
   assert.equal(board.split('&lt;img src=x').length - 1, 7)
+})
+
+// ---------- Orca's panel: the building, and the owner's answer ----------
+const twoTopics = () => ({ state: 'ok' as const, ...buildBoard('acme/shop', answer([issue(9, ['factory:needs-human', 'factory:gate']), issue(3, ['factory:ready-for-dev', 'factory:in-progress'])]), NOW) })
+
+test('the web page has neither the building nor the answers', () => {
+  const html = render(twoTopics(), NOW)
+  for (const only of ['data-view', 'data-answer', 'data-open-bot', 'data-stage']) assert.ok(!html.includes(only), only)
+})
+
+test('the building keeps what waits for the owner on top, once', () => {
+  const board = twoTopics()
+  const ui = { ...DEFAULT_UI, view: 'building' as const, floor: null }
+  const html = render(board, NOW, '', ui, buildScene(board, null, NOW), { state: 'none', reason: '<timed out>' })
+  assert.ok(html.indexOf('data-answer="9"') > 0 && html.indexOf('data-answer="9"') < html.indexOf('data-stage'))
+  assert.equal(html.split('data-answer="9"').length, 2)
+  assert.ok(html.includes('No live activity: &lt;timed out&gt;'))
+})
+
+test('on GitLab, the panel links to the question and sends no answer', () => {
+  const board = { ...twoTopics(), forge: { type: 'gitlab' as const, url: 'https://gitlab.com' } }
+  const html = render(board, NOW, '', { ...DEFAULT_UI, view: 'list' })
+  assert.ok(!html.includes('data-answer') && html.includes('See on GitLab'))
+})
+
+test('shows the question as text, and a No-go only after a second press', () => {
+  const question = { number: 9, title: 'T', url: '', token: 'a@', body: '**Runs** `rm x`\n<img src=x onerror=y> [a](javascript:z) [b](https://evil.example/)<!-- m -->' }
+  const at = (step: 'ask' | 'no-go') => render(twoTopics(), NOW, '', { ...DEFAULT_UI, view: 'list', answering: { number: 9, step, question } })
+  const html = at('ask')
+  assert.ok(html.includes('<b>Runs</b> <code>rm x</code><br>&lt;img src=x'))
+  assert.ok(!html.includes('<img src=x') && !html.includes('href="javascript') && !html.includes('href="https://evil') && !html.includes('&lt;!--'))
+  assert.ok(html.includes('data-decide="go"') && !html.includes('data-decide="no-go"'))
+  assert.ok(at('no-go').includes('data-decide="no-go"') && !at('no-go').includes('data-decide="go"'))
 })

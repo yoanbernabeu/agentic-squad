@@ -7,8 +7,11 @@
 // topic the squad has in hand, each with a small track of the flow and the face of the bot at work.
 // The look is Orca's own (its theme variables, in src/panel.css): amber only for what waits for the
 // owner, red only for what is wrong.
+import type { Question } from './ask'
 import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
+import type { Crew, LiveAnswer } from './live'
 import type { BoardAnswer, Forge } from './protocol'
+import { DOES, HOME, short, type Scene } from './scene'
 
 const AMP = /[&<>"']/g
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -57,6 +60,20 @@ export type Ui = {
   bringError?: string
   /** Moves after this time are marked (the panel's previous visit, or "Mark as seen"). */
   seenAt: number
+  /** The building, or the list. Only Orca's panel has both: absent on the web, which is the list. */
+  view?: 'building' | 'list'
+  /** The floor whose topics are shown under the building; null follows what matters most. */
+  floor?: string | null
+  /** The question being answered, and where that stands. Only Orca's panel answers. */
+  answering?: Answering | null
+  /** Why a bot could not be shown in Orca. */
+  openError?: string
+}
+export type Answering = {
+  number: number
+  step: 'reading' | 'ask' | 'no-go' | 'sending' | 'failed'
+  question?: Question
+  error?: string
 }
 export const DEFAULT_UI: Ui = { open: [], outsideOpen: false, shippedOpen: false, seenAt: 0 }
 
@@ -196,6 +213,38 @@ function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup, forge?: F
 </li>`
 }
 
+/** The text of a question as the bot wrote it, readable: bold, code, links, line breaks. Everything
+ *  is escaped first, and only links to the forge open. */
+export function prose(text: string, forge?: Forge): string {
+  return esc(text.replace(/<!--[\s\S]*?-->/g, '').trim())
+    .replace(/^#{1,6} +(.*)$/gm, '<b>$1</b>')
+    .replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g, (_, label: string, url: string) =>
+      openableUrl(url.replace(/&amp;/g, '&'), forge) ? `<a href="${url}" data-external>${label}</a>` : `${label} (${url})`)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\n/g, '<br>')
+}
+
+/** Under a topic that waits for the owner: answer here (GitHub), or go where it waits. */
+function answerTools(card: Card, ui: Ui, forge?: Forge): string {
+  const a = ui.answering?.number === card.number ? ui.answering : null
+  const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}">Open ${esc(card.bot)} in Orca</button>` : ''
+  const see = `<a class="btn quiet" href="${href(card.url, forge)}" data-external>See on ${forge ? 'GitLab' : 'GitHub'}</a>`
+  if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">Answer</button>`}${go}${see}</p>`
+  const close = '<button type="button" class="btn quiet" data-answer-close>Close</button>'
+  if (a.step === 'reading') return '<p class="sheet calm" role="status">Reading the question…</p>'
+  if (a.step === 'failed' || !a.question)
+    return `<div class="sheet"><p class="error" role="alert">${esc(a.error)}</p><p class="actions"><button type="button" class="btn" data-answer="${card.number}">Read it again</button>${close}</p></div>`
+  const busy = a.step === 'sending' ? ' disabled' : ''
+  const buttons =
+    a.step === 'no-go'
+      ? `<p class="warn">A No-go usually closes the topic and its pull request. The question above says what it does.</p>
+  <p class="actions"><button type="button" class="btn danger" data-decide="no-go">Confirm No-go</button><button type="button" class="btn quiet" data-decide-back>Back</button></p>`
+      : `<p class="actions"><button type="button" class="btn" data-decide="go"${busy}>${busy ? 'Sending…' : 'Go'}</button><button type="button" class="btn quiet" data-decide-no${busy}>No-go…</button>${close}</p>
+  <p class="hint">Sent with your GitHub account. To add a condition or ask something, answer the bot in Orca. The question may stay a while under Needs you there: it is answered all the same.</p>`
+  return `<div class="sheet"><div class="prose">${prose(a.question.body, forge)}</div>${buttons}</div>`
+}
+
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
 function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: Forge): string {
   const open = ui.open.includes(card.number)
@@ -217,6 +266,7 @@ function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: For
   </button>
   <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
   ${card.needsYou ? `<p class="question">${esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
+  ${card.needsYou && ui.view ? answerTools(card, ui, forge) : ''}
   ${open ? details(card, forge) : ''}
 </li>`
 }
@@ -272,10 +322,20 @@ function outsideAsk(board: Board, now: number, ui: Ui, forge?: Forge): string {
 </li>`
 }
 
+/** What waits for the owner: the topics, then the issues no bot picks up. */
+function needsSection(board: Board, now: number, ui: Ui, forge?: Forge): string {
+  const asks = board.waiting.length + (board.outside.length ? 1 : 0)
+  return asks
+    ? `<section class="focus needs-block" aria-labelledby="needs-title">
+  <h2 id="needs-title">Waiting for you<span class="count">${asks}</span></h2>
+  <ul class="topics">${board.waiting.map((c) => topic(c, now, ui, c.stationOf, forge)).join('')}${board.outside.length ? outsideAsk(board, now, ui, forge) : ''}</ul>
+</section>`
+    : '<p class="calm">Nothing waits for you.</p>'
+}
+
 /** What the owner sees first: what waits for them and why, then everything the squad has in hand. */
 function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
   const stepOf = (c: Card) => board.stations.find((s) => s.cards.includes(c))?.id ?? null
-  const waiting = board.waiting
   // Everything the squad handles, not only what a bot holds right now: a topic between two bots
   // (one done, the next not started yet) is in progress too. At work first, then what is wrong,
   // then what changes hands.
@@ -290,14 +350,7 @@ function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
     .filter((c) => !c.needsYou && c.waitsFor && !c.working)
     .sort((a, b) => a.number - b.number)
   const atWork = working.filter((c) => c.working).length
-  const asks = waiting.length + (board.outside.length ? 1 : 0)
-  const needs = asks
-    ? `<section class="focus needs-block" aria-labelledby="needs-title">
-  <h2 id="needs-title">Waiting for you<span class="count">${asks}</span></h2>
-  <ul class="topics">${waiting.map((c) => topic(c, now, ui, c.stationOf, forge)).join('')}${board.outside.length ? outsideAsk(board, now, ui, forge) : ''}</ul>
-</section>`
-    : '<p class="calm">Nothing waits for you.</p>'
-  return `${needs}
+  return `${needsSection(board, now, ui, forge)}
 <section class="focus" aria-labelledby="work-title">
   <h2 id="work-title">In progress${working.length ? `<span class="count">${working.length}${atWork && atWork < working.length ? `, ${atWork} at work` : ''}</span>` : ''}</h2>
   ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c), forge)).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
@@ -310,6 +363,51 @@ function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
 </section>`
       : ''
   }`
+}
+
+/** The floor shown under the building when none was pressed: where the owner is waited for, then
+ *  what looks wrong, then who works, then a queue. */
+export function floorOf(scene: Scene, ui: Ui): string {
+  const all = [...scene.floors, scene.roof]
+  if (ui.floor && all.some((f) => f.id === ui.floor)) return ui.floor
+  return (all.find((f) => f.asks.length) ?? all.find((f) => f.wrong.length) ?? all.find((f) => f.jobs.length) ?? all.find((f) => f.queue.length) ?? all[0]).id
+}
+
+const TOOLS: Record<string, string> = { Read: 'reading files', Grep: 'searching', Glob: 'searching', Edit: 'editing a file', Write: 'writing a file', Bash: 'running a command', WebSearch: 'searching the web', WebFetch: 'reading a page', Agent: 'with a helper', Task: 'with a helper' }
+
+/** One floor in words: who works there and since when, then its topics, as in the list. */
+function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, now: number, ui: Ui, forge?: Forge): string {
+  const id = floorOf(scene, ui)
+  const f = [...scene.floors, scene.roof].find((x) => x.id === id) as Scene['roof']
+  const station = board.stations.find((s) => s.id === id)
+  const at = f === scene.roof ? -1 : scene.floors.indexOf(f)
+  const crew = (Object.keys(HOME) as Crew[]).filter((k) => (k === 'gatekeeper' ? scene.gatekeeper === at || HOME[k] === at : HOME[k] === at))
+  const bots = crew
+    .map((k) => {
+      const jobs = f.jobs.filter((j) => j.bot === k)
+      const said = live?.state === 'ok' ? live.last[k] : undefined
+      const asks = f.asks.filter((a) => a.bot === k).length
+      const doing = jobs.length
+        ? jobs.map((j) => `${DOES[k]}${j.topic === null ? '' : ` of #${j.topic}`}${j.since === null ? '' : `, for ${duration(now - j.since)}`}${j.tool && TOOLS[j.tool] ? ` (${TOOLS[j.tool]})` : ''}`).map(esc).join('<br>')
+        : asks
+          ? 'waits for your answer'
+          : k === 'discovery' && board.inbox
+            ? `${board.inbox} message${board.inbox === 1 ? '' : 's'} to sort`
+            : k === 'gatekeeper' && scene.gatekeeper !== at
+              ? 'on another floor'
+              : 'resting'
+      return `<li class="crew${jobs.length ? ' busy' : ''}"><p><b>${esc(k)}</b> <span>${doing}</span><button type="button" class="link" data-open-bot="${k}">Open</button></p>${said ? `<p class="said" title="What it last wrote in Orca">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}</li>`
+    })
+    .join('')
+  // Those waiting for the owner are already at the top, with their question.
+  const cards = station?.cards.filter((c) => !c.needsYou) ?? []
+  const above = f.asks.map((a) => `#${a.topic}`).join(', ')
+  return `<section class="focus floor-panel" aria-labelledby="floor-title">
+  <h2 id="floor-title">${esc(f.title)}${station ? `<span class="count">${esc(station.hint)}</span>` : ''}</h2>
+  <ul class="topics crew-list">${bots}</ul>
+  ${above ? `<p class="calm">${above} wait${f.asks.length === 1 ? 's' : ''} for you, at the top.</p>` : ''}
+  ${cards.length ? `<ul class="topics">${cards.map((c) => (c.waitsFor && !c.working ? blockedTopic(c, now, ui, depLookup(board), forge) : topic(c, now, ui, id, forge))).join('')}</ul>` : ''}
+</section>`
 }
 
 /** What left the flow this week, folded: it opens by itself when something shipped since the last look. */
@@ -340,7 +438,7 @@ function repoForm(value = '', error = ''): string {
 }
 
 /** The whole panel for one answer of the worker. */
-export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI): string {
+export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, scene: Scene | null = null, live: LiveAnswer | null = null): string {
   if (answer === null) return '<p class="quiet-text">Loading…</p>'
 
   if (answer.state === 'no-repo') {
@@ -353,7 +451,7 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
 
   const head = (status: string) => `<header class="top">
   <h1 title="${esc(answer.repo)}">${esc(answer.repo)}</h1>
-  ${refresh}
+  ${ui.view && answer.state === 'ok' ? `<span class="tabs">${(['building', 'list'] as const).map((v) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${v === 'building' ? 'Building' : 'List'}</button>`).join('')}</span>` : ''}${refresh}
   <p class="status">${status}</p>
 </header>`
 
@@ -372,8 +470,18 @@ ${repoForm(answer.repo, formError)}`
     movedCount > 0 ? ` <button type="button" class="link" data-seen>${movedCount} changed since your last look, mark as seen</button>` : ''
   }`
 
+  // The panel puts its canvas (src/stage.ts) in the place of `data-stage`.
+  const main =
+    ui.view === 'building' && scene
+      ? `${needsSection(answer, now, ui, answer.forge)}
+<div data-stage></div>
+${floorPanel(answer, scene, live, now, ui, answer.forge)}
+<p class="hint live-source">${
+          live === null ? 'Looking for the squad\'s server…' : live.state === 'ok' ? `Live from ${esc(live.server)}.` : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
+        }</p>`
+      : focus(answer, now, ui, answer.forge)
   return `${head(status)}
-${focus(answer, now, ui, answer.forge)}
+${ui.openError ? `<p class="error" role="alert">${esc(ui.openError)}</p>` : ''}${main}
 ${shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge)}
 <p class="foot">${changeRepo}<span>Experimental</span></p>`
 }
