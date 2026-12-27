@@ -1,9 +1,9 @@
-# La Douloureuse's policy: the kit's defaults, with the project's own data rule.
+# La Douloureuse's policy: the kit's rules, adapted to the project (its own data rule, tighter limits).
 always:
   - id: product-go-no-go
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
-    # A sub-topic that forge.py issue-split creates from a split plan the owner approved never enters intake: that one Go covers it. Nothing else skips this rule.
+    # A sub-topic that squad forge issue-split creates from a split plan the owner approved never enters intake: that one Go covers it. Nothing else skips this rule.
   - id: release
     when: "before any merge to main followed by a release tag"
     why: "A release reaches users and is costly to undo."

@@ -1,6 +1,6 @@
 ---
 name: install-squad
-description: Set up an agentic squad end to end from this kit - an Ubuntu server running Orca headless behind Tailscale, a team of Orca bots working on one GitHub repo, and the repo's .factory/ profile. Use when the user asks to install, set up, deploy or resume their squad, or to add the squad to a repo.
+description: Set up an agentic squad end to end from this kit - an Ubuntu server running Orca headless behind Tailscale, a team of Orca bots working on one GitHub or GitLab repo, and the repo's .factory/ profile. Use when the user asks to install, set up, deploy or resume their squad, or to add the squad to a repo.
 ---
 
 # Install a squad

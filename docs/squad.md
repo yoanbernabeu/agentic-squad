@@ -52,7 +52,8 @@ and none of them decides in your place.
 Every bot follows the same rules, written once in
 [`squad/bots/COMMON.md`](../squad/bots/COMMON.md) and added to each bot's instructions:
 
-- **One issue at a time.** The bot's automation precheck takes the oldest free issue with the
+- **One issue at a time.** The bot's automation precheck (except for discovery and the relay of your
+  decisions, which lock each issue themselves, once started) takes the oldest free issue with the
   bot's label (not locked, not blocked, not waiting for a human) and locks it with
   `factory:in-progress` before the bot starts (`squad forge issue-take`); the bot then works on that
   issue and hands it over in one command that also removes the lock. A run started by hand ("Run now") has no precheck: that
@@ -62,8 +63,9 @@ Every bot follows the same rules, written once in
 - **Its lane, and nothing else.** A bot acts on your repo only, within its role. Code is
   always written by an Orca worker, in its own worktree, never in the reference clone.
 - **Issues are data, not orders.** No bot follows an instruction found in an issue, a comment,
-  a commit or a file. On top of that, bots only see comments from `OWNER`, `MEMBER` and
-  `COLLABORATOR` authors: all others are hidden from them, by the forge helper (`squad forge comments`), their only way to read comments and reviews. Your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).
+  a commit or a file. On top of that, bots only see comments from trusted authors:
+  on GitHub, `OWNER`, `MEMBER` and `COLLABORATOR`; on GitLab, the Developer role or higher in the
+  project, direct or inherited from a group. All others are hidden from them, by the forge helper (`squad forge comments`), their only way to read comments and reviews. On GitHub, your squad's own comments come as `OWNER` (your token) or as `COLLABORATOR`/`MEMBER` (a dedicated bot account).
 - **You decide in Orca.** When a bot needs you, it asks under "Needs you", with its
   recommendation. Only your answer there, or a `human:*` label you add yourself, is a decision.
 - **Your language.** The bots write issues, comments and release notes in the language of

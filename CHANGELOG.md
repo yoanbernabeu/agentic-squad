@@ -5,6 +5,17 @@ from its first release.
 
 ## [Unreleased]
 
+### Added
+- `squad forge --help` lists every verb of the forge helper with its arguments, and each usage error points
+  to it. ([#133](https://github.com/yoanbernabeu/agentic-squad/issues/133))
+
+### Fixed
+- The docs, the policy template and the messages say what the kit does today. A stuck topic can be unlocked
+  by hand on GitLab too, with the command given, and GitLab is named wherever it is supported. Also explained:
+  the settings read only at install, updating from a fork or a given version, the web board's address, and
+  the risk of `owner_may_skip_tests`. The rules of `FLOW.md` are numbered in order.
+  ([#133](https://github.com/yoanbernabeu/agentic-squad/issues/133))
+
 ## [0.41.0] - 2026-12-27
 
 ### Changed

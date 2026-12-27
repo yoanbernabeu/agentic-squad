@@ -26,18 +26,39 @@ bots' instructions again from the kit and your files, and updates the automation
 | `schedule.every_minutes` | Optional. How many minutes the squad waits between two looks for work. Absent, the defaults stay: every 3 minutes, Relay human decisions every 2 and Triage feedback every 10. Set, it applies to all ten work automations, those two included. "Stale locks" runs every 10 minutes, or every `every_minutes` when that is larger. "Waiting topics" does the same with 15 minutes. Allowed: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60; any other value stops the render. Takes effect on the next sync. At 1 minute the 10 work prechecks make about 600 GitHub API calls per hour, shared by every squad that uses the same `gh` token (5,000 per hour): with several squads, pick a larger value. The stale-lock check runs on GitHub only: on a GitLab forge, the "Stale locks" precheck fails on every run with `forge: issue-stale: GitLab is not supported, the check runs on GitHub only` and nothing is scanned; the manual fix of [troubleshooting](troubleshooting.md#a-topic-keeps-factoryin-progress-and-no-bot-works-on-it) applies. |
 | `lock_timeout_hours` | Optional, 6 by default. Whole hours from 1 to 168; 0 turns the check off (the "Stale locks" automation stays and is skipped); any other value stops the render. Takes effect on the next sync. A topic or feedback issue locked (`factory:in-progress`) for longer than this is brought to you once by the gatekeeper, as a "Needs a human" naming the role, since when and the last comment: Go releases the lock and the issue goes back to its input label, No-go keeps it. No lock is ever released without you. |
 | `large_diff_lines` | Optional, 1000 by default. A PR whose diff is bigger than this, the tests (`paths.tests`, their fixtures included), generated files and lockfiles aside, waits for your decision before release. |
-| `agent`, `model` | The agent CLI and the model: the default for every role and its workers. The role overrides go under `roles`. The server's own default model (a bot's chat when you write to it) stays `model`. |
+| `agent`, `model` | The agent CLI and the model: the default for every role and its workers. The role overrides go under `roles`. The server's own default model (a bot's chat when you write to it) is set at install: see [Settings read only at install](#settings-read-only-at-install). |
 | `roles` | Optional (the template sets one, see [Agent and model per role](#agent-and-model-per-role)). An agent and a model per role (the squad's bots except the foreman, which you create by hand in Orca): `agent` and `model` for the role's bot and its automations, `workers.agent` and `workers.model` for the workers it starts. What you leave out falls back: the bot's `agent` and `model` to the top-level ones, the workers' to the bot's. The names are letters, digits and `. _ : / @ + -`. A changed agent of an existing bot is only warned about at the next sync: the bot keeps its old agent, the kit never re-creates it. The install checks that every agent is installed and signed in (`squad/agents.sh check`). A role whose agent changes needs a model that agent runs: render does not check that pairing. See [Agent and model per role](#agent-and-model-per-role). |
 | `paths.specs`, `paths.tests` | Where specs and tests live. Each has one owner: only the spec bot writes specs, only the tests bot writes tests. `paths.tests` is a folder, or a list of folders and patterns for tests that live next to the code: see [Tests next to the code](#tests-next-to-the-code). |
 | `paths.protected` | Paths no bot ever edits. The CI workflows and `.factory/` itself are protected by default. On GitLab, list `.github/`, `.factory/`, `.gitlab/` and `.gitlab-ci.yml`. |
-| `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. The bots run `test` in full once per hand-off, and only the affected part while they iterate. Several bots share the server, so cap the test runner's parallel jobs in the command itself, for example `test: TEST_JOBS=3 bash tests/test.sh` or `test: npx vitest run --maxWorkers=3`: the bots keep the limit they find. |
+| `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. The bots run `test` in full once per hand-off, and only the affected part while they iterate. Several bots share the server, so cap the test runner's parallel jobs in the command itself, for example `test: go test -p 3 ./...` or `test: npx vitest run --maxWorkers=3`: the bots keep the limit they find. |
 | `test_framework` | Named in the tests bot's instructions. |
-| `toolchain.node` | Installs this Node.js major version on the server. |
+| `toolchain.node` | The Node.js major version your project needs on the server. Read only at install, never by a sync: see [Settings read only at install](#settings-read-only-at-install). |
 | `release` | The release branch, the merge method, what a release deploys and the URL to check after it. With `rebase`, a branch that was updated from `main` cannot be rebased by GitHub: it is merged with a merge commit, so `main` gets one for those topics, and the repo must allow merge commits. On GitLab, the project's merge method decides whether a merge commit is made, and nothing is rebased. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
-| `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `squad forge` (`<home>/bin/squad`), with the `forge.json` rendered into the squad's home; any other value stops the render. |
+| `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `squad forge` (`<home>/bin/squad`), with the `forge.json` rendered into the squad's home (`<home>/bin/squad forge --help` lists its verbs); any other value stops the render. |
 | `forge.type` | `github` or `gitlab`. On GitLab, see [Manual setup, On GitLab](manual-setup.md#on-gitlab). |
 | `forge.url` | The instance URL. For `github`, only `https://github.com`. For `gitlab`, `https://gitlab.com` or a self-hosted `https://<host>[:<port>][/<path>]`: https only, no trailing `/`, no user, query or fragment. |
+
+### Settings read only at install
+
+`install/bootstrap.sh` sets two things on the server when it is installed, and a **sync** never changes
+them:
+
+| In `project.yaml` | Option of the bootstrap | What it sets on the server |
+|---|---|---|
+| `toolchain.node` | `NODE_MAJOR` | The Node.js major version. Without the option, Node.js is neither installed nor changed. |
+| `model` | `SQUAD_MODEL` | Claude's default model, the one a bot's chat uses. Without the option, it is `claude-opus-5-6`. |
+
+The bootstrap does not read `project.yaml`: you, or the `install-squad` skill, give it the values. To
+change one later, change it in `project.yaml`, then run the bootstrap again on the server, as root,
+while no bot is working (the Orca service restarts):
+
+```sh
+TS_HOSTNAME=<name> NODE_MAJOR=<major> SQUAD_MODEL=<model> bash bootstrap.sh
+```
+
+Give it all the other options of the first run too, such as `EXTRA_APT`. Never leave `SQUAD_MODEL` out,
+even to change only Node.js: the default model would go back to `claude-opus-5-6`.
 
 ## Agent and model per role
 
