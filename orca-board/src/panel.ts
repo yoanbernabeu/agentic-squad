@@ -7,7 +7,7 @@ import type { Decision } from './ask'
 import type { Crew, LiveAnswer } from './live'
 import { buildScene } from './scene'
 import { Stage } from './stage'
-import { DEFAULT_UI, floorOf, openableUrl, render, type Ui } from './view'
+import { DEFAULT_UI, floorPanel, openableUrl, render, type Ui } from './view'
 
 const UI = 'ui'
 const SEEN = 'seenAt'
@@ -15,34 +15,58 @@ const SEEN = 'seenAt'
 const PATIENCE = { timeoutMs: 120_000 }
 
 const root = document.getElementById('board') as HTMLElement
+document.documentElement.classList.add('pixel')
 let answer: BoardAnswer | null = null
 let formError = ''
 let ui: Ui = { ...DEFAULT_UI, seenAt: Date.now(), view: 'building', floor: null }
 let live: LiveAnswer | null = null
 /** How often the panel asks what the bots do, while it is shown: Orca closes a hidden panel. */
 const LIVE_MS = 12_000
-/** The building: one canvas for the whole visit, put back in each new page. */
-let stage: Stage | null = null
+/** The building: one for the whole visit, put back in each new page. It also draws the bots alone. */
+const stage = new Stage(document, (floor) => openFloor(ui.floor === floor ? null : floor))
+/** What the page and the open floor show now: written again only when it changes. */
+let page = ''
+let room = ''
 /** True while the person types a repo: a redraw would wipe the field. */
 let editing = false
 
 function draw(): void {
   if (editing) return
   const now = Date.now()
-  const scene = answer?.state === 'ok' && ui.view === 'building' ? buildScene(answer, live, now) : null
-  // A redraw replaces the page: keep the floor that has the focus, and how far a question was read.
-  const focused = document.activeElement?.closest('.stage') ? (document.activeElement as HTMLElement) : null
-  const scrolled = root.querySelector('.prose')?.scrollTop ?? 0
-  root.innerHTML = render(answer, now, formError, ui, scene, live)
-  const prose = root.querySelector('.prose')
-  if (prose) prose.scrollTop = scrolled
-  const slot = root.querySelector('[data-stage]')
-  if (slot && scene) {
-    stage ??= new Stage(document, (floor) => choose({ floor, openError: undefined }))
-    slot.replaceWith(stage.root)
-    stage.show(scene, floorOf(scene, ui))
-    focused?.focus()
+  const html = render(answer, now, formError, ui, live)
+  if (html !== page) {
+    page = html
+    const inside = stage.root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+    const scrolled = root.querySelector('.prose')?.scrollTop ?? 0
+    root.innerHTML = html
+    root.dataset.shows = answer?.state === 'ok' ? ui.view : 'list'
+    const prose = root.querySelector('.prose')
+    if (prose) prose.scrollTop = scrolled
+    root.querySelector('[data-stage]')?.replaceWith(stage.root)
+    inside?.focus({ preventScroll: true })
   }
+  drawBuilding()
+}
+
+/** The building and its open floor, in place: the page around does not move. */
+function drawBuilding(): void {
+  if (answer?.state !== 'ok' || ui.view !== 'building') return
+  const now = Date.now()
+  const scene = buildScene(answer, live, now)
+  const html = floorPanel(answer, scene, live, now, ui)
+  if (html !== room) {
+    room = html
+    const had = stage.drawer.contains(document.activeElement) ? [...stage.drawer.querySelectorAll('button, a')].indexOf(document.activeElement as Element) : -1
+    stage.drawer.innerHTML = html
+    if (had >= 0) (stage.drawer.querySelectorAll('button, a')[had] as HTMLElement | undefined)?.focus({ preventScroll: true })
+  }
+  stage.show(scene, html ? (ui.floor ?? null) : null)
+}
+
+/** Opens a floor, or closes the open one. */
+function openFloor(floor: string | null): void {
+  choose({ floor, openError: undefined })
+  if (floor) stage.drawer.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
 /** Asks what the bots do now, and draws it when it changed. */
@@ -56,10 +80,8 @@ async function look(): Promise<void> {
   }
   if (JSON.stringify(live) === before) return
   // While a question is open, only the building moves: nothing shifts under the owner's pointer.
-  if (ui.answering && stage && answer?.state === 'ok') {
-    const scene = buildScene(answer, live, Date.now())
-    stage.show(scene, floorOf(scene, ui))
-  } else draw()
+  if (ui.answering) drawBuilding()
+  else draw()
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -87,10 +109,11 @@ async function send(decision: Decision): Promise<void> {
   }
 }
 
-async function openBot(bot: Crew): Promise<void> {
+async function openBot(bot: Crew, topic?: number, decision = false): Promise<void> {
   choose({ openError: undefined })
   try {
-    await orca.plugin.request('bot.open', { bot }, PATIENCE)
+    const { at } = await orca.plugin.request('bot.open', { bot, topic, decision }, PATIENCE)
+    if (topic && at === 'home') choose({ openError: decision ? `The question of #${topic} was not found in Orca: this is the home of ${bot}.` : `The agent on #${topic} was not found: this is the home of ${bot}.` })
   } catch (error) {
     choose({ openError: said(error) })
   }
@@ -165,6 +188,19 @@ root.addEventListener('click', (event) => {
     void look()
     return
   }
+  if (el('[data-floor-close]')) {
+    const id = ui.floor
+    openFloor(null)
+    if (id) stage.focus(id)
+    return
+  }
+  const goto = el('[data-goto]')
+  if (goto) {
+    const n = Number(goto.dataset.goto)
+    root.querySelector(`#topic-${n}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (root.querySelector(`[data-answer="${n}"]`)) void openQuestion(n)
+    return
+  }
   const asked = el('[data-answer]')
   if (asked) return void openQuestion(Number(asked.dataset.answer))
   if (el('[data-answer-close]')) return choose({ answering: null })
@@ -173,7 +209,7 @@ root.addEventListener('click', (event) => {
   const decided = el('[data-decide]')
   if (decided) return void send(decided.dataset.decide === 'go' ? 'go' : 'no-go')
   const opened = el('[data-open-bot]')
-  if (opened) return void openBot(opened.dataset.openBot as Crew)
+  if (opened) return void openBot(opened.dataset.openBot as Crew, Number(opened.dataset.topic) || undefined, 'decision' in opened.dataset)
   const bring = el('[data-bring]') as HTMLButtonElement | null
   if (bring) {
     void bringIn(bring)
@@ -200,6 +236,13 @@ root.addEventListener('click', (event) => {
     draw()
     ;(root.querySelector('#repo') as HTMLInputElement | null)?.focus()
   }
+})
+
+root.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !ui.floor || !stage.root.contains(event.target as Node)) return
+  const id = ui.floor
+  openFloor(null)
+  stage.focus(id)
 })
 
 // <details> opens by itself: remember it, without a redraw that would fight the click.

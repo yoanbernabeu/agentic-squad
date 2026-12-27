@@ -18,7 +18,8 @@ async function squad(comments: C[], labels = ['factory:needs-human', 'factory:ga
   }
   const host = mockHost({ workspaces: [
     { id: 'here', kind: 'folder', path: '/Users/me/.orca/bots/gatekeeper', hostId: 'local' },
-    { id: 'far', kind: 'folder', path: '/home/orca/.orca/bots/gatekeeper', hostId: 'runtime:abc' }
+    { id: 'far', kind: 'folder', path: '/home/orca/.orca/bots/gatekeeper', hostId: 'runtime:abc' },
+    { id: 'work', kind: 'worktree', path: '/w/dev-10', hostId: 'runtime:abc' }
   ] })
   const worker = await mountWorker(main, { host })
   await worker.request('repo.set', { repo: 'acme/shop' })
@@ -67,11 +68,33 @@ test('never answers a question that changed, was answered, or that nobody asked'
   await s.worker.deactivate()
 })
 
-test("opens the bot of the squad's server first", async () => {
+test('goes to the agent at work, to the question, or to the home of the bot', async () => {
   const s = await squad([])
-  await s.worker.request('bot.open', { bot: 'gatekeeper' })
-  assert.deepEqual(s.host.callsOf('workspace.open'), [{ workspaceId: 'far' }])
-  assert.match(await s.fails('bot.open', { bot: 'dev' }), /does not list/)
+  const items = [
+    { title: 'Other', question: { text: 'And #7?' }, chat: { id: 'wrong' } },
+    { title: 'Export', question: { text: 'Ship #9?' }, chat: { id: 'asks' } }
+  ]
+  const ran: string[][] = []
+  main.deps.orca = async (args) => {
+    ran.push(args)
+    const result =
+      args[0] === 'environment' ? { environments: [{ id: 'far', name: 'far' }] }
+      : args[1] === 'item' ? { items }
+      : args[0] === 'worktree' ? { worktrees: [
+          { bot: 'gatekeeper', repo: 'Bots', workspaceKind: 'folder-workspace', path: '/home/orca/.orca/bots/gatekeeper', agents: [{ state: 'working', orcaSessionId: 'run', updatedAt: 1 }] },
+          { bot: 'dev', repo: 'shop', path: '/w/dev-10', branch: 'dev-10', agents: [{ state: 'working', updatedAt: 1 }] }
+        ] } : {}
+    return JSON.stringify({ result })
+  }
+  const opened = () => s.host.callsOf('workspace.open').at(-1).workspaceId
+  await s.worker.request('live.get', {})
+  assert.deepEqual([await s.worker.request('bot.open', { bot: 'dev', topic: 10 }), opened()], [{ at: 'agent' }, 'work'])
+  assert.deepEqual([await s.worker.request('bot.open', { bot: 'gatekeeper', topic: 9, decision: true }), opened()], [{ at: 'decision' }, 'far'])
+  assert.deepEqual(ran.at(-1)?.slice(0, 7), ['bot', 'chats', 'open', 'asks', '--bot', 'gatekeeper', '--focus'])
+  assert.deepEqual([await s.worker.request('bot.open', { bot: 'gatekeeper' }), ran.at(-1)?.[3]], [{ at: 'agent' }, 'run'])
+  items.length = 0
+  assert.deepEqual(await s.worker.request('bot.open', { bot: 'gatekeeper', topic: 9, decision: true }), { at: 'home' })
+  assert.match(await s.fails('bot.open', { bot: 'spec' }), /does not list/)
   assert.match(await s.fails('bot.open', { bot: '../x' }), /No such bot/)
   await s.worker.deactivate()
 })

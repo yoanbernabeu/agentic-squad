@@ -11,7 +11,7 @@ import type { Question } from './ask'
 import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
 import type { Crew, LiveAnswer } from './live'
 import type { BoardAnswer, Forge } from './protocol'
-import { DOES, HOME, short, type Scene } from './scene'
+import { DOES, HOME, short, type Job, type Scene } from './scene'
 
 const AMP = /[&<>"']/g
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -62,7 +62,7 @@ export type Ui = {
   seenAt: number
   /** The building, or the list. Only Orca's panel has both: absent on the web, which is the list. */
   view?: 'building' | 'list'
-  /** The floor whose topics are shown under the building; null follows what matters most. */
+  /** The open floor: its details stand in the building, under it. */
   floor?: string | null
   /** The question being answered, and where that stands. Only Orca's panel answers. */
   answering?: Answering | null
@@ -149,8 +149,14 @@ const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck o
 const RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="track-ring"/><path d="M10 1a9 9 0 0 1 9 9a9 9 0 0 1-4.5 7.8" class="arc"/></svg>'
 /** Between two steps: the face of the bot that takes it next, faded, in a slow dotted ring. */
 const WAIT_RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="wait"/></svg>'
-const mark = (state: keyof typeof ICONS, bot?: Role | null) =>
-  state === 'working' && bot
+/** A bot in pixels, moving as it does now: src/stage.ts draws it. Only in Orca's panel. */
+const face = (bot: Crew, mode: string, big = false) =>
+  `<canvas class="face${big ? ' big' : ''}" width="24" height="26" data-face="${bot}" data-mode="${mode}" aria-hidden="true"></canvas>`
+const MODES: Partial<Record<keyof typeof ICONS, string>> = { working: 'work', needs: 'joy', wrong: 'bad', queued: 'sleep' }
+const mark = (state: keyof typeof ICONS, bot?: Role | null, pixel = false) =>
+  pixel
+    ? `<span class="state ${state}" title="${STATE_TEXT[state]}">${bot && MODES[state] ? face(bot, MODES[state]) : '<i class="pix"></i>'}<span class="sr">${STATE_TEXT[state]}: </span></span>`
+    : state === 'working' && bot
     ? `<span class="state at-work" title="${esc(bot)} is working on it">${avatar(bot)}${RING}<span class="sr">In progress: </span></span>`
     : state === 'queued' && bot
       ? `<span class="state at-work next" title="Waiting for ${esc(bot)} to pick it up">${avatar(bot)}${WAIT_RING}<span class="sr">Between two steps: </span></span>`
@@ -205,7 +211,7 @@ function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup, forge?: F
   const m = moved(card, ui)
   return `<li class="topic blocked" id="topic-${card.number}">
   <a class="row" href="${href(card.url, forge)}" data-external>
-    ${mark('blocked')}
+    ${mark('blocked', null, Boolean(ui.view))}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
     <span class="age" title="Waiting for ${duration(now - card.since)}">${age(now - card.since)}</span>
   </a>
@@ -228,7 +234,7 @@ export function prose(text: string, forge?: Forge): string {
 /** Under a topic that waits for the owner: answer here (GitHub), or go where it waits. */
 function answerTools(card: Card, ui: Ui, forge?: Forge): string {
   const a = ui.answering?.number === card.number ? ui.answering : null
-  const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}">Open ${esc(card.bot)} in Orca</button>` : ''
+  const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}" data-topic="${card.number}" data-decision>Decide in Orca</button>` : ''
   const see = `<a class="btn quiet" href="${href(card.url, forge)}" data-external>See on ${forge ? 'GitLab' : 'GitHub'}</a>`
   if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">Answer</button>`}${go}${see}</p>`
   const close = '<button type="button" class="btn quiet" data-answer-close>Close</button>'
@@ -261,24 +267,24 @@ function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: For
   const since = `<span class="age" title="At this step for ${duration(now - card.since)}">${age(now - card.since)}</span>`
   return `<li class="topic ${state}" id="topic-${card.number}">
   <button type="button" class="row" data-toggle="${card.number}" aria-expanded="${open}">
-    ${mark(state, card.bot)}
+    ${mark(state, card.bot, Boolean(ui.view))}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
   </button>
   <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
-  ${card.needsYou ? `<p class="question">${esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
+  ${card.needsYou ? `<p class="question">${ui.view ? prose(card.question ?? 'A decision is needed on this topic.', forge) : esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
   ${card.needsYou && ui.view ? answerTools(card, ui, forge) : ''}
   ${open ? details(card, forge) : ''}
 </li>`
 }
 
 /** What left the line lately: the end of it, so a released topic does not seem to vanish. */
-function shippedRows(items: Shipped[], now: number, forge?: Forge): string {
+function shippedRows(items: Shipped[], now: number, forge?: Forge, pixel = false): string {
   if (items.length === 0) return ''
   return `<ul class="topics">${items
     .map(
       (s) => `<li class="topic shipped">
   <a class="row" href="${href(s.url, forge)}" data-external>
-    ${mark('shipped')}
+    ${mark('shipped', null, pixel)}
     <span class="title"><span class="num">${s.number}</span>${esc(s.title)}</span>
     <span class="age">${age(now - s.at)}</span>
   </a>
@@ -299,7 +305,7 @@ function outsideAsk(board: Board, now: number, ui: Ui, forge?: Forge): string {
 </li>`
   return `<li class="topic needs ask">
   <button type="button" class="row" data-outside aria-expanded="${ui.outsideOpen}">
-    ${mark('needs')}
+    ${mark('needs', null, Boolean(ui.view))}
     <span class="title">${n} issue${n === 1 ? '' : 's'} no bot picks up</span>
   </button>
   ${
@@ -365,28 +371,40 @@ function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
   }`
 }
 
-/** The floor shown under the building when none was pressed: where the owner is waited for, then
- *  what looks wrong, then who works, then a queue. */
-export function floorOf(scene: Scene, ui: Ui): string {
-  const all = [...scene.floors, scene.roof]
-  if (ui.floor && all.some((f) => f.id === ui.floor)) return ui.floor
-  return (all.find((f) => f.asks.length) ?? all.find((f) => f.wrong.length) ?? all.find((f) => f.jobs.length) ?? all.find((f) => f.queue.length) ?? all[0]).id
-}
-
 const TOOLS: Record<string, string> = { Read: 'reading files', Grep: 'searching', Glob: 'searching', Edit: 'editing a file', Write: 'writing a file', Bash: 'running a command', WebSearch: 'searching the web', WebFetch: 'reading a page', Agent: 'with a helper', Task: 'with a helper' }
 
-/** One floor in words: who works there and since when, then its topics, as in the list. */
-function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, now: number, ui: Ui, forge?: Forge): string {
-  const id = floorOf(scene, ui)
-  const f = [...scene.floors, scene.roof].find((x) => x.id === id) as Scene['roof']
-  const station = board.stations.find((s) => s.id === id)
+/** One topic on an open floor: everything the board knows of it. */
+function job(card: Card, now: number, ui: Ui, step: string, board: Board, at: Job | undefined, forge?: Forge): string {
+  const state = card.working ? 'working' : card.flags.some((x) => x !== 'rounds') ? 'wrong' : card.waitsFor ? 'blocked' : 'queued'
+  const dep = depLookup(board)
+  const waits = card.waitsFor && !card.working ? card.waitsFor.map((n) => `#${n} (${esc(dep(n).label)})`).join(', ') || 'another topic' : ''
+  const facts: [string, string][] = [
+    ['Now', waits ? `waits for ${waits}` : subline(card, now, ui, step)],
+    ['At this step', duration(now - card.since)]
+  ]
+  if (card.pr) facts.push(['Changes', `<span class="add">+${card.pr.additions}</span> <span class="del">−${card.pr.deletions}</span>`])
+  if (card.lastStep) facts.push(['Last step', `${esc(card.lastStep.text)}, ${duration(now - card.lastStep.at)} ago`])
+  return `<li class="job ${state}">
+  <h3><i class="pix folder" aria-hidden="true"></i><span><span class="num">${card.number}</span>${esc(card.title)}</span></h3>
+  ${pips(step)}
+  <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+  <p class="actions">${at?.live ? `<button type="button" class="btn" data-open-bot="${at.bot}" data-topic="${card.number}">Go to the agent</button>` : ''}<a class="btn quiet" href="${href(card.url, forge)}" data-external>Issue #${card.number}</a>${card.pr ? `<a class="btn quiet" href="${href(card.pr.url, forge)}" data-external>${forge ? 'MR' : 'PR'} #${card.pr.number}</a>` : ''}</p>
+</li>`
+}
+
+/** What is inside an open floor: its bots, what each does and last said, then its topics. */
+export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, now: number, ui: Ui): string {
+  const f = [...scene.floors, scene.roof].find((x) => x.id === ui.floor)
+  if (!f) return ''
+  const forge = (board as Board & { forge?: Forge }).forge
+  const station = board.stations.find((s) => s.id === f.id)
   const at = f === scene.roof ? -1 : scene.floors.indexOf(f)
-  const crew = (Object.keys(HOME) as Crew[]).filter((k) => (k === 'gatekeeper' ? scene.gatekeeper === at || HOME[k] === at : HOME[k] === at))
+  const crew = (Object.keys(HOME) as Crew[]).filter((k) => HOME[k] === at || (k === 'gatekeeper' && scene.gatekeeper === at))
   const bots = crew
     .map((k) => {
       const jobs = f.jobs.filter((j) => j.bot === k)
       const said = live?.state === 'ok' ? live.last[k] : undefined
-      const asks = f.asks.filter((a) => a.bot === k).length
+      const asks = f.asks.some((a) => a.bot === k)
       const doing = jobs.length
         ? jobs.map((j) => `${DOES[k]}${j.topic === null ? '' : ` of #${j.topic}`}${j.since === null ? '' : `, for ${duration(now - j.since)}`}${j.tool && TOOLS[j.tool] ? ` (${TOOLS[j.tool]})` : ''}`).map(esc).join('<br>')
         : asks
@@ -396,26 +414,32 @@ function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, now: nu
             : k === 'gatekeeper' && scene.gatekeeper !== at
               ? 'on another floor'
               : 'resting'
-      return `<li class="crew${jobs.length ? ' busy' : ''}"><p><b>${esc(k)}</b> <span>${doing}</span><button type="button" class="link" data-open-bot="${k}">Open</button></p>${said ? `<p class="said" title="What it last wrote in Orca">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}</li>`
+      const mode = jobs.length ? 'work' : asks ? 'joy' : f.wrong.length ? 'bad' : 'sleep'
+      return `<li class="crew">
+  ${face(k, mode, true)}
+  <div><h3>${esc(k)}</h3><p class="doing">${doing}</p>
+  ${said ? `<p class="said" title="What it last wrote in Orca">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}
+  <p class="actions"><button type="button" class="btn quiet" data-open-bot="${k}">Open in Orca</button></p></div>
+</li>`
     })
     .join('')
-  // Those waiting for the owner are already at the top, with their question.
+  const asks = f.asks
+    .map((a) => `<li class="job needs"><h3><i class="pix bang" aria-hidden="true"></i><span>#${a.topic} waits for you</span></h3><p class="actions"><button type="button" class="btn" data-goto="${a.topic}">See the question</button><button type="button" class="btn quiet" data-open-bot="${a.bot}" data-topic="${a.topic}" data-decision>Decide in Orca</button></p></li>`)
+    .join('')
   const cards = station?.cards.filter((c) => !c.needsYou) ?? []
-  const above = f.asks.map((a) => `#${a.topic}`).join(', ')
-  return `<section class="focus floor-panel" aria-labelledby="floor-title">
-  <h2 id="floor-title">${esc(f.title)}${station ? `<span class="count">${esc(station.hint)}</span>` : ''}</h2>
-  <ul class="topics crew-list">${bots}</ul>
-  ${above ? `<p class="calm">${above} wait${f.asks.length === 1 ? 's' : ''} for you, at the top.</p>` : ''}
-  ${cards.length ? `<ul class="topics">${cards.map((c) => (c.waitsFor && !c.working ? blockedTopic(c, now, ui, depLookup(board), forge) : topic(c, now, ui, id, forge))).join('')}</ul>` : ''}
+  return `<section class="room" aria-label="${esc(f.title)}">
+  <header><h2>${esc(f.title)}</h2>${station ? `<p>${esc(station.hint)}</p>` : ''}<button type="button" class="btn quiet" data-floor-close aria-label="Close ${esc(f.title)}">X</button></header>
+  <ul class="crew-list">${bots}</ul>
+  ${asks || cards.length ? `<ul class="jobs">${asks}${cards.map((c) => job(c, now, ui, f.id, board, f.jobs.find((j) => j.topic === c.number), forge)).join('')}</ul>` : station ? '<p class="empty">No topic here now.</p>' : ''}
 </section>`
 }
 
 /** What left the flow this week, folded: it opens by itself when something shipped since the last look. */
-function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge): string {
+function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge, pixel = false): string {
   if (items.length === 0) return ''
   return `<details class="focus shipped-week" data-shipped${open ? ' open' : ''}>
   <summary><h2>Shipped this week<span class="count">${items.length}</span></h2></summary>
-  ${shippedRows(items, now, forge)}
+  ${shippedRows(items, now, forge, pixel)}
 </details>`
 }
 
@@ -438,7 +462,7 @@ function repoForm(value = '', error = ''): string {
 }
 
 /** The whole panel for one answer of the worker. */
-export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, scene: Scene | null = null, live: LiveAnswer | null = null): string {
+export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, live: LiveAnswer | null = null): string {
   if (answer === null) return '<p class="quiet-text">Loading…</p>'
 
   if (answer.state === 'no-repo') {
@@ -470,18 +494,27 @@ ${repoForm(answer.repo, formError)}`
     movedCount > 0 ? ` <button type="button" class="link" data-seen>${movedCount} changed since your last look, mark as seen</button>` : ''
   }`
 
-  // The panel puts its canvas (src/stage.ts) in the place of `data-stage`.
-  const main =
-    ui.view === 'building' && scene
-      ? `${needsSection(answer, now, ui, answer.forge)}
+  const openError = ui.openError ? `<p class="error" role="alert">${esc(ui.openError)}</p>` : ''
+  const shipped = shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge, Boolean(ui.view))
+  const foot = `<p class="foot">${changeRepo}<span>Experimental</span></p>`
+  if (ui.view === 'building') {
+    // The panel puts the building (src/stage.ts) in the place of `data-stage`: the sky above, what
+    // shipped in the ground below.
+    const source =
+      live === null
+        ? "Looking for the squad's server…"
+        : live.state === 'ok'
+          ? `Live from ${esc(live.server)}. Press a floor to look inside.`
+          : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
+    return `<div class="sky">${head(status)}
+${openError}${needsSection(answer, now, ui, answer.forge)}</div>
 <div data-stage></div>
-${floorPanel(answer, scene, live, now, ui, answer.forge)}
-<p class="hint live-source">${
-          live === null ? 'Looking for the squad\'s server…' : live.state === 'ok' ? `Live from ${esc(live.server)}.` : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
-        }</p>`
-      : focus(answer, now, ui, answer.forge)
+<div class="soil"><p class="hint live-source">${source}</p>
+${shipped}
+${foot}</div>`
+  }
   return `${head(status)}
-${ui.openError ? `<p class="error" role="alert">${esc(ui.openError)}</p>` : ''}${main}
-${shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge)}
-<p class="foot">${changeRepo}<span>Experimental</span></p>`
+${openError}${focus(answer, now, ui, answer.forge)}
+${shipped}
+${foot}`
 }

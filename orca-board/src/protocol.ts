@@ -29,8 +29,9 @@ declare module 'orca' {
     'topic.question': { input: { number: number }; output: Question }
     /** The owner's answer to the question they read (`token`); answers the board read again. */
     'topic.decide': { input: { number: number; token: string; decision: Decision }; output: BoardAnswer }
-    /** Shows a bot of the squad in Orca. */
-    'bot.open': { input: { bot: Crew }; output: { opened: true } }
+    /** Shows a bot of the squad in Orca: the agent at work on `topic`, the chat where it asks the
+     *  owner about it (`decision`), or its home. `at` is what was found. */
+    'bot.open': { input: { bot: Crew; topic?: number; decision?: boolean }; output: { at: 'agent' | 'decision' | 'home' } }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel when a refresh finds the board changed. */

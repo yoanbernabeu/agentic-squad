@@ -7,7 +7,7 @@ import { buildScene, GATE_FLOOR, HOME } from './scene'
 const MIN = 60_000
 const board = (...topics: ReturnType<typeof issue>[]) => buildBoard('acme/shop', answer(topics), NOW)
 const live = (...jobs: LiveJob[]): LiveAnswer => ({ state: 'ok', server: 'box', jobs, last: {} })
-const job = (bot: LiveJob['bot'], topic: number | null): LiveJob => ({ bot, topic, since: NOW - 6 * MIN, tool: null })
+const job = (bot: LiveJob['bot'], topic: number | null): LiveJob => ({ bot, topic, since: NOW - 6 * MIN, tool: null, at: { path: '', chat: null } })
 const says = (s: ReturnType<typeof buildScene>, id: string) => [...s.floors, s.roof].find((f) => f.id === id)?.say
 
 test('shows what the forge says alone', () => {

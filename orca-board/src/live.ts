@@ -11,7 +11,9 @@ import type { Role } from './board'
 export type Crew = Role | 'discovery' | 'foreman'
 export const CREW: Crew[] = ['po', 'spec', 'spec-review', 'gatekeeper', 'tests', 'dev', 'review', 'release', 'discovery', 'foreman']
 
-export type LiveJob = { bot: Crew; topic: number | null; since: number; tool: string | null }
+export type LiveJob = { bot: Crew; topic: number | null; since: number; tool: string | null; at: Place }
+/** Where an agent works: its workspace, and its chat when that workspace is the bot's home. */
+export type Place = { path: string; chat: string | null }
 export type LiveAnswer =
   | { state: 'ok'; server: string; jobs: LiveJob[]; last: Partial<Record<Crew, { text: string; at: number }>> }
   | { state: 'none'; reason: string }
@@ -19,6 +21,7 @@ export type LiveAnswer =
 export type RunOrca = (args: string[]) => Promise<string>
 
 type Agent = {
+  orcaSessionId?: string | null
   state?: string
   stateStartedAt?: number
   updatedAt?: number
@@ -28,7 +31,7 @@ type Agent = {
   lastAssistantMessage?: string | null
   toolName?: string | null
 }
-export type PsRow = { bot?: string | null; repo?: string; displayName?: string; branch?: string; agents?: Agent[] }
+export type PsRow = { bot?: string | null; repo?: string; path?: string; workspaceKind?: string; displayName?: string; branch?: string; agents?: Agent[] }
 
 /** Where Orca's command is: apps started from the Dock do not get the shell's PATH. */
 function commands(): string[] {
@@ -73,6 +76,9 @@ export function topicIn(texts: (string | null | undefined)[], known: Set<number>
 
 const oneLine = (text: string) => text.replace(/\[([^\]]+)\]\([^)\s]*\)/g, '$1').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim()
 
+/** Cut between two words. Orca itself gives the start of a message only. */
+const brief = (text: string) => (text.length < 160 ? text : `${text.slice(0, 180).replace(/\s+\S*$/, '')}…`)
+
 /** The jobs and the last words of each bot, from the rows of `worktree ps`. A bot's run hands its
  *  topic to a worker it starts: both are "working", so a topic counts once, and a run without a
  *  topic counts only when its bot has no other job. */
@@ -84,15 +90,19 @@ export function readRows(rows: PsRow[], known: Set<number>, prefix = ''): Omit<E
     if (!bot) continue
     for (const a of row.agents ?? []) {
       const at = a.updatedAt ?? 0
-      if (a.lastAssistantMessage && at > (last[bot]?.at ?? 0)) last[bot] = { text: oneLine(a.lastAssistantMessage).slice(0, 180), at }
+      if (a.lastAssistantMessage && at > (last[bot]?.at ?? 0)) last[bot] = { text: brief(oneLine(a.lastAssistantMessage)), at }
       if (a.state !== 'working') continue
       const topic = topicIn([a.taskTitle, a.displayName, a.conversationName, row.displayName, row.branch], known)
       const since = a.stateStartedAt ?? at
+      const home = row.workspaceKind === 'folder-workspace'
+      const place = { path: row.path ?? '', chat: home ? (a.orcaSessionId ?? null) : null }
       const same = jobs.find((j) => j.bot === bot && j.topic === topic)
       if (same) {
         same.since = Math.min(same.since, since)
         same.tool ??= a.toolName ?? null
-      } else jobs.push({ bot, topic, since, tool: a.toolName ?? null })
+        // The worker that has the topic, rather than the run that started it.
+        if (!home) same.at = place
+      } else jobs.push({ bot, topic, since, tool: a.toolName ?? null, at: place })
     }
   }
   return { jobs: jobs.filter((j) => j.topic !== null || !jobs.some((o) => o !== j && o.bot === j.bot)), last }
@@ -107,6 +117,24 @@ const result = async (run: RunOrca, args: string[]) => (JSON.parse(await run([..
 async function rowsOf(run: RunOrca, server: Server): Promise<PsRow[]> {
   const answer = await result(run, ['worktree', 'ps', '--environment', server.id, '--since', '7d', '--limit', '200'])
   return Array.isArray(answer?.worktrees) ? answer.worktrees : []
+}
+
+type Item = { title?: string; doneMeans?: string | null; chat?: { id?: string } | null; question?: { text?: string } | null; links?: { ref?: string; title?: string | null }[] }
+
+/** The chat where a bot asks the owner about a topic: the one of its item under Needs you. Null when
+ *  no server is known, or no item names the topic. */
+export async function askingChat(run: RunOrca, bot: string, numbers: number[]): Promise<string | null> {
+  if (!found) return null
+  const answer = await result(run, ['bot', 'item', 'list', '--bot', bot, '--status', 'needs_you', '--environment', found.server.id])
+  const items: Item[] = Array.isArray(answer?.items) ? answer.items : []
+  const known = new Set(numbers)
+  const names = (i: Item) => topicIn([i.title, i.question?.text, ...(i.links ?? []).flatMap((l) => [l.title, l.ref]), i.doneMeans], known) !== null
+  return items.find((i) => i.question && names(i))?.chat?.id ?? null
+}
+
+/** Puts a chat of a bot in front, in its home. */
+export async function showChat(run: RunOrca, bot: string, chat: string): Promise<void> {
+  if (found) await result(run, ['bot', 'chats', 'open', chat, '--bot', bot, '--focus', '--environment', found.server.id])
 }
 
 /** Reads the squad's server: the one that answered last time, else the paired server, or this

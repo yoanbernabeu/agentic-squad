@@ -1,11 +1,14 @@
 // Draws the building in pixels, on a canvas: a robot per bot at its desk, a folder per topic, and
 // what moves between two answers (a folder in the lift, the truck when a version ships). It only
 // shows a Scene (src/scene.ts) and says which floor was pressed; every text is in real buttons over
-// the drawing. It stops with the page: Orca closes a hidden panel, and nothing is drawn off screen.
+// the drawing. An open floor splits the building in two: its details (`drawer`) stand in the gap. It stops with the page: Orca closes a hidden panel, and nothing is drawn off screen.
 import type { Crew } from './live'
 import { GATE_FLOOR, HOME, MACHINES, type Floor, type Scene } from './scene'
 
-const W = 190
+/** The building, the truck beside it: the least the drawing needs. A wider panel shows more city. */
+const MIN_W = 190
+/** The middle of the building, in its own pixels. */
+const MID = 82
 const H = 318
 const TOP = 46
 const FH = 34
@@ -43,7 +46,19 @@ const modeIn = (f: Floor, k: Crew): Mode => {
 
 export class Stage {
   readonly root: HTMLElement
+  /** Where the details of the open floor go: src/view.ts writes them. */
+  readonly drawer: HTMLElement
   private g: CanvasRenderingContext2D
+  /** The whole drawing, off screen; `parts` show it above and below the open floor. */
+  private world: HTMLCanvasElement
+  private parts: { box: HTMLElement; view: HTMLCanvasElement }[] = []
+  /** One row of the drawing, stretched behind the details. */
+  private gap: HTMLCanvasElement
+  private W = MIN_W
+  private scale = 2
+  /** Where the building starts. */
+  private ox = 0
+  private opened: string | null = null
   private buttons: HTMLButtonElement[] = []
   private scene: Scene | null = null
   private actors: Record<Crew, Actor>
@@ -63,18 +78,33 @@ export class Stage {
     this.still = win.matchMedia('(prefers-reduced-motion: reduce)').matches
     this.root = doc.createElement('div')
     this.root.className = 'stage'
-    const canvas = doc.createElement('canvas')
-    canvas.width = W
-    canvas.height = H
-    canvas.setAttribute('aria-hidden', 'true')
-    this.g = canvas.getContext('2d') as CanvasRenderingContext2D
-    this.root.append(canvas)
+    const canvas = () => {
+      const c = doc.createElement('canvas')
+      c.setAttribute('aria-hidden', 'true')
+      return c
+    }
+    this.world = canvas()
+    this.g = this.world.getContext('2d') as CanvasRenderingContext2D
+    for (let i = 0; i < 2; i++) {
+      const box = doc.createElement('div')
+      box.className = 'part'
+      const view = canvas()
+      box.append(view)
+      this.parts.push({ box, view })
+    }
+    const split = doc.createElement('div')
+    split.className = 'split'
+    this.gap = canvas()
+    this.gap.className = 'gap'
+    this.drawer = doc.createElement('div')
+    this.drawer.className = 'drawer'
+    split.append(this.gap, this.drawer)
+    this.root.append(this.parts[0].box, split, this.parts[1].box)
+    new ResizeObserver(() => this.layout()).observe(this.root)
     for (let f = -1; f < FLOORS; f++) {
       const b = doc.createElement('button')
       b.type = 'button'
       b.className = 'floor'
-      b.style.top = `${((f < 0 ? 3 : TOP + FH * f) / H) * 100}%`
-      b.style.height = `${((f < 0 ? TOP - 8 : FH - 3) / H) * 100}%`
       for (const c of ['floor-name', 'floor-say']) {
         const s = doc.createElement('span')
         s.className = c
@@ -82,16 +112,17 @@ export class Stage {
       }
       b.addEventListener('click', () => onFloor(this.floorAt(f)?.id ?? ''))
       this.buttons.push(b)
-      this.root.append(b)
+      this.parts[0].box.append(b)
     }
     this.actors = Object.fromEntries(
       (Object.keys(LOOK) as Crew[]).map((k, i) => [k, { k, x: LOOK[k].x, y: feet(HOME[k]), floor: HOME[k], mode: 'sleep', ph: i * 13 }])
     ) as Record<Crew, Actor>
     const loop = (now: number) => {
-      if (this.root.isConnected && now - this.at >= FRAME_MS) {
+      if (now - this.at >= FRAME_MS) {
         this.at = now
         this.tick()
-        this.draw()
+        if (this.root.isConnected) this.draw()
+        this.faces()
       }
       win.requestAnimationFrame(loop)
     }
@@ -102,8 +133,52 @@ export class Stage {
     return f < 0 ? this.scene?.roof : this.scene?.floors[f]
   }
 
-  /** Shows a scene; what changed place since the last one travels there. */
-  show(scene: Scene, selected: string): void {
+  /** Where the drawing is cut: under the open floor, or nowhere. */
+  private cut(): number {
+    if (!this.scene || this.opened === null) return H
+    if (this.opened === this.scene.roof.id) return TOP - 5
+    const f = this.scene.floors.findIndex((x) => x.id === this.opened)
+    return f < 0 || f === FLOORS - 1 ? H : TOP + FH * (f + 1)
+  }
+
+  /** Sizes the drawing to the panel, and puts each part and each floor's button in its place. */
+  private layout(): void {
+    const width = this.root.clientWidth
+    if (!width) return
+    this.scale = width >= 475 ? 2.5 : width >= 380 ? 2 : width / MIN_W
+    this.W = Math.ceil(width / this.scale)
+    this.ox = Math.max(0, Math.min(Math.round(this.W / 2) - MID, this.W - MIN_W))
+    this.world.width = this.gap.width = this.W
+    this.world.height = H
+    this.gap.height = 1
+    const cut = this.cut()
+    this.parts.forEach(({ box, view }, i) => {
+      const h = i === 0 ? cut : H - cut
+      box.hidden = h === 0
+      view.width = this.W
+      view.height = Math.max(1, h)
+      view.style.width = `${this.W * this.scale}px`
+      view.style.height = `${h * this.scale}px`
+    })
+    const active = this.buttons.find((b) => b === b.ownerDocument.activeElement)
+    this.buttons.forEach((b, i) => {
+      const f = i - 1
+      const y = f < 0 ? 3 : TOP + FH * f
+      const low = y >= cut
+      const box = this.parts[low ? 1 : 0].box
+      if (b.parentElement !== box) box.append(b)
+      b.style.top = `${(low ? y - cut : y) * this.scale}px`
+      b.style.height = `${(f < 0 ? TOP - 8 : FH - 3) * this.scale}px`
+      b.style.left = `${(this.ox + 26) * this.scale}px`
+      b.style.width = `${130 * this.scale}px`
+    })
+    // Tab goes through the floors from the top, in whichever part they are.
+    active?.focus({ preventScroll: true })
+    if (this.scene) this.draw()
+  }
+
+  /** Shows a scene; what changed place since the last one travels there. `selected`: the open floor. */
+  show(scene: Scene, selected: string | null): void {
     const before = this.scene
     this.scene = scene
     this.buttons.forEach((b, i) => {
@@ -111,9 +186,20 @@ export class Stage {
       b.children[0].textContent = f.title
       b.children[1].textContent = f.say
       b.children[1].className = `floor-say ${f.tone}`
-      b.setAttribute('aria-pressed', String(f.id === selected))
+      b.setAttribute('aria-expanded', String(f.id === selected))
       b.setAttribute('aria-label', f.say ? `${f.title}: ${f.say}` : `${f.title}: quiet`)
     })
+    if (selected !== this.opened || !before) {
+      const opens = selected !== null && selected !== this.opened
+      this.opened = selected
+      this.root.classList.toggle('open', selected !== null)
+      this.layout()
+      if (opens) {
+        this.drawer.classList.remove('opening')
+        void this.drawer.offsetHeight
+        this.drawer.classList.add('opening')
+      }
+    }
     if (!before || this.still) {
       this.trips = []
       this.settle()
@@ -132,6 +218,11 @@ export class Stage {
     const seen = new Set(before.shipped.map((s) => s.topic))
     if (scene.shipped.some((s) => !seen.has(s.topic))) this.party++
     if (!this.script) this.settle()
+  }
+
+  /** Puts the keyboard back on a floor. */
+  focus(id: string): void {
+    this.buttons.find((_, i) => this.floorAt(i - 1)?.id === id)?.focus({ preventScroll: true })
   }
 
   /** Every robot as the scene says, where it stands now. */
@@ -195,9 +286,9 @@ export class Stage {
     for (let i = 0; i < 70; i++)
       this.specks.push({ x: 150 + Math.random() * 20, y: 262, vx: (Math.random() - 0.7) * 3.2, vy: -Math.random() * 7 - 1, c: colours[i % 5] })
     for (const a of Object.values(this.actors)) if (a.mode === 'sleep' || a.mode === 'idle') a.mode = 'joy'
-    yield* this.glide(() => this.truck, (v) => (this.truck = v), W + 10, 1.4)
+    yield* this.glide(() => this.truck, (v) => (this.truck = v), this.W - this.ox + 10, 1.4)
     for (let i = 0; i < 25; i++) yield
-    this.truck = -30 + W + 30
+    this.truck = this.W - this.ox
     yield* this.glide(() => this.truck, (v) => (this.truck = v), 163, 1.4)
   }
 
@@ -231,7 +322,45 @@ export class Stage {
 
   private r(x: number, y: number, w: number, h: number, c: string): void {
     this.g.fillStyle = c
-    this.g.fillRect(Math.round(x), Math.round(y), w, h)
+    this.g.fillRect(Math.round(x) + this.ox, Math.round(y), w, h)
+  }
+
+  /** The bots drawn alone, big, beside what they do: every `<canvas data-face>` of the page. */
+  private faces(): void {
+    const { g, ox } = this
+    this.ox = 0
+    for (const c of this.root.ownerDocument.querySelectorAll<HTMLCanvasElement>('canvas[data-face]')) {
+      const k = c.dataset.face as Crew
+      if (!LOOK[k]) continue
+      this.g = c.getContext('2d') as CanvasRenderingContext2D
+      this.g.clearRect(0, 0, c.width, c.height)
+      this.robot({ k, x: 12, y: c.height - 1, floor: 0, mode: (c.dataset.mode ?? 'idle') as Mode, ph: this.actors[k].ph })
+    }
+    this.g = g
+    this.ox = ox
+  }
+
+  /** The city around: as wide as the panel. */
+  private backdrop(): void {
+    const { W, t, g } = this
+    const B = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h) }
+    const ground = TOP + FH * MACHINES
+    B(0, 0, W, H, '#141a33'); B(0, 60, W, 130, '#1d2547'); B(0, 190, W, 95, '#33305a'); B(0, 250, W, 35, '#5a3f5e')
+    const cut = this.cut() - 1
+    for (let i = 0; i < W / 7; i++) if ((i * 29) % 150 !== cut && (t + i * 9) % 70 > 6) B((i * 53) % W, (i * 29) % 150, 1, 1, '#8e9ad0')
+    const m = W - 28
+    B(m + 6, 10, 6, 14, '#f6e7b8'); B(m + 4, 11, 10, 12, '#f6e7b8'); B(m + 2, 13, 14, 8, '#f6e7b8'); B(m + 6, 13, 3, 2, '#dcc98f'); B(m + 10, 18, 2, 2, '#dcc98f')
+    for (const [far, c] of [[1, '#2b2850'], [0, '#241f3c']] as const)
+      for (let i = 0, x = far ? -6 : 3; x < W; i++) {
+        const w = 13 + ((i * 7 + far * 5) % 11), h = far ? 62 + ((i * 37) % 58) : 22 + ((i * 23) % 40)
+        B(x, ground - h, w, h, c)
+        for (let k = 0; k < h / 9 - 1; k++) for (let n = 0; n < 2; n++) if ((i * 5 + k * 3 + n * 7 + far) % 4 === 0) B(x + 3 + n * 6, ground - h + 4 + k * 9, 2, 3, far ? '#6b5a72' : '#f0b445')
+        x += w + (far ? 3 : 7 + ((i * 11) % 9))
+      }
+    B(0, ground, W, H, '#2b1d1a')
+    for (let i = 0; i < W / 5; i++) B((i * 37) % W, ground + 6 + ((i * 7) % 28), 2, 1, '#4a322b')
+    B(0, ground - 1, W, 4, '#59556a')
+    for (let x = 2; x < W; x += 8) B(x, ground + 1, 4, 1, '#d9cdb0')
   }
 
   private hat(k: Crew, x: number, y: number): void {
@@ -355,19 +484,11 @@ export class Stage {
     const R = this.r.bind(this)
     const t = this.t
     const ground = TOP + FH * MACHINES
-    R(0, 0, W, H, '#141a33'); R(0, 60, W, 130, '#1d2547'); R(0, 190, W, 95, '#33305a'); R(0, 250, W, 35, '#5a3f5e')
-    for (let i = 0; i < 26; i++) if ((t + i * 9) % 70 > 6) R((i * 53) % W, (i * 29) % 150, 1, 1, '#8e9ad0')
-    R(168, 10, 6, 14, '#f6e7b8'); R(166, 11, 10, 12, '#f6e7b8'); R(164, 13, 14, 8, '#f6e7b8'); R(168, 13, 3, 2, '#dcc98f'); R(172, 18, 2, 2, '#dcc98f')
-    R(172, 236, 18, 48, '#241f3c'); R(176, 242, 3, 3, '#f0b445'); R(183, 252, 3, 3, '#f0b445')
+    this.backdrop()
     R(4, TOP - 3, 156, 4, '#7b4a33'); R(6, TOP - 5, 152, 2, '#9a6144')
     R(140, TOP - 21, 1, 16, '#8b8fa8'); R(136, TOP - 21, 9, 1, '#8b8fa8'); R(138, TOP - 17, 5, 1, '#8b8fa8')
     if ((t >> 3) % 3 === 0) R(140, TOP - 23, 1, 2, '#ff5a4d')
     R(116, TOP - 17, 9, 3, '#c9a45a'); R(124, TOP - 19, 5, 4, '#e3c27c'); R(118, TOP - 14, 1, 9, '#5d3a20'); R(115, TOP - 9, 1, 4, '#5d3a20'); R(121, TOP - 9, 1, 4, '#5d3a20')
-    R(0, ground, W, H, '#2b1d1a')
-    for (let i = 0; i < 22; i++) R(162 + ((i * 17) % 28), ground + 5 + ((i * 7) % 30), 2, 1, '#4a322b')
-    R(160, ground - 1, 30, 4, '#59556a')
-    for (let i = 0; i < 4; i++) R(162 + i * 8, ground + 1, 4, 1, '#d9cdb0')
-
     const crew = Object.values(this.actors)
     s.floors.forEach((f, i) => {
       const y = TOP + FH * i
@@ -407,6 +528,11 @@ export class Stage {
     })
     if (this.moving) this.folder(this.moving.x, this.moving.y, this.moving.red)
     for (const p of this.specks) R(p.x, p.y, 2, 2, p.c)
+    const cut = this.cut()
+    this.parts.forEach(({ box, view }, i) => {
+      if (!box.hidden) view.getContext('2d')?.drawImage(this.world, 0, i === 0 ? 0 : -cut)
+    })
+    if (this.opened !== null) this.gap.getContext('2d')?.drawImage(this.world, 0, 1 - cut)
   }
 
   /** The bot of a floor that has two topics in hand at once: drawn twice. */

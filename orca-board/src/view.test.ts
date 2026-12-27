@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { answer, issue, labeled, NOW } from './fixtures'
-import { DEFAULT_UI, duration, render } from './view'
+import { DEFAULT_UI, duration, floorPanel, render } from './view'
 import { buildScene } from './scene'
 
 const ok = (topics: Parameters<typeof answer>[0]) => ({
@@ -351,7 +351,7 @@ test('the web page has neither the building nor the answers', () => {
 test('the building keeps what waits for the owner on top, once', () => {
   const board = twoTopics()
   const ui = { ...DEFAULT_UI, view: 'building' as const, floor: null }
-  const html = render(board, NOW, '', ui, buildScene(board, null, NOW), { state: 'none', reason: '<timed out>' })
+  const html = render(board, NOW, '', ui, { state: 'none', reason: '<timed out>' })
   assert.ok(html.indexOf('data-answer="9"') > 0 && html.indexOf('data-answer="9"') < html.indexOf('data-stage'))
   assert.equal(html.split('data-answer="9"').length, 2)
   assert.ok(html.includes('No live activity: &lt;timed out&gt;'))
@@ -371,4 +371,16 @@ test('shows the question as text, and a No-go only after a second press', () => 
   assert.ok(!html.includes('<img src=x') && !html.includes('href="javascript') && !html.includes('href="https://evil') && !html.includes('&lt;!--'))
   assert.ok(html.includes('data-decide="go"') && !html.includes('data-decide="no-go"'))
   assert.ok(at('no-go').includes('data-decide="no-go"') && !at('no-go').includes('data-decide="go"'))
+})
+
+test('an open floor shows its bots, then its topics; a closed one shows nothing', () => {
+  const board = twoTopics()
+  const scene = buildScene(board, null, NOW)
+  const live = { state: 'ok' as const, server: 's', jobs: [], last: { dev: { text: '<b>done</b>', at: NOW } } }
+  const open = (floor: string | null) => floorPanel(board, scene, live, NOW, { ...DEFAULT_UI, view: 'building', floor })
+  assert.equal(open(null), '')
+  const dev = open('dev')
+  assert.ok(dev.includes('data-face="dev"') && dev.includes('writes the code of #3') && dev.includes('&lt;b&gt;done') && dev.includes('>Issue #3<'))
+  const gate = open('gate')
+  assert.ok(gate.includes('data-goto="9"') && !gate.includes('Issue #9'))
 })

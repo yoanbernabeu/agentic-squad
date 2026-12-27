@@ -3,15 +3,15 @@ import { crewOf, forgetServer, readLive, readRows, topicIn, type PsRow } from '.
 
 const known = new Set([12, 35])
 const rows: PsRow[] = [
-  { bot: 'spec', repo: 'spec', agents: [{ state: 'working', stateStartedAt: 100, updatedAt: 150, taskTitle: null }] },
-  { bot: 'spec', repo: 'shop', branch: 'spec/issue-12', agents: [{ state: 'working', stateStartedAt: 120, updatedAt: 160, toolName: 'Bash', lastAssistantMessage: '**Reading** the\n[code](https://x.y/z)' }] },
+  { bot: 'spec', repo: 'spec', workspaceKind: 'folder-workspace', path: '/b/spec', agents: [{ orcaSessionId: 'run', state: 'working', stateStartedAt: 100, updatedAt: 150, taskTitle: null }] },
+  { bot: 'spec', repo: 'shop', path: '/w/spec-12', branch: 'spec/issue-12', agents: [{ state: 'working', stateStartedAt: 120, updatedAt: 160, toolName: 'Bash', lastAssistantMessage: '**Reading** the\n[code](https://x.y/z)' }] },
   { bot: 'dev', repo: 'shop', agents: [{ state: 'done', updatedAt: 90, lastAssistantMessage: 'Pushed.' }] },
   { bot: 'someone-else', agents: [{ state: 'working', updatedAt: 1 }] }
 ]
 
 test('counts a run and its worker as one job, on the topic they name', () => {
   const { jobs, last } = readRows(rows, known)
-  assert.deepEqual(jobs, [{ bot: 'spec', topic: 12, since: 120, tool: 'Bash' }])
+  assert.deepEqual(jobs, [{ bot: 'spec', topic: 12, since: 120, tool: 'Bash', at: { path: '/w/spec-12', chat: null } }])
   assert.deepEqual([last.spec?.text, last.dev?.text], ['Reading the code', 'Pushed.'])
 })
 

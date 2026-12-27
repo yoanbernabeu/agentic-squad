@@ -3,7 +3,7 @@
 import { STATIONS, type Board, type Card } from './board'
 import type { Crew, LiveAnswer } from './live'
 
-export type Job = { bot: Crew; topic: number | null; since: number | null; tool: string | null }
+export type Job = { bot: Crew; topic: number | null; since: number | null; tool: string | null; /** The server sees its agent. */ live?: boolean }
 export type Floor = {
   id: string
   title: string
@@ -103,6 +103,7 @@ export function buildScene(board: Board, live: LiveAnswer | null, now: number): 
       if (known) {
         known.since = j.since
         known.tool = j.tool
+        known.live = true
         continue
       }
       if (j.topic === null && mine.length) continue
@@ -113,7 +114,7 @@ export function buildScene(board: Board, live: LiveAnswer | null, now: number): 
       if (floor.asks.some((a) => a.topic === j.topic)) continue
       floor.queue = floor.queue.filter((n) => n !== j.topic)
       floor.wrong = floor.wrong.filter((n) => n !== j.topic)
-      floor.jobs.push({ ...j })
+      floor.jobs.push({ bot: j.bot, topic: j.topic, since: j.since, tool: j.tool, live: true })
     }
   }
 
