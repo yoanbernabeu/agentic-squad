@@ -42,7 +42,9 @@ At a checkpoint, it looks at where the topic stands:
   With `planned_protected_changes` on, a guard that is red only for the files you
   pushed as planned counts as green: the question names them.
 
-When it asks, it names the rule that applies and the decision expected, in one sentence.
+When it asks, it names the rule that applies and the decision expected. In Orca, the question holds
+[what you need to decide](../how-it-works.md#where-you-come-in): what changes, the risk, what was
+checked and what each answer does.
 
 When you decide:
 

@@ -51,6 +51,7 @@
     **No new automated test:** no test will be written for this topic. Dev, then review, check each criterion like this instead:
     ```
   - **If `human:go`:** the topic goes straight to dev, without a new test.
+  - In Orca, **Checked** says that no test will be written, then holds the same printed lines, as they are, commands included.
   - It keeps the marker `<!-- factory:next=factory:ready-for-tests -->`, followed by the line `<!-- factory:no-tests-ask blob=<B> -->`, `<B>` copied from what the command printed. Only the relay (Input 2), once it has checked the spec again, turns that label into `factory:ready-for-dev`.
 - It exits 1: I run it once more. On a second exit 1, I remove only the lock, with `{{squad_home}}/bin/squad forge issue-labels -R {{repo}} <n> --remove factory:in-progress`, say so in Orca with the message, and end the run.
 
@@ -76,7 +77,7 @@ Nothing stands in for that Go: not a Go at intake, on the split plan of a piece,
   ```
   **No new automated test:** no test will be written for this topic. Dev, then review, check each criterion like this instead:
   ```
-  It ends with `<!-- factory:next=factory:ready-for-dev -->`, then the line `<!-- factory:no-tests-ask blob=<B> -->`, `<B>` copied from what the command printed. Then protocol step 5, and the same question in Orca.
+  It ends with `<!-- factory:next=factory:ready-for-dev -->`, then the line `<!-- factory:no-tests-ask blob=<B> -->`, `<B>` copied from what the command printed. Then protocol step 5, and the same question in Orca, where **Checked** says that no test will be written, then holds the same printed lines, as they are, commands included.
 - Exit 5: change nothing, and go to "A declared check that cannot be run" below, with the reasons it printed.
 - Exit 1: run it once more. On a second exit 1, remove only the lock, with `{{squad_home}}/bin/squad forge issue-labels -R {{repo}} <n> --remove factory:in-progress`, say so in Orca with the message, and end the run.
 === skip_dev_step
