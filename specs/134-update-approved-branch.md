@@ -76,6 +76,16 @@ recorded forge answers, a fake clock.
     `HISTORY`, in any case and any folder, has in that tree a content that differs from both parents' (a file
     absent from a parent differs from it).
 - **`<k>`** is the number of commits from `H` back to the first covered commit, following first parents.
+- A **printed path** is the path as git stores it (read with `-z`, so git quotes nothing and `core.quotePath` plays
+  no part), passed once through `shown` of `internal/forge/protected.go`, the rule `cr-protected` already uses:
+  - a character that Go's `unicode.IsPrint` accepts stays as it is: this includes a double quote, a backslash, a
+    space and a printable non-ASCII character such as `é`;
+  - any other character becomes its Go escape in ASCII: a newline is `\n`, a tab `\t`, a no-break space `\u00a0`;
+  - a byte that is not valid UTF-8 becomes `\ufffd`;
+  - no quotes are put around the path.
+
+  So a backslash in a name looks like the start of an escape. This is accepted: a person reads the line, and no
+  command reads the path back.
 
 ### The command
 
@@ -98,8 +108,14 @@ recorded forge answers, a fake clock.
    Given a conflict in a test file, one in `CHANGELOG.md` only, a modify/delete conflict, or a binary one,
    When `cr-update` runs,
    Then nothing is pushed, it exits 5, stdout is `back <H> <M> <k>`, and stderr is
-   `forge: cr-update: refused: main conflicts with the branch in <files>`, the paths sorted and separated by
-   `, `, each on one line whatever its characters.
+   `forge: cr-update: refused: main conflicts with the branch in <files>`, the printed paths separated by
+   `, `, sorted by the bytes of the path before it is escaped. The whole message is one line. For a conflict in one
+   file, named `a`, a newline, `b.txt` in the first case and `café.txt` in the second, stderr is exactly:
+
+   ```text
+   forge: cr-update: refused: main conflicts with the branch in a\nb.txt
+   forge: cr-update: refused: main conflicts with the branch in café.txt
+   ```
 
 4. **The Go carries over only through carried merges.**
    Given a chain of first parents from `H` to a covered commit,
@@ -114,7 +130,19 @@ recorded forge answers, a fake clock.
    - a merge of a branch that is not in `main`'s history;
    - a merge whose first parent is `main` and the second the branch;
    - an octopus merge;
-   - a branch rewritten so that no covered commit is in it.
+   - a branch rewritten so that no covered commit is in it (the three cases below).
+
+   The walk starts at `H`, follows first parents, and stops at the first commit that is covered (the command goes on)
+   or that is neither covered nor a carried merge (the bad commit). It cannot run out of commits: a root commit has no
+   parent, so it is never a carried merge, and a root that is not covered is itself the bad commit. No other text is
+   needed. For a rewritten branch, the result is always exit 5, `back <H> <M> 0` and the stderr line above, with this
+   commit named first:
+
+   | Rewritten branch, with no covered commit | Commit named |
+   |---|---|
+   | `H` is an ordinary commit | `H` |
+   | every commit from `H` is a carried merge, down to the root | the root |
+   | `H` is itself the root | `H`, so the line holds the same 7 characters twice |
 
    And a `factory:release-go` or `factory:release-holds` line in an untrusted comment, or a `release-holds` line
    with another `approved=`, covers nothing. When the trusted comments cannot be read, the exit code is 1.
@@ -125,6 +153,7 @@ recorded forge answers, a fake clock.
    When `cr-update` runs,
    Then it pushes nothing, exits 5 with `back <H> <M> <k>`, and stderr is
    `forge: cr-update: refused: merging main combines two versions of CHANGELOG.md: check where the entry lands`.
+   The file is a printed path; several are sorted and separated as in criterion 3.
    The same holds for `docs/changes.md`. When only the topic, or only `main`, changed the file, the merge is
    pushed.
 
@@ -384,8 +413,8 @@ Lines outside the tests lane, added and removed, counted per file:
   - a clean merge can still be wrong in meaning. Only CI checks the new commit; commands declared under
     "No new automated test" (#123) are not run again on it.
 - **security**: no new permission or secret. The verb pushes with the account the bots already use. Branch names,
-  paths and comments are data: names are checked by git first, paths are printed escaped, and markers count only in
-  trusted comments.
+  paths and comments are data: names are checked by git first, a path is printed on one line by the rule of
+  "printed path" (see Terms), and markers count only in trusted comments.
 - **user-data**: does not apply, no stored format changes. The deleted text stays in git.
 - **untrusted-instructions**: applies to the issue, for its link to another repo. That link was not opened, and
   nothing here comes from it. Yoan's Go covers the rule.
