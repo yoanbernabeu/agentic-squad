@@ -4,7 +4,13 @@
 > any Orca or kit release, its look and data will change, and it is not part of the install. Use
 > it to try the idea, not to rely on it.
 
-An Orca panel that answers two questions at a glance, without leaving Orca:
+An Orca panel that shows the squad without leaving Orca, in two views.
+
+**Building**: a pixel-art building, a floor per step, each bot at its desk. Press a floor to see what
+its bots do and their topics, and to open a bot, its work or its question in Orca. On GitHub, you can
+also answer Go or No-go there.
+
+**List**, the only view of the web board:
 
 - **Waiting for you**: the topics the squad stopped on, each with the bot that asked, the policy
   rule behind it and its question, and the issues no bot picks up, with buttons that bring them in.
@@ -17,8 +23,8 @@ An Orca panel that answers two questions at a glance, without leaving Orca:
   `factory:blocked` until what they wait for ships. Each shows, instead of the track of steps, a
   chip per topic it waits for with where that one stands now ("#45 Spec, at work", "#41 needs
   you"); no bot takes them meanwhile, so they are never flagged as stuck.
-- **Shipped this week**, folded at the end, open by itself when something shipped since your last
-  look.
+- **Shipped this week**, folded at the end. On the web, it opens by itself when something shipped
+  since your last look.
 
 A click on a topic shows its last step, where to answer and its links. Orca's status bar counts
 what waits for you, and a notification tells you when a topic starts waiting.
@@ -40,11 +46,19 @@ the project with the `glab` signed in on your computer (`glab auth login --hostn
 
 The panel (`src/panel.html`, drawn by `src/view.ts`) asks the plugin's worker (`src/worker.ts`).
 The worker reads the repo with **the GitHub CLI signed in on your computer** (`gh api graphql`), in
-one small query a minute, and turns the answer into the board (`src/board.ts`). It changes one
-thing, and only on a click: the label that brings an issue outside the squad in (`issues.bringIn`:
-the feedback label, or `factory:intake`), on an issue the board lists outside the squad only. It keeps in the plugin's storage where each topic
+one small query a minute, and turns the answer into the board (`src/board.ts`). It changes
+only labels, and only on a click: the one that brings an issue outside the squad in (`issues.bringIn`:
+the feedback label, or `factory:intake`), on an issue the board lists outside the squad only, and the
+owner's answer (`topic.decide`, `src/ask.ts`: `human:go` or `human:no-go`, GitHub only), on a topic that
+waits for them and while the question is still the one they read. It keeps in the plugin's storage where each topic
 stood at the last read (`trackMoves`), to mark what moved; the panel keeps there what you chose
 to see and when you last looked.
+
+What the bots do comes from the squad's paired Orca server (`src/live.ts`), with the `orca` command of
+your computer (`orca worktree ps --environment <server>`), every 12 seconds while the building is shown.
+`src/scene.ts` turns the board and these jobs into floors, and `src/stage.ts` draws them on canvases. The
+buttons that open a bot follow Orca's own link, `orca://bot/<id>`: a plugin's `workspace.open` does not
+reach a paired server.
 
 The worker runs on your computer, not on the squad's server: it does not use the bots' token.
 `gh` must be installed and signed in (`gh auth login`) with an account that can see the repo.
@@ -74,7 +88,8 @@ npx -p typescript@5 tsc -p . --noEmit # types, after `orca plugin types .`
 orca plugin shot local.squad-board --panel squad-board --width 420
 ```
 
-The look is Orca's own: its theme variables (light or dark), interface font, borders and radius,
-so the panel reads as part of Orca. Colour carries meaning only: amber for what waits for you, red
+The panel is in pixel art (`src/pixel.css`, over `src/panel.css`), with its own night colours in both
+themes. Its words keep the interface font: a pixel font is hard to read at these sizes. The web board
+uses `src/panel.css` alone, with Orca's theme variables. Colour carries meaning only: amber for what waits for you, red
 for what is wrong. The bots' avatars (`assets/bots/`) are made small from
 `squad/bots/<bot>/avatar.png`.
