@@ -1,4 +1,4 @@
-/* The panel in Orca, all in pixels: over src/panel.css, which the web board uses alone. Its own night
+/* The squad board in pixels, in Orca and on the web: over src/panel.css. Its own night
    colours, in both themes: the page is one drawing, the sky, the building, the ground.
    The drawing is in pixels, the words are not: a pixel font is hard to read at these sizes. */
 

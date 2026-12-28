@@ -124,6 +124,11 @@ func BoardWeb(s *Sys, kit string, args []string) int {
 		}
 	}
 
+	prefixEnv := "" // the bots of this squad, among all those of the server's Orca
+	if prefix != "" {
+		prefixEnv = "Environment=BOARD_BOT_PREFIX=" + prefix + "\n"
+	}
+
 	node, npx := s.lookPath("node"), s.lookPath("npx")
 	if node == "" || npx == "" {
 		fmt.Fprintln(s.Stderr, "board-web.sh: Node.js and npx are needed on the server (run bootstrap.sh with NODE_MAJOR=24)")
@@ -202,7 +207,7 @@ func BoardWeb(s *Sys, kit string, args []string) int {
 		fmt.Fprintln(s.Stderr, "board-web.sh: the build failed; the board in place, if any, is unchanged")
 		return 4
 	}
-	for _, f := range []string{"web/index.html", "web/app.webmanifest", "src/panel.css"} {
+	for _, f := range []string{"web/index.html", "web/app.webmanifest", "src/panel.css", "src/pixel.css"} {
 		if err := copyFile(src+"/"+f, nw+"/board/"+filepath.Base(f)); err != nil {
 			fmt.Fprintf(s.Stderr, "cp: %s\n", err)
 			return 1
@@ -255,7 +260,7 @@ RestartSec=10
 
 [Install]
 WantedBy=default.target
-`, repo, host, port, web, node, forgeEnv)
+`, repo, host, port, web, node, forgeEnv+prefixEnv)
 	if err := os.WriteFile(units+"/"+unit+".service", []byte(service), 0o666); err != nil {
 		fmt.Fprintf(s.Stderr, "board-web.sh: %s\n", err)
 		return 1

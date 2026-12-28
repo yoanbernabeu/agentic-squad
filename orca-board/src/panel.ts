@@ -5,9 +5,9 @@
 import type { BoardAnswer } from './protocol'
 import type { Decision } from './ask'
 import type { Crew, LiveAnswer } from './live'
-import { buildScene } from './scene'
+import { pageOn } from './page'
 import { Stage } from './stage'
-import { DEFAULT_UI, floorPanel, openableUrl, render, type Ui } from './view'
+import { DEFAULT_UI, openableUrl, type Ui } from './view'
 import { speak, t, type Language } from './words'
 
 const UI = 'ui'
@@ -26,9 +26,7 @@ let live: LiveAnswer | null = null
 const LIVE_MS = 12_000
 /** The building: one for the whole visit, put back in each new page. It also draws the bots alone. */
 const stage = new Stage(document, (floor) => openFloor(ui.floor === floor ? null : floor))
-/** What the page and the open floor show now: written again only when it changes. */
-let page = ''
-let room = ''
+const page = pageOn(root, stage)
 /** True while the person types a repo: a redraw would wipe the field. */
 let editing = false
 
@@ -45,35 +43,7 @@ function learn(to: Language): void {
 function draw(): void {
   if (answer?.state === 'ok') learn(answer.language ?? 'en')
   if (editing) return
-  const now = Date.now()
-  const html = render(answer, now, formError, ui, live)
-  if (html !== page) {
-    page = html
-    const inside = stage.root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
-    const scrolled = root.querySelector('.prose')?.scrollTop ?? 0
-    root.innerHTML = html
-    root.dataset.shows = answer?.state === 'ok' ? ui.view : 'list'
-    const prose = root.querySelector('.prose')
-    if (prose) prose.scrollTop = scrolled
-    root.querySelector('[data-stage]')?.replaceWith(stage.root)
-    inside?.focus({ preventScroll: true })
-  }
-  drawBuilding()
-}
-
-/** The building and its open floor, in place: the page around does not move. */
-function drawBuilding(): void {
-  if (answer?.state !== 'ok' || ui.view !== 'building') return
-  const now = Date.now()
-  const scene = buildScene(answer, live, now)
-  const html = floorPanel(answer, scene, live, now, ui)
-  if (html !== room) {
-    room = html
-    const had = stage.drawer.contains(document.activeElement) ? [...stage.drawer.querySelectorAll('button, a')].indexOf(document.activeElement as Element) : -1
-    stage.drawer.innerHTML = html
-    if (had >= 0) (stage.drawer.querySelectorAll('button, a')[had] as HTMLElement | undefined)?.focus({ preventScroll: true })
-  }
-  stage.show(scene, html ? (ui.floor ?? null) : null)
+  page.draw(answer, Date.now(), ui, live, formError)
 }
 
 /** Opens a floor, or closes the open one. */
@@ -94,7 +64,7 @@ async function look(): Promise<void> {
   }
   if (JSON.stringify(live) === before) return
   // While a question is open, only the building moves: nothing shifts under the owner's pointer.
-  if (ui.answering) drawBuilding()
+  if (ui.answering) page.building(answer, Date.now(), ui, live)
   else draw()
 }
 

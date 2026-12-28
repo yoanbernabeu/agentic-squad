@@ -45,6 +45,19 @@ type AskAnswer = {
 
 /** Anyone can comment on a public repository: only a member's comment is the squad's question. */
 const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR']
+/** The comment a topic waits on: the newest trusted one that asks, from the newest to the oldest.
+ *  Null when there is none; throws when the owner's answer was already relayed. The same on both
+ *  forges: each says whom it trusts. */
+export async function asking<C extends { body: string }>(newestFirst: C[], trusted: (c: C) => boolean | Promise<boolean>, number: number): Promise<C | null> {
+  for (const c of newestFirst) {
+    const relayed = /Decision relayed/i.test(heading(c.body))
+    if (!relayed && !/\*\*Question\s*:\*\*/.test(c.body)) continue
+    if (!(await trusted(c))) continue
+    if (relayed) throw refusal(t('#{n} was already answered in Orca: the squad is relaying it.', { n: number }))
+    return c
+  }
+  return null
+}
 const heading = (body: string) => body.trimStart().split('\n', 1)[0]
 export const refusal = (message: string) => Object.assign(new Error(message), { code: 'action_failed' })
 
@@ -56,14 +69,8 @@ export async function readQuestion(gh: Gh, repo: string, number: number): Promis
   const labels = issue.labels.nodes.map((l) => l.name)
   if (!labels.includes(NEEDS_HUMAN) || labels.includes('human:go') || labels.includes('human:no-go'))
     throw refusal(t('#{n} no longer waits for you: it was answered meanwhile.', { n: number }))
-  const trusted = issue.comments.nodes.filter((c) => TRUSTED.includes(c.authorAssociation))
-  for (let i = trusted.length - 1; i >= 0; i--) {
-    const c = trusted[i]
-    if (/Decision relayed/i.test(heading(c.body)))
-      throw refusal(t('#{n} was already answered in Orca: the squad is relaying it.', { n: number }))
-    if (!/\*\*Question\s*:\*\*/.test(c.body)) continue
-    return { number, title: issue.title, url: c.url, body: c.body, token: `${c.id}@${c.lastEditedAt ?? ''}` }
-  }
+  const c = await asking([...issue.comments.nodes].reverse(), (c) => TRUSTED.includes(c.authorAssociation), number)
+  if (c) return { number, title: issue.title, url: c.url, body: c.body, token: `${c.id}@${c.lastEditedAt ?? ''}` }
   throw refusal(t('The question of #{n} was not found in its last comments: answer in Orca or on GitHub.', { n: number }))
 }
 

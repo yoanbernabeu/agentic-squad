@@ -214,16 +214,21 @@ function heading(body: string): string | null {
   return first.startsWith('### ') ? first.slice(4).trim() : null
 }
 
+/** The policy rule a comment that asks names. */
+export function ruleOf(body: string): string | null {
+  const r = body.match(/\*\*R(?:ule|ègle)\s*:\*\*\s*([^·\n]+)/)
+  return r ? r[1].replace(/`/g, '').trim() : null
+}
+
 /** The question and rule of the last escalation (format in .factory/policy.yaml). */
 function escalation(comments: GhIssue['comments']['nodes']): Pick<Card, 'question' | 'rule' | 'askedAt'> {
   for (let i = comments.length - 1; i >= 0; i--) {
     const { body, url, lastEditedAt } = comments[i]
     const q = body.match(/\*\*Question\s*:\*\*\s*(.+?)\s*(?:·|\n|$)/)
     if (!q) continue
-    const r = body.match(/\*\*R(?:ule|ègle)\s*:\*\*\s*([^·\n]+)/)
     return {
       question: q[1].trim(),
-      rule: r ? r[1].replace(/`/g, '').trim() : null,
+      rule: ruleOf(body),
       ...(url && !lastEditedAt ? { askedAt: url } : {})
     }
   }

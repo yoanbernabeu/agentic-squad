@@ -1,7 +1,9 @@
 // Draws the building in pixels, on a canvas: a robot per bot at its desk, a folder per topic, and
 // what moves between two answers (a folder in the lift, the truck when a version ships). It only
 // shows a Scene (src/scene.ts) and says which floor was pressed; every text is in real buttons over
-// the drawing. An open floor splits the building in two: its details (`drawer`) stand in the gap. It stops with the page: Orca closes a hidden panel, and nothing is drawn off screen.
+// the drawing. An open floor splits the building in two: its details (`drawer`) stand in the gap. It draws from
+// `requestAnimationFrame` only, so it stops with the page: Orca closes a hidden panel, a browser stops
+// the frames of a hidden page, and nothing is drawn off screen.
 import type { Crew } from './live'
 import { t } from './words'
 import { GATE_FLOOR, HOME, MACHINES, type Floor, type Scene } from './scene'
@@ -72,6 +74,8 @@ export class Stage {
   private party = 0
   private t = 0
   private at = 0
+  /** The canvases must take their new size, and be drawn again, at the next frame. */
+  private resized = false
   private still: boolean
 
   constructor(private doc: Document, onFloor: (id: string) => void) {
@@ -119,12 +123,13 @@ export class Stage {
       (Object.keys(LOOK) as Crew[]).map((k, i) => [k, { k, x: LOOK[k].x, y: feet(HOME[k]), floor: HOME[k], mode: 'sleep', ph: i * 13 }])
     ) as Record<Crew, Actor>
     const loop = (now: number) => {
-      if (now - this.at >= FRAME_MS) {
+      const due = now - this.at >= FRAME_MS
+      if (due) {
         this.at = now
         this.tick()
-        if (this.root.isConnected) this.draw()
-        this.faces()
       }
+      if ((due || this.resized) && this.root.isConnected) this.draw()
+      if (due) this.faces()
       win.requestAnimationFrame(loop)
     }
     win.requestAnimationFrame(loop)
@@ -142,22 +147,18 @@ export class Stage {
     return f < 0 || f === FLOORS - 1 ? H : TOP + FH * (f + 1)
   }
 
-  /** Sizes the drawing to the panel, and puts each part and each floor's button in its place. */
+  /** Sizes the parts to the page, and puts each floor's button in its place. Setting the size of a
+   *  canvas wipes it: `resize` does it just before the next drawing. */
   private layout(): void {
     const width = this.root.clientWidth
     if (!width) return
     this.scale = width >= 475 ? 2.5 : width >= 380 ? 2 : width / MIN_W
     this.W = Math.ceil(width / this.scale)
     this.ox = Math.max(0, Math.min(Math.round(this.W / 2) - MID, this.W - MIN_W))
-    this.world.width = this.gap.width = this.W
-    this.world.height = H
-    this.gap.height = 1
     const cut = this.cut()
     this.parts.forEach(({ box, view }, i) => {
       const h = i === 0 ? cut : H - cut
       box.hidden = h === 0
-      view.width = this.W
-      view.height = Math.max(1, h)
       view.style.width = `${this.W * this.scale}px`
       view.style.height = `${h * this.scale}px`
     })
@@ -175,7 +176,19 @@ export class Stage {
     })
     // Tab goes through the floors from the top, in whichever part they are.
     active?.focus({ preventScroll: true })
-    if (this.scene) this.draw()
+    this.resized = true
+  }
+
+  private resize(): void {
+    this.resized = false
+    this.world.width = this.gap.width = this.W
+    this.world.height = H
+    this.gap.height = 1
+    const cut = this.cut()
+    this.parts.forEach(({ view }, i) => {
+      view.width = this.W
+      view.height = Math.max(1, i === 0 ? cut : H - cut)
+    })
   }
 
   /** Shows a scene; what changed place since the last one travels there. `selected`: the open floor. */
@@ -482,6 +495,7 @@ export class Stage {
   private draw(): void {
     const s = this.scene
     if (!s) return
+    if (this.resized) this.resize()
     const R = this.r.bind(this)
     const t = this.t
     const ground = TOP + FH * MACHINES

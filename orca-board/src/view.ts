@@ -1,5 +1,5 @@
-// Draws the board as HTML. Pure: the panel calls it on each answer and on each change of what the
-// person chose to see (`Ui`), the tests call it directly.
+// Draws the board as HTML. Pure: the panel and the web page call it on each answer and on each change
+// of what the person chose to see (`Ui`), the tests call it directly.
 // Everything that comes from the forge (titles, comments, labels) is escaped: it is data written by
 // anyone who can open an issue.
 //
@@ -9,7 +9,7 @@
 // owner, red only for what is wrong.
 import type { Question } from './ask'
 import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, type Shipped } from './board'
-import type { Crew, LiveAnswer } from './live'
+import type { Crew, LiveView } from './live'
 import type { BoardAnswer, Forge } from './protocol'
 import { DOES, HOME, short, type Job, type Scene } from './scene'
 import { t, type Word } from './words'
@@ -55,7 +55,7 @@ export type Ui = {
   bringError?: string
   /** Moves after this time are marked (the panel's previous visit, or "Mark as seen"). */
   seenAt: number
-  /** The building, or the list. Only Orca's panel has both: absent on the web, which is the list. */
+  /** The building, or the list, in pixels. Absent: the plain list, which neither page shows today. */
   view?: 'building' | 'list'
   /** The open floor: its details stand in the building, under it. */
   floor?: string | null
@@ -65,7 +65,15 @@ export type Ui = {
   went?: Went | null
   /** The questions as the bots ask them in Orca, in the owner's language, by topic. */
   asks?: Record<number, string>
+  /** On the web page only, which shows each question in full and sends no answer: what its server
+   *  read, by topic. A topic that is not there is still being read. */
+  questions?: Record<number, FullQuestion>
+  /** The topics whose text on the forge is unfolded there. */
+  folds?: number[]
 }
+/** A question the web board's server read in full, from a trusted comment (web/live.ts), or null when
+ *  it could not. `comment`: the text on the forge, when `text` is Orca's. */
+export type FullQuestion = { text: string; comment?: string; rule: string | null } | null
 export type Answering = {
   number: number
   step: 'reading' | 'ask' | 'no-go' | 'sending' | 'failed'
@@ -95,11 +103,12 @@ function moved(card: Card, ui: Ui): string {
 /** The one line under a topic's title: who has it, what is wrong, its PR, what changed. */
 function subline(card: Card, now: number, ui: Ui, step: string | null): string {
   const asks = card.bot ? t('{bot} asks you', { bot: card.bot }) : t('The squad asks you')
+  const rule = ui.questions ? ui.questions[card.number]?.rule : card.rule
   const who = card.decided
     ? t('You said {answer}, the gatekeeper relays it', { answer: card.decided === 'go' ? 'Go' : 'No-go' })
     : card.needsYou
-      ? card.rule
-        ? t('{asks}, rule {rule}', { asks, rule: esc(card.rule) })
+      ? rule
+        ? t('{asks}, rule {rule}', { asks, rule: esc(rule) })
         : asks
       : card.bot
         ? card.working
@@ -119,11 +128,12 @@ function subline(card: Card, now: number, ui: Ui, step: string | null): string {
   return parts.join(', ')
 }
 
-/** The details of an open topic: the question in full, the links, the last step. */
-function details(card: Card, forge?: Forge): string {
-  const where = card.needsYou
-    ? `<p>${t(card.bot ? 'Answer {bot} in Orca, under Needs you, or add {go} or {nogo} on the issue.' : 'Answer in Orca, under Needs you, or add {go} or {nogo} on the issue.', { bot: esc(card.bot), go: '<code>human:go</code>', nogo: '<code>human:no-go</code>' })}</p>`
-    : ''
+const whereToAnswer = (card: Card) =>
+  `<p>${t(card.bot ? 'Answer {bot} in Orca, under Needs you, or add {go} or {nogo} on the issue.' : 'Answer in Orca, under Needs you, or add {go} or {nogo} on the issue.', { bot: esc(card.bot), go: '<code>human:go</code>', nogo: '<code>human:no-go</code>' })}</p>`
+
+/** The details of an open topic: where to answer, the links, the last step. */
+function details(card: Card, ui: Ui, forge?: Forge): string {
+  const where = card.needsYou && !ui.questions ? whereToAnswer(card) : '' // the web page says it above
   const pr = card.pr
     ? `<span>${link(card.pr.url, `PR #${card.pr.number}`, forge)} <span class="diff">+${card.pr.additions} −${card.pr.deletions}</span></span>`
     : ''
@@ -150,7 +160,7 @@ const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck o
 const RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="track-ring"/><path d="M10 1a9 9 0 0 1 9 9a9 9 0 0 1-4.5 7.8" class="arc"/></svg>'
 /** Between two steps: the face of the bot that takes it next, faded, in a slow dotted ring. */
 const WAIT_RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="wait"/></svg>'
-/** A bot in pixels, moving as it does now: src/stage.ts draws it. Only in Orca's panel. */
+/** A bot in pixels, moving as it does now: src/stage.ts draws it. */
 const face = (bot: Crew, mode: string, big = false) =>
   `<canvas class="face${big ? ' big' : ''}" width="24" height="26" data-face="${bot}" data-mode="${mode}" aria-hidden="true"></canvas>`
 const MODES: Partial<Record<keyof typeof ICONS, string>> = { working: 'work', needs: 'joy', wrong: 'bad', queued: 'sleep' }
@@ -270,6 +280,20 @@ function answerTools(card: Card, ui: Ui, forge?: Forge): string {
   return `<div class="sheet">${text}${buttons}</div>`
 }
 
+/** Under a topic that waits for the owner, on the web page: the question in full, then where to
+ *  answer it. Never the one line of the board: nobody checked who wrote it. */
+function fullQuestion(card: Card, ui: Ui, forge?: Forge): string {
+  const at = forge ? 'GitLab' : 'GitHub'
+  const q = ui.questions?.[card.number]
+  const text =
+    q === undefined
+      ? `<p class="calm" role="status">${t('Reading the question…')}</p>`
+      : q === null
+        ? `<p class="error">${t('The question could not be read here. Read it on {forge}.', { forge: at })}</p>`
+        : `<div class="prose">${prose(q.text, forge)}</div>${q.comment === undefined ? '' : `<details class="on-forge" data-fold="${card.number}"${ui.folds?.includes(card.number) ? ' open' : ''}><summary>${t('The text on {forge}', { forge: at })}</summary><div class="prose">${prose(q.comment, forge)}</div></details>`}`
+  return `<div class="sheet">${text}<div class="hint">${whereToAnswer(card)}</div><p class="actions"><a class="btn quiet" href="${href(card.url, forge)}" data-external>${t('See on {forge}', { forge: at })}</a></p></div>`
+}
+
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
 function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: Forge): string {
   const open = ui.open.includes(card.number)
@@ -291,9 +315,9 @@ function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: For
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
   </button>
   <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
-  ${card.needsYou ? `<p class="question">${ui.view ? prose(question, forge) : esc(question)}</p>` : ''}
-  ${card.needsYou && ui.view ? answerTools(card, ui, forge) : ''}
-  ${open ? details(card, forge) : ''}
+  ${card.needsYou && !ui.questions ? `<p class="question">${ui.view ? prose(question, forge) : esc(question)}</p>` : ''}
+  ${card.needsYou && ui.view ? (ui.questions ? fullQuestion(card, ui, forge) : answerTools(card, ui, forge)) : ''}
+  ${open ? details(card, ui, forge) : ''}
 </li>`
 }
 
@@ -426,7 +450,7 @@ function doingNow(bot: Crew, j: Job, now: number): string {
 }
 
 /** What is inside an open floor: its bots, what each does and last said, then its topics. */
-export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, now: number, ui: Ui): string {
+export function floorPanel(board: Board, scene: Scene, live: LiveView | null, now: number, ui: Ui): string {
   const f = [...scene.floors, scene.roof].find((x) => x.id === ui.floor)
   if (!f) return ''
   const forge = (board as Board & { forge?: Forge }).forge
@@ -467,7 +491,7 @@ export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, 
 </section>`
 }
 
-/** What left the flow this week, folded. On the web it opens by itself when something shipped since the last look. */
+/** What left the flow this week, folded until it is opened. */
 function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge, pixel = false): string {
   if (items.length === 0) return ''
   return `<details class="focus shipped-week" data-shipped${open ? ' open' : ''}>
@@ -495,7 +519,7 @@ function repoForm(value = '', error = ''): string {
 }
 
 /** The whole panel for one answer of the worker. */
-export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, live: LiveAnswer | null = null): string {
+export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, live: LiveView | null = null): string {
   if (answer === null) return `<p class="quiet-text">${t('Loading…')}</p>`
 
   if (live?.state === 'ok' && live.asks) ui = { ...ui, asks: live.asks }
@@ -516,7 +540,7 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
 
   if (answer.state === 'error') {
     const why = `<p class="error" role="alert">${esc(answer.message)}</p>`
-    // No form here: the web board draws this page too, and takes the button away.
+    // The web page draws this too: web/page.ts takes the button and the form away.
     if (answer.forge) return `${head(t('Cannot read GitLab.'))}\n${why}\n${changeRepo()}`
     return `${head(t('Cannot read GitHub.'))}
 ${why}
@@ -536,17 +560,19 @@ ${repoForm(answer.repo, formError)}`
     movedCount > 0 ? ` <button type="button" class="link" data-seen>${t('{n} changed since your last look, mark as seen', { n: movedCount })}</button>` : ''
   }`
 
-  const shipped = shippedList(answer.shipped, now, ui.shippedOpen || (!ui.view && answer.shipped.some((s) => s.at > ui.seenAt)), answer.forge, Boolean(ui.view))
+  const shipped = shippedList(answer.shipped, now, ui.shippedOpen, answer.forge, Boolean(ui.view))
   const foot = `<p class="foot">${changeRepo()}<span>${ui.view === 'list' ? `${updated} ` : ''}${t('Experimental')}</span></p>`
   if (ui.view === 'building') {
-    // The panel puts the building (src/stage.ts) in the place of `data-stage`: the sky above, what
+    // src/page.ts puts the building (src/stage.ts) in the place of `data-stage`: the sky above, what
     // shipped in the ground below.
     const source =
       live === null
         ? t("Looking for the squad's server…")
         : live.state === 'ok'
-          ? t('Live from {server}. Press a floor to look inside.', { server: esc(live.server) })
-          : t('No live activity: {reason}. Showing what {forge} says.', { reason: esc(live.reason), forge: answer.forge ? 'GitLab' : 'GitHub' })
+          ? live.server === undefined
+            ? t("Live from the squad's server. Press a floor to look inside.")
+            : t('Live from {server}. Press a floor to look inside.', { server: esc(live.server) })
+          : t('No live activity: {reason}. Showing what {forge} says.', { reason: esc(live.reason ?? t("the squad's server did not answer")), forge: answer.forge ? 'GitLab' : 'GitHub' })
     return `<div class="sky">${bar}
 ${needsSection(answer, now, ui, answer.forge)}</div>
 <div data-stage></div>

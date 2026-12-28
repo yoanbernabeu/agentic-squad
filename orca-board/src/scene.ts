@@ -1,7 +1,7 @@
 // The board as a building: one floor per station, who works there, what waits there. Pure: it joins
 // what the forge says (src/board.ts) and what the server says (src/live.ts), for src/stage.ts to draw.
 import { STATIONS, type Board, type Card } from './board'
-import type { Crew, LiveAnswer } from './live'
+import type { Crew, LiveView } from './live'
 import { t, type Word } from './words'
 
 export type Job = { bot: Crew; topic: number | null; since: number | null; tool: string | null; /** The server sees its agent. */ live?: boolean }
@@ -75,7 +75,7 @@ function bubble(f: Floor, now: number): Pick<Floor, 'say' | 'tone'> {
   return { say: '', tone: 'plain' }
 }
 
-export function buildScene(board: Board, live: LiveAnswer | null, now: number): Scene {
+export function buildScene(board: Board, live: LiveView | null, now: number): Scene {
   const empty = (id: string, title: string): Floor => ({ id, title, jobs: [], queue: [], held: [], asks: [], wrong: [], say: '', tone: 'plain' })
   const floors = [...board.stations.map((s) => empty(s.id, t(s.title as Word))), empty('machines', t('Machine room'))]
   const roof = empty('roof', t('Feedback'))

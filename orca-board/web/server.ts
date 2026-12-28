@@ -1,15 +1,19 @@
 // The squad board on the web: the plugin's board, served read-only over HTTP to the tailnet only,
 // pushed live with server-sent events. Runs on the squad's server (squad/board-web.sh installs
 // it) and reads GitHub with the `gh` signed in there, like the plugin's worker on a computer, or a
-// GitLab project with its `glab` (web/gitlab.ts).
+// GitLab project with its `glab` (web/gitlab.ts). While a page is open, it also reads what the bots do
+// and ask, from the Orca of this server (web/live.ts).
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { join, normalize } from 'node:path'
 import { buildBoard, trackMoves, type Board, type GhAnswer, type Moves, type Positions } from '../src/board'
 import { QUERY } from '../src/worker'
+import { glab } from '../src/glab'
+import { orcaCommand } from '../src/live'
 import type { BoardAnswer } from '../src/protocol'
 import { answerOf, failure, gitlabBoard, oneAtATime, settings } from './gitlab'
+import { hold, rounds, withoutQuestions, type Clock } from './live'
 import { fromTailnet } from './tailnet'
 
 const source = settings(process.env)
@@ -33,6 +37,15 @@ function gh(args: string[]): Promise<string> {
     (e, out, err) => (e ? ko(new Error(String(err || e.message).trim())) : ok(out))))
 }
 
+const clock: Clock = {
+  now: () => Date.now(),
+  later: (job, ms) => {
+    const timer = setTimeout(job, ms)
+    return () => clearTimeout(timer)
+  }
+}
+const live = rounds({ source, prefix: process.env.BOARD_BOT_PREFIX ?? '', board: () => answer, orca: orcaCommand, forge: forge ? glab : gh, clock, log: (line) => console.error(line) })
+
 async function readGitHub(now: number): Promise<Board> {
   const [owner, name] = repo.split('/')
   const out = await gh(['api', 'graphql', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `support=${supportLabel}`])
@@ -43,17 +56,18 @@ async function readGitHub(now: number): Promise<Board> {
 
 async function read(): Promise<void> {
   const now = Date.now()
-  answer = await answerOf(source, async () => {
+  answer = withoutQuestions(await answerOf(source, async () => {
     const built = await (forge ? gitlabBoard(repo, forge, now) : readGitHub(now))
     const t = trackMoves(built, positions, moves, now)
     positions = t.positions; moves = t.moves
     return built
-  })
+  }))
   const { fetchedAt: _f, ...rest } = answer as BoardAnswer & { fetchedAt?: number }
   const key = JSON.stringify(rest)
   if (key !== shownKey) {
     shownKey = key
     for (const c of clients) c.write(`event: board\ndata: ${JSON.stringify(answer)}\n\n`)
+    live.boardRead()
   }
 }
 
@@ -70,15 +84,14 @@ createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
     res.write(`event: board\ndata: ${JSON.stringify(answer)}\n\n`)
     clients.add(res)
-    const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
-    req.on('close', () => { clearInterval(ping); clients.delete(res) })
+    hold(res, live.join, clock, () => clients.delete(res))
     return
   }
   const path = url.pathname === '/board/' ? '/board/index.html' : url.pathname
   const file = normalize(join(root, path))
   if (!file.startsWith(normalize(root + '/')) || !existsSync(file)) { res.writeHead(404).end('Not found'); return }
   const ext = file.slice(file.lastIndexOf('.'))
-  res.writeHead(200, { 'Content-Type': TYPES[ext] ?? 'application/octet-stream' }).end(readFileSync(file))
+  res.writeHead(200, { 'Content-Type': TYPES[ext] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' }).end(readFileSync(file))
 }).listen(port, host, () => console.log(`Squad board for ${repo} on http://${host}:${port}/`))
 
 const tick = forge ? oneAtATime(read) : read

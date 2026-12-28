@@ -8,8 +8,9 @@ the install.
 
 ## What it shows
 
-The panel in Orca has two views, **Building** and **List**. The [web board](#on-your-phone-the-web-board)
-has the list only.
+The panel in Orca has two views, **Building** and **List**, and so has the
+[web board](#on-your-phone-the-web-board), which only shows: it has none of the buttons that change
+something or open Orca.
 
 **Building.** The squad as a building, a floor per step, each bot at its desk. A bot at work types,
 one with nothing to do sleeps, and the sign of a floor says what happens there: "#45, 6m", "2 at
@@ -33,7 +34,7 @@ What the button opened, or why it could not, is written under it.
 
 **In your language.** The panel speaks French when your profile's `owner_language` (or `language`,
 when it is empty) is French, and English otherwise. What GitHub or GitLab says, such as the titles of
-the issues, stays as it is written there. The web board is in English.
+the issues, stays as it is written there. The web board does the same.
 
 **Waiting for you.** Each topic the squad stopped on, with the bot that asked, the policy rule
 behind it and its question. A click shows where to answer: that bot in Orca, under "Needs you",
@@ -81,7 +82,7 @@ Review", "new question", "you answered"), for a day or until you mark it as seen
 press on "1 new" at the top.
 
 **Shipped this week.** The topics released in the last seven days, with their version, folded at
-the end. On the web board, it opens by itself when something shipped since your last look.
+the end, in Orca and on the web board, until you open them.
 
 It reads the repo every minute, and at once with the refresh button.
 
@@ -129,6 +130,24 @@ The Orca mobile app shows no plugin. The squad's server can serve the same board
 read-only, to your tailnet only: open it on any device signed in to Tailscale, and add it to the
 phone's home screen. It updates live, and has no buttons that change GitHub.
 
+It looks like the panel, with the same two views, the building and the list, and it opens on the one
+you chose last:
+
+- **The live activity.** The page shows which bot works, on which topic and since when, and a press on
+  a floor shows what each of its bots does and last wrote. It comes from the Orca of the server, so
+  there is nothing to pair. When Orca does not answer, the page says so and shows what GitHub or GitLab
+  says alone.
+- **The full questions.** Under each topic that waits for you, the page shows the whole question, as the
+  bot asks it in Orca, with the text on GitHub or GitLab folded under it. It shows the text of the forge
+  alone when it is not sure that both are the same. Only a question written by a member of the repo is
+  shown.
+- **Your language**, French or English, by the same rule as the panel.
+
+The page changes nothing: you answer the bot in Orca, or with the `human:go` and `human:no-go` labels
+on the topic. The server reads the activity and the questions only while a page is open on a screen.
+
+Any device of your tailnet can read the page, and a bot's last message is shown as the bot wrote it.
+
 The install offers it, and the foreman too ("web board", or after an "update"). By hand, on the
 server, as `orca`, with your squad's `SQUAD_HOME`:
 
@@ -137,6 +156,7 @@ SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http:/
 ```
 
 - It needs Node.js on the server (`bootstrap.sh` with `NODE_MAJOR=24`).
+- It reads the bots of this squad only, by their `bot_prefix`, when the server has several squads.
 - It reads GitHub with the server's `gh`, the squad's own account, not yours. On GitLab, it reads the project with the server's `glab`.
 - It listens on the server's Tailscale address only, and refuses any client outside the tailnet.
 - Each squad of a server gets its own port (8787, 8788…) and its own user service
