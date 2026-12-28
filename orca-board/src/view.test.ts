@@ -1,7 +1,8 @@
 import { assert, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { answer, issue, labeled, NOW } from './fixtures'
-import { DEFAULT_UI, duration, render } from './view'
+import { DEFAULT_UI, duration, floorPanel, render } from './view'
+import { buildScene } from './scene'
 
 const ok = (topics: Parameters<typeof answer>[0]) => ({
   state: 'ok' as const,
@@ -187,6 +188,20 @@ test('keeps what shipped this week at the end, folded unless something shipped s
   assert.ok(render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 3600_000 }).includes('data-shipped open'), 'opens on news')
 })
 
+test("keeps one line above the building in Orca's panel, and what shipped folded", () => {
+  const shipped = [{ number: 15, title: 'Pin yq', url: 'https://github.com/acme/shop/issues/15', at: NOW - 600_000, version: 'v0.1.0' }]
+  const ui = { ...DEFAULT_UI, seenAt: NOW - 3600_000 }
+  const html = render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'building' })
+  const sky = html.slice(0, html.indexOf('data-stage'))
+  assert.ok(!sky.includes('class="status"') && !sky.includes('Nothing waits for you.'))
+  assert.ok(sky.includes('title="acme/shop">shop</h1>') && sky.includes('title="Updated just now. Refresh now"'))
+  assert.ok(html.slice(html.indexOf('data-stage')).includes('Updated just now.'), 'said under the building')
+  assert.ok(html.includes('data-shipped>'), 'folded even on news')
+  const list = render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'list' })
+  assert.ok(list.includes('data-shipped>') && list.includes('Nothing waits for you.'))
+  assert.ok(render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'building', shippedOpen: true }).includes('data-shipped open'), 'opens on a press')
+})
+
 test('unfolds the issues no bot picks up, each with its buttons', () => {
   const html = render({ ...ok([]), outside: [item(9), item(10)] }, NOW, '', { ...DEFAULT_UI, outsideOpen: true })
   assert.ok(html.includes('data-outside aria-expanded="true"'))
@@ -337,4 +352,49 @@ test('escapes what comes from GitLab, wherever it is shown', () => {
   for (const html of [board, error]) assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'))
   // Title, question, and of the outside issue its title, author and label, and twice in the failure.
   assert.equal(board.split('&lt;img src=x').length - 1, 7)
+})
+
+// ---------- Orca's panel: the building, and the owner's answer ----------
+const twoTopics = () => ({ state: 'ok' as const, ...buildBoard('acme/shop', answer([issue(9, ['factory:needs-human', 'factory:gate']), issue(3, ['factory:ready-for-dev', 'factory:in-progress'])]), NOW) })
+
+test('the web page has neither the building nor the answers', () => {
+  const html = render(twoTopics(), NOW)
+  for (const only of ['data-view', 'data-answer', 'data-open-bot', 'data-stage']) assert.ok(!html.includes(only), only)
+})
+
+test('the building keeps what waits for the owner on top, once', () => {
+  const board = twoTopics()
+  const ui = { ...DEFAULT_UI, view: 'building' as const, floor: null }
+  const html = render(board, NOW, '', ui, { state: 'none', reason: '<timed out>' })
+  assert.ok(html.indexOf('data-answer="9"') > 0 && html.indexOf('data-answer="9"') < html.indexOf('data-stage'))
+  assert.equal(html.split('data-answer="9"').length, 2)
+  assert.ok(html.includes('No live activity: &lt;timed out&gt;'))
+})
+
+test('on GitLab, the panel links to the question and sends no answer', () => {
+  const board = { ...twoTopics(), forge: { type: 'gitlab' as const, url: 'https://gitlab.com' } }
+  const html = render(board, NOW, '', { ...DEFAULT_UI, view: 'list' })
+  assert.ok(!html.includes('data-answer') && html.includes('See on GitLab'))
+})
+
+test('shows the question as text, and a No-go only after a second press', () => {
+  const question = { number: 9, title: 'T', url: '', token: 'a@', body: '**Runs** `rm x`\n<img src=x onerror=y> [a](javascript:z) [b](https://evil.example/)<!-- m -->' }
+  const at = (step: 'ask' | 'no-go') => render(twoTopics(), NOW, '', { ...DEFAULT_UI, view: 'list', answering: { number: 9, step, question } })
+  const html = at('ask')
+  assert.ok(html.includes('<b>Runs</b> <code>rm x</code><br>&lt;img src=x'))
+  assert.ok(!html.includes('<img src=x') && !html.includes('href="javascript') && !html.includes('href="https://evil') && !html.includes('&lt;!--'))
+  assert.ok(html.includes('data-decide="go"') && !html.includes('data-decide="no-go"'))
+  assert.ok(at('no-go').includes('data-decide="no-go"') && !at('no-go').includes('data-decide="go"'))
+})
+
+test('an open floor shows its bots, then its topics; a closed one shows nothing', () => {
+  const board = twoTopics()
+  const scene = buildScene(board, null, NOW)
+  const live = { state: 'ok' as const, server: 's', jobs: [], last: { dev: { text: '<b>done</b>', at: NOW } } }
+  const open = (floor: string | null) => floorPanel(board, scene, live, NOW, { ...DEFAULT_UI, view: 'building', floor })
+  assert.equal(open(null), '')
+  const dev = open('dev')
+  assert.ok(dev.includes('data-face="dev"') && dev.includes('writes the code of #3') && dev.includes('&lt;b&gt;done') && dev.includes('>Issue #3<'))
+  const gate = open('gate')
+  assert.ok(gate.includes('data-goto="9"') && !gate.includes('Issue #9'))
 })

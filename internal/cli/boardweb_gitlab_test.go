@@ -496,7 +496,7 @@ func TestBoardGitLabDocs(t *testing.T) {
 		text := prose(kitText(t, doc))
 		for _, want := range []string{
 			"You need the GitHub CLI on your computer, signed in with an account that can see the repo (gh auth login).",
-			"It changes one thing on GitHub, and only when you press a button: the label that brings an issue outside the squad in, with your account.",
+			"It changes only labels on GitHub, and only when you press a button: the one that brings an issue outside the squad in, and your Go or No-go, with your account.",
 			"and type the repo your squad works on, as owner/name.",
 			"It updates live, and has no buttons that change GitHub.",
 			"SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install",
@@ -1014,9 +1014,9 @@ func TestOrcaPanelManifest(t *testing.T) {
 			t.Errorf("no GitLab CLI in %q", manifest.Description)
 		}
 	})
-	t.Run("AC13 — the version is 0.4.0", func(t *testing.T) {
-		if manifest.Version != "0.4.0" {
-			t.Errorf("version %q, want 0.4.0", manifest.Version)
+	t.Run("AC13 — the version is 0.5.0", func(t *testing.T) {
+		if manifest.Version != "0.5.0" {
+			t.Errorf("version %q, want 0.5.0", manifest.Version)
 		}
 	})
 	t.Run("AC13 — the name keeps (experimental)", func(t *testing.T) {
