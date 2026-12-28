@@ -196,6 +196,8 @@ export type Board = {
   outside: Outside[]
   /** The feedback label the profile names (`support_label`), read for the next refresh. */
   supportLabel: string
+  /** What the names of the squad's bots start with (`bot_prefix`), empty when nothing. */
+  botPrefix?: string
 }
 
 const time = (iso: string | undefined, fallback: number) => (iso ? Date.parse(iso) || fallback : fallback)
@@ -390,6 +392,7 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
   const profile = r.profile?.text ?? ''
   const supportLabel =
     profile.match(/^support_label:\s*["']?([\w:.-]+)/m)?.[1] ?? 'support'
+  const botPrefix = profile.match(/^bot_prefix:\s*["']?([\w-]+)/m)?.[1]
   const inbox = r.inbox.nodes.filter(
     (i) => !i.labels.nodes.some((l) => l.name === `${supportLabel}:triaged`)
   ).length
@@ -417,7 +420,7 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
     }))
     .filter((s) => s.at >= weekAgo)
 
-  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, outside, supportLabel }
+  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, outside, supportLabel, ...(botPrefix ? { botPrefix } : {}) }
 }
 
 

@@ -1,14 +1,17 @@
 // The plugin's worker: it reads the squad's issues with the GitHub CLI (`gh`) already signed in
 // on this computer, in one GraphQL query, and answers the panel with the board. It only reads: no
-// label, comment or issue is changed from here, but one: on a click, it adds the label that brings
-// an issue outside the squad in (`issues.bringIn`). Between two reads it keeps where each topic
+// comment or issue is changed from here, only a label, on a click: the one that brings an issue
+// outside the squad in (`issues.bringIn`), or the owner's answer (`topic.decide`). Between two reads it keeps where each topic
 // stood, to mark what moved; it says in Orca's status bar how many topics wait for the owner, and
 // shows a notification when one starts waiting.
 // A squad on GitLab is followed by its project's address, read with the GitLab CLI (`glab`) signed
 // in here, through src/gitlab.ts: many calls, so one read at a time, which the requests share.
+// For the building, it also reads what the bots do on the squad's Orca server (src/live.ts), shows a
+// bot in Orca, and on GitHub adds the label of the owner's answer, on their press (src/ask.ts).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { decide, readQuestion, refusal } from './ask'
 import { hostOf, isAddress, notThisSquad, places, readAddress, type Place } from './address'
 import {
   buildBoard,
@@ -24,6 +27,7 @@ import {
 } from './board'
 import { readGitLab, type Run } from './gitlab'
 import { glab } from './glab'
+import { CREW, followLink, orcaCommand, readLive, showBot, type LiveAnswer, type LiveJob, type RunOrca, type Shown } from './live'
 import type { BoardAnswer, Forge } from './protocol'
 
 /** `owner/name` on GitHub, or the address of a GitLab project (src/address.ts). */
@@ -97,6 +101,8 @@ export const deps = {
     })
   },
   glab: glab as Run,
+  orca: orcaCommand as RunOrca,
+  follow: followLink,
   now: () => Date.now()
 }
 
@@ -449,6 +455,73 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!shown.forge) orca.panels.post('board.changed', answer)
     if (failed.length > 0) throw refused(`Could not add ${label} to ${failed.join('; ')}`, 'action_failed')
     return answer
+  })
+
+  /** The board shown now, whichever forge it was read from. */
+  const current = async () => {
+    const repo = await storedRepo()
+    const kept = last && last.address === repo ? last.answer : cache?.answer
+    return kept?.state === 'ok' && (kept.forge || kept.repo === repo) ? kept : null
+  }
+
+  // One read at a time, shared: two panels, or a slow server, never pile calls up.
+  let live: Promise<LiveAnswer> | null = null
+  /** What the bots did at the last read, to go where one works. */
+  let seen: LiveJob[] = []
+  orca.panels.handle('live.get', async (): Promise<LiveAnswer> => {
+    const shown = await current()
+    if (!shown) return { state: 'none', reason: 'no board yet' }
+    const known = new Set(shown.stations.flatMap((s) => s.cards.map((c) => c.number)))
+    live ??= readLive(deps.orca, shown.repo, known, shown.botPrefix).finally(() => (live = null))
+    const answer = await live
+    seen = answer.state === 'ok' ? answer.jobs : []
+    return answer
+  })
+
+  /** A topic the board shows waiting for the owner, on GitHub: nothing else can be answered here. */
+  const waitingOnGitHub = async (number: number) => {
+    const shown = await current()
+    if (!shown || shown.forge || !shown.waiting.some((c) => c.number === number))
+      throw refused('This topic no longer waits for you on this board: read it again.', 'invalid_params')
+    return shown.repo
+  }
+  const plainly = (error: unknown) => ((error as { code?: string }).code === 'action_failed' ? error : refusal(explain(error)))
+  orca.panels.handle('topic.question', async ({ number }) => {
+    const repo = await waitingOnGitHub(number)
+    try {
+      return await readQuestion(deps.gh, repo, number)
+    } catch (error) {
+      throw plainly(error)
+    }
+  })
+  orca.panels.handle('topic.decide', async ({ number, token, decision }) => {
+    if (decision !== 'go' && decision !== 'no-go') throw refused('Answer go or no-go.', 'invalid_params')
+    const repo = await waitingOnGitHub(number)
+    try {
+      await decide(deps.gh, repo, number, String(token), decision)
+    } catch (error) {
+      throw plainly(error)
+    }
+    const answer = await board(repo, true)
+    orca.panels.post('board.changed', answer)
+    return answer
+  })
+
+  orca.panels.handle('bot.open', async ({ bot, topic, decision }): Promise<Shown> => {
+    if (!CREW.includes(bot)) throw refused('No such bot.', 'invalid_params')
+    const shown = await current()
+    const name = shown?.botPrefix ? `${shown.botPrefix}-${bot}` : bot
+    // An item names its topic, or the PR of its topic.
+    const cards = [...(shown?.waiting ?? []), ...(shown?.stations ?? []).flatMap((s) => s.cards)]
+    const pr = cards.find((c) => c.number === topic)?.pr?.number
+    const job = decision ? undefined : seen.find((j) => j.bot === bot && j.topic === (topic ?? null))
+    try {
+      return await showBot(deps.orca, deps.follow, name, topic ? [topic, ...(pr ? [pr] : [])] : [], decision === true, job?.at.chat ?? null)
+    } catch (error) {
+      const why = error instanceof Error ? error.message.split('\n')[0] : String(error)
+      orca.log(`bot.open ${name}: ${why}`)
+      throw refusal(`Orca did not open ${name}: ${why}`)
+    }
   })
 
   // Pressing the status bar item reads the repo again at once.

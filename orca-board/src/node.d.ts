@@ -10,3 +10,7 @@ declare module 'node:child_process' {
 declare module 'node:fs' {
   export function existsSync(path: string): boolean
 }
+declare module 'node:os' {
+  export function homedir(): string
+}
+declare const process: { env: Record<string, string | undefined> }

@@ -1,5 +1,7 @@
 // The panel <-> worker contract, declared once: src/panel.ts and src/worker.ts both read it.
+import type { Decision, Question } from './ask'
 import type { Board } from './board'
+import type { Crew, LiveAnswer, Shown } from './live'
 
 /** The GitLab instance the board was read from; absent on GitHub. */
 export type Forge = { type: 'gitlab'; url: string }
@@ -21,6 +23,15 @@ declare module 'orca' {
     /** Brings open issues outside the squad in, with a label: the feedback label for discovery,
      *  or `factory:intake` for the PO. Answers the board read again. */
     'issues.bringIn': { input: { numbers: number[]; to: 'discovery' | 'po' }; output: BoardAnswer }
+    /** What the bots do right now, from the squad's Orca server. */
+    'live.get': { input: Record<string, never>; output: LiveAnswer }
+    /** The question a topic waits on, in full. GitHub only. */
+    'topic.question': { input: { number: number }; output: Question }
+    /** The owner's answer to the question they read (`token`); answers the board read again. */
+    'topic.decide': { input: { number: number; token: string; decision: Decision }; output: BoardAnswer }
+    /** Shows a bot of the squad in Orca: its work on `topic`, its question to the owner about it
+     *  (`decision`), or its home. `at` is what was found, `chat` the title of the chat at work. */
+    'bot.open': { input: { bot: Crew; topic?: number; decision?: boolean }; output: Shown }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel when a refresh finds the board changed. */
