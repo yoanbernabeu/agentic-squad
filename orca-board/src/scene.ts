@@ -2,6 +2,7 @@
 // what the forge says (src/board.ts) and what the server says (src/live.ts), for src/stage.ts to draw.
 import { STATIONS, type Board, type Card } from './board'
 import type { Crew, LiveAnswer } from './live'
+import { t, type Word } from './words'
 
 export type Job = { bot: Crew; topic: number | null; since: number | null; tool: string | null; /** The server sees its agent. */ live?: boolean }
 export type Floor = {
@@ -36,7 +37,7 @@ export const MACHINES = STATIONS.length
 export const HOME: Record<Crew, number> = {
   po: 0, spec: 1, 'spec-review': 1, gatekeeper: GATE_FLOOR, tests: 3, dev: 4, review: 5, release: 6, foreman: MACHINES, discovery: -1
 }
-export const DOES: Record<Crew, string> = {
+export const DOES: Record<Crew, Word> = {
   po: 'writes the brief',
   spec: 'writes the spec',
   'spec-review': 'reads the spec',
@@ -52,31 +53,32 @@ export const DOES: Record<Crew, string> = {
 /** "now", "12m", "3h", "2d". */
 export function short(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000)
-  if (min < 1) return 'now'
-  if (min < 60) return `${min}m`
+  if (min < 1) return t('now')
+  if (min < 60) return t('{n}m', { n: min })
   const h = Math.floor(min / 60)
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`
+  return h < 24 ? t('{n}h', { n: h }) : t('{n}d', { n: Math.floor(h / 24) })
 }
 
 function bubble(f: Floor, now: number): Pick<Floor, 'say' | 'tone'> {
-  if (f.asks.length) return { say: f.asks.length === 1 ? `#${f.asks[0].topic} needs you` : `${f.asks.length} need you`, tone: 'ask' }
-  if (f.wrong.length) return { say: f.wrong.length === 1 ? `#${f.wrong[0]} looks stuck` : `${f.wrong.length} look stuck`, tone: 'bad' }
+  if (f.asks.length) return { say: f.asks.length === 1 ? t('#{n} needs you', { n: f.asks[0].topic }) : t('{n} need you', { n: f.asks.length }), tone: 'ask' }
+  if (f.wrong.length) return { say: f.wrong.length === 1 ? t('#{n} looks stuck', { n: f.wrong[0] }) : t('{n} look stuck', { n: f.wrong.length }), tone: 'bad' }
   const rest = f.queue.length
+  const queued = rest ? `, ${t('{n} queued', { n: rest })}` : ''
   if (f.jobs.length === 1) {
     const j = f.jobs[0]
-    const what = `${j.topic === null ? 'at work' : `#${j.topic}`}${j.since === null ? '' : `, ${short(now - j.since)}`}`
-    return { say: rest ? `${what}, ${rest} queued` : what, tone: 'plain' }
+    const what = `${j.topic === null ? t('at work') : `#${j.topic}`}${j.since === null ? '' : `, ${short(now - j.since)}`}`
+    return { say: what + queued, tone: 'plain' }
   }
-  if (f.jobs.length) return { say: `${f.jobs.length} at work${rest ? `, ${rest} queued` : ''}`, tone: 'plain' }
-  if (rest) return { say: rest === 1 ? `#${f.queue[0]} is next` : `${rest} queued`, tone: 'plain' }
-  if (f.held.length) return { say: `${f.held.length} on hold`, tone: 'plain' }
+  if (f.jobs.length) return { say: t('{n} at work', { n: f.jobs.length }) + queued, tone: 'plain' }
+  if (rest) return { say: rest === 1 ? t('#{n} is next', { n: f.queue[0] }) : t('{n} queued', { n: rest }), tone: 'plain' }
+  if (f.held.length) return { say: t('{n} on hold', { n: f.held.length }), tone: 'plain' }
   return { say: '', tone: 'plain' }
 }
 
 export function buildScene(board: Board, live: LiveAnswer | null, now: number): Scene {
   const empty = (id: string, title: string): Floor => ({ id, title, jobs: [], queue: [], held: [], asks: [], wrong: [], say: '', tone: 'plain' })
-  const floors = [...board.stations.map((s) => empty(s.id, s.title)), empty('machines', 'Machine room')]
-  const roof = empty('roof', 'Feedback')
+  const floors = [...board.stations.map((s) => empty(s.id, t(s.title as Word))), empty('machines', t('Machine room'))]
+  const roof = empty('roof', t('Feedback'))
   const place: Record<number, number> = {}
 
   board.stations.forEach((s, i) => {
@@ -119,7 +121,7 @@ export function buildScene(board: Board, live: LiveAnswer | null, now: number): 
   }
 
   for (const f of [...floors, roof]) Object.assign(f, bubble(f, now))
-  if (!roof.say && board.inbox) roof.say = `${board.inbox} to sort`
+  if (!roof.say && board.inbox) roof.say = t('{n} to sort', { n: board.inbox })
 
   const asked = floors.findIndex((f) => f.asks.some((a) => a.bot === 'gatekeeper'))
   const busy = floors.findIndex((f) => f.jobs.some((j) => j.bot === 'gatekeeper'))

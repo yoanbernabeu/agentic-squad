@@ -2,6 +2,7 @@
 // adds `human:go` or `human:no-go`, the label the squad already takes as an answer (squad/FLOW.md).
 // The label goes on only when the question is still, word for word, the one the owner has read.
 import { NEEDS_HUMAN } from './board'
+import { t } from './words'
 
 export type Question = {
   number: number
@@ -12,6 +13,8 @@ export type Question = {
   body: string
   /** Which text this is: the comment and its last edit. */
   token: string
+  /** The same question as the bot asks it in Orca, in the owner's language, when it was found. */
+  orca?: string
 }
 export type Decision = 'go' | 'no-go'
 type Gh = (args: string[]) => Promise<string>
@@ -49,23 +52,23 @@ export async function readQuestion(gh: Gh, repo: string, number: number): Promis
   const [owner, name] = repo.split('/')
   const out = await gh(['api', 'graphql', '-f', `query=${ASK}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${number}`])
   const issue = (JSON.parse(out) as AskAnswer).data.repository?.issue
-  if (!issue || issue.state !== 'OPEN') throw refusal(`#${number} is closed: nothing to answer.`)
+  if (!issue || issue.state !== 'OPEN') throw refusal(t('#{n} is closed: nothing to answer.', { n: number }))
   const labels = issue.labels.nodes.map((l) => l.name)
   if (!labels.includes(NEEDS_HUMAN) || labels.includes('human:go') || labels.includes('human:no-go'))
-    throw refusal(`#${number} no longer waits for you: it was answered meanwhile.`)
+    throw refusal(t('#{n} no longer waits for you: it was answered meanwhile.', { n: number }))
   const trusted = issue.comments.nodes.filter((c) => TRUSTED.includes(c.authorAssociation))
   for (let i = trusted.length - 1; i >= 0; i--) {
     const c = trusted[i]
     if (/Decision relayed/i.test(heading(c.body)))
-      throw refusal(`#${number} was already answered in Orca: the squad is relaying it.`)
+      throw refusal(t('#{n} was already answered in Orca: the squad is relaying it.', { n: number }))
     if (!/\*\*Question\s*:\*\*/.test(c.body)) continue
     return { number, title: issue.title, url: c.url, body: c.body, token: `${c.id}@${c.lastEditedAt ?? ''}` }
   }
-  throw refusal(`The question of #${number} was not found in its last comments: answer in Orca or on GitHub.`)
+  throw refusal(t('The question of #{n} was not found in its last comments: answer in Orca or on GitHub.', { n: number }))
 }
 
 export async function decide(gh: Gh, repo: string, number: number, token: string, decision: Decision): Promise<void> {
   const now = await readQuestion(gh, repo, number)
-  if (now.token !== token) throw refusal(`The question of #${number} changed since you opened it. Read it again before you answer.`)
+  if (now.token !== token) throw refusal(t('The question of #{n} changed since you opened it. Read it again before you answer.', { n: number }))
   await gh(['issue', 'edit', String(number), '--repo', repo, '--add-label', decision === 'go' ? 'human:go' : 'human:no-go'])
 }

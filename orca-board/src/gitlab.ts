@@ -19,7 +19,7 @@ export type GlIssue = {
   author: { username: string } | null
 }
 export type GlEvent = { action: string; created_at: string; label: { name: string } | null }
-export type GlNote = { body: string; system: boolean; created_at: string }
+export type GlNote = { id?: number; body: string; system: boolean; created_at: string; updated_at?: string }
 export type GlMergeRequest = {
   iid: number
   project_id?: number
@@ -85,7 +85,11 @@ export async function readGitLab(run: Run, url: string, repo: string): Promise<G
       out.push(...notes.filter((n) => !n.system))
       if (out.length >= count) break
     }
-    return { nodes: out.slice(0, count).reverse().map((n) => ({ body: n.body, createdAt: n.created_at })) }
+    return { nodes: out.slice(0, count).reverse().map((n) => ({
+        body: n.body,
+        createdAt: n.created_at,
+        ...(n.id ? { url: `#note_${n.id}`, lastEditedAt: n.updated_at && n.updated_at !== n.created_at ? n.updated_at : null } : {})
+      })) }
   }
 
   /** The one merge request the board shows, chosen as `buildBoard` does, with its details. */

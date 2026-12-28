@@ -8,9 +8,11 @@ import type { Crew, LiveAnswer } from './live'
 import { buildScene } from './scene'
 import { Stage } from './stage'
 import { DEFAULT_UI, floorPanel, openableUrl, render, type Ui } from './view'
+import { speak, t, type Language } from './words'
 
 const UI = 'ui'
 const SEEN = 'seenAt'
+const LANGUAGE = 'language'
 /** The longest Orca lets a request last: a GitLab project takes one call per list and per topic. */
 const PATIENCE = { timeoutMs: 120_000 }
 
@@ -30,7 +32,18 @@ let room = ''
 /** True while the person types a repo: a redraw would wipe the field. */
 let editing = false
 
+/** The owner's language, from the board; kept for the next visit, which starts before any board. */
+let language: Language = 'en'
+function learn(to: Language): void {
+  speak(to)
+  if (to === language) return
+  language = to
+  document.documentElement.lang = to
+  void orca.storage.set(LANGUAGE, to).catch(() => undefined)
+}
+
 function draw(): void {
+  if (answer?.state === 'ok') learn(answer.language ?? 'en')
   if (editing) return
   const now = Date.now()
   const html = render(answer, now, formError, ui, live)
@@ -71,7 +84,8 @@ function openFloor(floor: string | null): void {
 
 /** Asks what the bots do now, and draws it when it changed. */
 async function look(): Promise<void> {
-  if (answer?.state !== 'ok' || ui.view !== 'building') return
+  // The list shows nothing live but the questions, as the bots ask them in Orca.
+  if (answer?.state !== 'ok' || (ui.view !== 'building' && !answer.waiting.length)) return
   const before = JSON.stringify(live)
   try {
     live = (await orca.plugin.request('live.get', {}, PATIENCE)) as LiveAnswer
@@ -111,12 +125,13 @@ async function send(decision: Decision): Promise<void> {
 
 async function openBot(bot: Crew, topic?: number, decision = false): Promise<void> {
   const went = (text: string, bad = false) => choose({ went: { bot, topic, text, bad } })
-  went('Opening in Orca…')
+  went(t('Opening in Orca…'))
   try {
     const { at, chat } = await orca.plugin.request('bot.open', { bot, topic, decision }, PATIENCE)
-    const tab = chat ? ` Its chat is the tab "${chat}".` : ''
-    if (at !== 'home') went(`${at === 'decision' ? `The question of ${bot}` : `The work of ${bot}`} is open in Orca.${tab}`)
-    else went(topic ? `This is the page of ${bot}: ${decision ? 'no question' : 'no item'} there names #${topic}.${tab}` : `The page of ${bot} is open in Orca.${tab}`)
+    const tab = chat ? t(' Its chat is the tab "{chat}".', { chat }) : ''
+    if (at !== 'home') went((at === 'decision' ? t('The question of {bot} is open in Orca.', { bot }) : t('The work of {bot} is open in Orca.', { bot })) + tab)
+    else if (!topic) went(t('The page of {bot} is open in Orca.', { bot }) + tab)
+    else went((decision ? t('This is the page of {bot}: no question there names #{n}.', { bot, n: topic }) : t('This is the page of {bot}: no item there names #{n}.', { bot, n: topic })) + tab)
   } catch (error) {
     went(said(error), true)
   }
@@ -148,7 +163,7 @@ async function bringIn(button: HTMLButtonElement): Promise<void> {
   const numbers = (button.dataset.bring ?? '').split(',').map(Number).filter(Boolean)
   const to = button.dataset.to === 'po' ? 'po' : 'discovery'
   root.querySelectorAll<HTMLButtonElement>('[data-bring]').forEach((b) => (b.disabled = true))
-  button.textContent = 'Adding the label…'
+  button.textContent = t('Adding the label…')
   try {
     answer = (await orca.plugin.request('issues.bringIn', { numbers, to }, PATIENCE)) as BoardAnswer
     ui = { ...ui, bringError: undefined }
@@ -288,6 +303,7 @@ async function restore(): Promise<void> {
   try {
     const saved = (await orca.storage.get(UI)) as Partial<Ui> | null
     const seenAt = await orca.storage.get(SEEN)
+    if ((await orca.storage.get(LANGUAGE)) === 'fr') learn('fr')
     ui = {
       ...ui,
       view: saved?.view === 'list' ? 'list' : 'building',

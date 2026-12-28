@@ -12,6 +12,7 @@ import { RED_PHASE, STATIONS, type Board, type Card, type Outside, type Role, ty
 import type { Crew, LiveAnswer } from './live'
 import type { BoardAnswer, Forge } from './protocol'
 import { DOES, HOME, short, type Job, type Scene } from './scene'
+import { t, type Word } from './words'
 
 const AMP = /[&<>"']/g
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -27,21 +28,15 @@ const href = (url: string, forge?: Forge) => esc(openableUrl(url, forge) ? url :
 /** "just now", "12 min", "3 h", "2 days": how long a topic has waited. */
 export function duration(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000)
-  if (min < 1) return 'less than a minute'
-  if (min < 60) return `${min} min`
+  if (min < 1) return t('less than a minute')
+  if (min < 60) return t('{n} min', { n: min })
   const h = Math.floor(min / 60)
-  if (h < 24) return `${h} h`
+  if (h < 24) return t('{n} h', { n: h })
   const d = Math.floor(h / 24)
-  return d === 1 ? '1 day' : `${d} days`
+  return d === 1 ? t('1 day') : t('{n} days', { n: d })
 }
 /** The short form, right-aligned in a row: "now", "12m", "3h", "2d". */
-function age(ms: number): string {
-  const min = Math.floor(Math.max(0, ms) / 60_000)
-  if (min < 1) return 'now'
-  if (min < 60) return `${min}m`
-  const h = Math.floor(min / 60)
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`
-}
+const age = short
 
 const avatar = (bot: Role) =>
   `<img class="avatar" src="../assets/bots/${bot}.png" alt="" width="20" height="20">`
@@ -68,6 +63,8 @@ export type Ui = {
   answering?: Answering | null
   /** What the last press on "Decide in Orca", "Go to the agent" or "Open in Orca" gave. */
   went?: Went | null
+  /** The questions as the bots ask them in Orca, in the owner's language, by topic. */
+  asks?: Record<number, string>
 }
 export type Answering = {
   number: number
@@ -78,42 +75,45 @@ export type Answering = {
 export type Went = { bot: string; topic?: number; text: string; bad?: boolean }
 export const DEFAULT_UI: Ui = { open: [], outsideOpen: false, shippedOpen: false, seenAt: 0 }
 
-const stationTitle = (id: string) => STATIONS.find((s) => s.id === id)?.title ?? id
+const stationTitle = (id: string) => t((STATIONS.find((s) => s.id === id)?.title ?? id) as Word)
 
 /** "from Review", "new", "you answered": a move younger than the person's last look. */
 function moved(card: Card, ui: Ui): string {
   const m = card.moved
   if (!m || m.at <= ui.seenAt) return ''
   return m.from === 'new'
-    ? 'new'
+    ? t('new')
     : m.from === 'asked'
-      ? 'new question'
+      ? t('new question')
       : m.from === 'you'
-        ? 'you answered'
+        ? t('you answered')
         : m.from === 'off'
-          ? 'back on the line'
-          : `from ${stationTitle(m.from)}`
+          ? t('back on the line')
+          : t('from {step}', { step: stationTitle(m.from) })
 }
 
 /** The one line under a topic's title: who has it, what is wrong, its PR, what changed. */
 function subline(card: Card, now: number, ui: Ui, step: string | null): string {
+  const asks = card.bot ? t('{bot} asks you', { bot: card.bot }) : t('The squad asks you')
   const who = card.decided
-    ? `You said ${card.decided === 'go' ? 'Go' : 'No-go'}, the gatekeeper relays it`
+    ? t('You said {answer}, the gatekeeper relays it', { answer: card.decided === 'go' ? 'Go' : 'No-go' })
     : card.needsYou
-      ? `${card.bot ?? 'The squad'} asks you${card.rule ? `, rule ${esc(card.rule)}` : ''}`
+      ? card.rule
+        ? t('{asks}, rule {rule}', { asks, rule: esc(card.rule) })
+        : asks
       : card.bot
         ? card.working
-          ? `<span class="doing">${card.bot} is working on it</span>`
-          : `next: ${card.bot}`
-        : 'waiting for the next step'
+          ? `<span class="doing">${t('{bot} is working on it', { bot: card.bot })}</span>`
+          : t('next: {bot}', { bot: card.bot })
+        : t('waiting for the next step')
   const parts = [who]
-  if (card.gateCheck && !card.needsYou) parts.push('release check')
-  if (card.flags.includes('stuck')) parts.push(`<span class="bad">here for ${duration(now - card.since)}</span>`)
+  if (card.gateCheck && !card.needsYou) parts.push(t('release check'))
+  if (card.flags.includes('stuck')) parts.push(`<span class="bad">${t('here for {time}', { time: duration(now - card.since) })}</span>`)
   // Only what is not as it should be: a PR in draft with checks passing is the normal course, and
   // so are failing checks at Tests and Dev (the red phase): said plainly, not in red.
   if (card.pr?.checks === 'fail')
-    parts.push(step && RED_PHASE.includes(step) ? 'tests fail, as planned' : '<span class="bad">checks fail</span>')
-  if (card.flags.includes('rounds')) parts.push(`<span class="bad">review round ${card.reviewRounds + 1}</span>`)
+    parts.push(step && RED_PHASE.includes(step) ? t('tests fail, as planned') : `<span class="bad">${t('checks fail')}</span>`)
+  if (card.flags.includes('rounds')) parts.push(`<span class="bad">${t('review round {n}', { n: card.reviewRounds + 1 })}</span>`)
   const m = moved(card, ui)
   if (m) parts.push(`<span class="new">${esc(m)}</span>`)
   return parts.join(', ')
@@ -122,14 +122,14 @@ function subline(card: Card, now: number, ui: Ui, step: string | null): string {
 /** The details of an open topic: the question in full, the links, the last step. */
 function details(card: Card, forge?: Forge): string {
   const where = card.needsYou
-    ? `<p>Answer ${card.bot ? `${esc(card.bot)} ` : ''}in Orca, under Needs you, or add <code>human:go</code> or <code>human:no-go</code> on the issue.</p>`
+    ? `<p>${t(card.bot ? 'Answer {bot} in Orca, under Needs you, or add {go} or {nogo} on the issue.' : 'Answer in Orca, under Needs you, or add {go} or {nogo} on the issue.', { bot: esc(card.bot), go: '<code>human:go</code>', nogo: '<code>human:no-go</code>' })}</p>`
     : ''
   const pr = card.pr
     ? `<span>${link(card.pr.url, `PR #${card.pr.number}`, forge)} <span class="diff">+${card.pr.additions} −${card.pr.deletions}</span></span>`
     : ''
-  const spec = card.specRounds > 0 ? `<span>spec round ${card.specRounds + 1}</span>` : ''
+  const spec = card.specRounds > 0 ? `<span>${t('spec round {n}', { n: card.specRounds + 1 })}</span>` : ''
   return `<div class="details">
-  ${card.lastStep ? `<p class="last">Last step: ${esc(card.lastStep.text)}</p>` : ''}
+  ${card.lastStep ? `<p class="last">${t('Last step: {step}', { step: esc(card.lastStep.text) })}</p>` : ''}
   ${where}
   <p class="links">${link(card.url, `Issue #${card.number}`, forge)}${pr}${spec}</p>
 </div>`
@@ -145,7 +145,7 @@ const ICONS = {
   shipped: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M3.6 6.2l1.6 1.6 3.2-3.4" class="glyph"/></svg>',
   outside: '<svg class="mark" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/></svg>'
 } as const
-const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', blocked: 'Waits for another topic', shipped: 'Shipped', outside: 'Not in the flow' }
+const STATE_TEXT = { working: 'In progress', needs: 'Needs you', wrong: 'Stuck or failing', queued: 'Queued', blocked: 'Waits for another topic', shipped: 'Shipped', outside: 'Not in the flow' } as const
 /** While a bot works on a topic: its face, in the turning arc. */
 const RING = '<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" class="track-ring"/><path d="M10 1a9 9 0 0 1 9 9a9 9 0 0 1-4.5 7.8" class="arc"/></svg>'
 /** Between two steps: the face of the bot that takes it next, faded, in a slow dotted ring. */
@@ -156,25 +156,25 @@ const face = (bot: Crew, mode: string, big = false) =>
 const MODES: Partial<Record<keyof typeof ICONS, string>> = { working: 'work', needs: 'joy', wrong: 'bad', queued: 'sleep' }
 const mark = (state: keyof typeof ICONS, bot?: Role | null, pixel = false) =>
   pixel
-    ? `<span class="state ${state}" title="${STATE_TEXT[state]}">${bot && MODES[state] ? face(bot, MODES[state]) : '<i class="pix"></i>'}<span class="sr">${STATE_TEXT[state]}: </span></span>`
+    ? `<span class="state ${state}" title="${t(STATE_TEXT[state])}">${bot && MODES[state] ? face(bot, MODES[state]) : '<i class="pix"></i>'}<span class="sr">${t(STATE_TEXT[state])}: </span></span>`
     : state === 'working' && bot
-    ? `<span class="state at-work" title="${esc(bot)} is working on it">${avatar(bot)}${RING}<span class="sr">In progress: </span></span>`
+    ? `<span class="state at-work" title="${t('{bot} is working on it', { bot: esc(bot) })}">${avatar(bot)}${RING}<span class="sr">In progress: </span></span>`
     : state === 'queued' && bot
       ? `<span class="state at-work next" title="Waiting for ${esc(bot)} to pick it up">${avatar(bot)}${WAIT_RING}<span class="sr">Between two steps: </span></span>`
-      : `<span class="state" title="${STATE_TEXT[state]}">${ICONS[state]}<span class="sr">${STATE_TEXT[state]}: </span></span>`
+      : `<span class="state" title="${t(STATE_TEXT[state])}">${ICONS[state]}<span class="sr">${t(STATE_TEXT[state])}: </span></span>`
 
 /** Where a topic stands on the flow, as seven small steps: those done, this one, those to come.
  *  Hovering a step shows, at once, its name and the faces of its bots. */
 function pips(step: string | null): string {
   const at = STATIONS.findIndex((s) => s.id === step)
-  const name = at < 0 ? 'Without a step' : STATIONS[at].title
+  const name = at < 0 ? t('Without a step') : t(STATIONS[at].title as Word)
   const tip = (i: number) =>
-    `<span class="tip"><span class="tip-step">${esc(STATIONS[i].title)}</span>${[...new Set(Object.values(STATIONS[i].labels))]
+    `<span class="tip"><span class="tip-step">${esc(t(STATIONS[i].title as Word))}</span>${[...new Set(Object.values(STATIONS[i].labels))]
       .map((bot) => `<span class="tip-bot">${avatar(bot)}${esc(bot)}</span>`)
       .join('')}</span>`
   return `<span class="where"><span class="pips">${STATIONS.map(
     (_, i) => `<i class="${i < at ? 'done' : i === at ? 'here' : ''}">${tip(i)}</i>`
-  ).join('')}</span><span class="step-name" title="${esc(at < 0 ? name : `Step ${at + 1} of ${STATIONS.length}: ${name}`)}">${esc(name)}</span></span>`
+  ).join('')}</span><span class="step-name" title="${esc(at < 0 ? name : t('Step {i} of {n}: {name}', { i: at + 1, n: STATIONS.length, name }))}">${esc(name)}</span></span>`
 }
 
 /** Where a topic another one waits for stands now, as the board knows it. */
@@ -183,16 +183,16 @@ type DepLookup = (n: number) => DepState
 
 function depLookup(board: Board): DepLookup {
   return (n) => {
-    if (board.waiting.some((c) => c.number === n)) return { label: 'needs you', tone: 'needs' }
+    if (board.waiting.some((c) => c.number === n)) return { label: t('needs you'), tone: 'needs' }
     for (const s of board.stations) {
       const c = s.cards.find((x) => x.number === n)
       if (!c) continue
-      if (c.waitsFor && !c.working) return { label: 'waiting too', tone: 'wait' }
-      return { label: c.working ? `${s.title}, at work` : s.title, tone: 'work' }
+      if (c.waitsFor && !c.working) return { label: t('waiting too'), tone: 'wait' }
+      return { label: c.working ? t('{step}, at work', { step: stationTitle(s.id) }) : stationTitle(s.id), tone: 'work' }
     }
     const shipped = board.shipped.find((x) => x.number === n)
-    if (shipped) return { label: shipped.version ? `shipped in ${shipped.version}` : 'shipped', tone: 'done' }
-    return { label: 'not on the line', tone: 'off' }
+    if (shipped) return { label: shipped.version ? t('shipped in {version}', { version: shipped.version }) : t('shipped'), tone: 'done' }
+    return { label: t('not on the line'), tone: 'off' }
   }
 }
 
@@ -208,22 +208,32 @@ function blockedTopic(card: Card, now: number, ui: Ui, dep: DepLookup, forge?: F
           return `<a class="dep ${d.tone}" href="${href(`${base}${n}`, forge)}" data-external><span class="dep-num">#${n}</span><span class="dep-state">${esc(d.label)}</span></a>`
         })
         .join('')
-    : '<span class="dep off"><span class="dep-state">another topic</span></span>'
+    : `<span class="dep off"><span class="dep-state">${t('another topic')}</span></span>`
   const m = moved(card, ui)
   return `<li class="topic blocked" id="topic-${card.number}">
   <a class="row" href="${href(card.url, forge)}" data-external>
     ${mark('blocked', null, Boolean(ui.view))}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
-    <span class="age" title="Waiting for ${duration(now - card.since)}">${age(now - card.since)}</span>
+    <span class="age" title="${t('Waiting for {time}', { time: duration(now - card.since) })}">${age(now - card.since)}</span>
   </a>
-  <p class="sub deps"><span class="after">after</span>${chips}${m ? `<span class="new">${esc(m)}</span>` : ''}</p>
+  <p class="sub deps"><span class="after">${t('after')}</span>${chips}${m ? `<span class="new">${esc(m)}</span>` : ''}</p>
 </li>`
 }
 
 /** The text of a question as the bot wrote it, readable: bold, code, links, line breaks. Everything
  *  is escaped first, and only links to the forge open. */
 export function prose(text: string, forge?: Forge): string {
-  return esc(text.replace(/<!--[\s\S]*?-->/g, '').trim())
+  return text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim()
+    .split(/^ {0,3}```[^\n`]*\n([\s\S]*?)^ {0,3}```[ \t]*(?:\n|$)/m)
+    .map((part, i) => (i % 2 ? `<pre>${esc(part.trimEnd())}</pre>` : lines(part, forge)))
+    .join('')
+}
+
+/** Text outside a block of code. */
+function lines(text: string, forge?: Forge): string {
+  return esc(text.trim())
     .replace(/^#{1,6} +(.*)$/gm, '<b>$1</b>')
     .replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g, (_, label: string, url: string) =>
       openableUrl(url.replace(/&amp;/g, '&'), forge) ? `<a href="${url}" data-external>${label}</a>` : `${label} (${url})`)
@@ -239,21 +249,25 @@ const went = (ui: Ui, bot: string | null | undefined, topic?: number) =>
 /** Under a topic that waits for the owner: answer here (GitHub), or go where it waits. */
 function answerTools(card: Card, ui: Ui, forge?: Forge): string {
   const a = ui.answering?.number === card.number ? ui.answering : null
-  const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}" data-topic="${card.number}" data-decision>Decide in Orca</button>` : ''
-  const see = `<a class="btn quiet" href="${href(card.url, forge)}" data-external>See on ${forge ? 'GitLab' : 'GitHub'}</a>`
-  if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">Answer</button>`}${go}${see}</p>${went(ui, card.bot, card.number)}`
-  const close = '<button type="button" class="btn quiet" data-answer-close>Close</button>'
-  if (a.step === 'reading') return '<p class="sheet calm" role="status">Reading the question…</p>'
+  const go = card.bot ? `<button type="button" class="btn quiet" data-open-bot="${card.bot}" data-topic="${card.number}" data-decision>${t('Decide in Orca')}</button>` : ''
+  const see = `<a class="btn quiet" href="${href(card.url, forge)}" data-external>${t('See on {forge}', { forge: forge ? 'GitLab' : 'GitHub' })}</a>`
+  if (!a) return `<p class="actions">${forge ? '' : `<button type="button" class="btn" data-answer="${card.number}">${t('Answer')}</button>`}${go}${see}</p>${went(ui, card.bot, card.number)}`
+  const close = `<button type="button" class="btn quiet" data-answer-close>${t('Close')}</button>`
+  if (a.step === 'reading') return `<p class="sheet calm" role="status">${t('Reading the question…')}</p>`
   if (a.step === 'failed' || !a.question)
-    return `<div class="sheet"><p class="error" role="alert">${esc(a.error)}</p><p class="actions"><button type="button" class="btn" data-answer="${card.number}">Read it again</button>${close}</p></div>`
+    return `<div class="sheet"><p class="error" role="alert">${esc(a.error)}</p><p class="actions"><button type="button" class="btn" data-answer="${card.number}">${t('Read it again')}</button>${close}</p></div>`
   const busy = a.step === 'sending' ? ' disabled' : ''
   const buttons =
     a.step === 'no-go'
-      ? `<p class="warn">A No-go usually closes the topic and its pull request. The question above says what it does.</p>
-  <p class="actions"><button type="button" class="btn danger" data-decide="no-go">Confirm No-go</button><button type="button" class="btn quiet" data-decide-back>Back</button></p>`
-      : `<p class="actions"><button type="button" class="btn" data-decide="go"${busy}>${busy ? 'Sending…' : 'Go'}</button><button type="button" class="btn quiet" data-decide-no${busy}>No-go…</button>${close}</p>
-  <p class="hint">Sent with your GitHub account. To add a condition or ask something, answer the bot in Orca. The question may stay a while under Needs you there: it is answered all the same.</p>`
-  return `<div class="sheet"><div class="prose">${prose(a.question.body, forge)}</div>${buttons}</div>`
+      ? `<p class="warn">${t('A No-go usually closes the topic and its pull request. The question above says what it does.')}</p>
+  <p class="actions"><button type="button" class="btn danger" data-decide="no-go">${t('Confirm No-go')}</button><button type="button" class="btn quiet" data-decide-back>${t('Back')}</button></p>`
+      : `<p class="actions"><button type="button" class="btn" data-decide="go"${busy}>${busy ? t('Sending…') : t('Go')}</button><button type="button" class="btn quiet" data-decide-no${busy}>${t('No-go…')}</button>${close}</p>
+  <p class="hint">${t('Sent with your GitHub account. To add a condition or ask something, answer the bot in Orca. The question may stay a while under Needs you there: it is answered all the same.')}</p>`
+  // The question as the bot asks it in Orca, when it is the same one; the text on GitHub stays at hand.
+  const text = a.question.orca
+    ? `<div class="prose">${prose(a.question.orca, forge)}</div><details class="on-forge"><summary>${t('The text on GitHub, the one you answer')}</summary><div class="prose">${prose(a.question.body, forge)}</div></details>`
+    : `<div class="prose">${prose(a.question.body, forge)}</div>`
+  return `<div class="sheet">${text}${buttons}</div>`
 }
 
 /** One topic: a row, where it stands and who has it, the owner's question when there is one. */
@@ -269,14 +283,15 @@ function topic(card: Card, now: number, ui: Ui, step: string | null, forge?: For
         : card.waitsFor
           ? 'blocked'
           : 'queued'
-  const since = `<span class="age" title="At this step for ${duration(now - card.since)}">${age(now - card.since)}</span>`
+  const question = ui.asks?.[card.number] ?? card.question ?? t('A decision is needed on this topic.')
+  const since = `<span class="age" title="${t('At this step for {time}', { time: duration(now - card.since) })}">${age(now - card.since)}</span>`
   return `<li class="topic ${state}" id="topic-${card.number}">
   <button type="button" class="row" data-toggle="${card.number}" aria-expanded="${open}">
     ${mark(state, card.bot, Boolean(ui.view))}
     <span class="title"><span class="num">${card.number}</span>${esc(card.title)}</span>
   </button>
   <p class="sub">${pips(step)}<span class="what">${subline(card, now, ui, step)}</span>${since}</p>
-  ${card.needsYou ? `<p class="question">${ui.view ? prose(card.question ?? 'A decision is needed on this topic.', forge) : esc(card.question ?? 'A decision is needed on this topic.')}</p>` : ''}
+  ${card.needsYou ? `<p class="question">${ui.view ? prose(question, forge) : esc(question)}</p>` : ''}
   ${card.needsYou && ui.view ? answerTools(card, ui, forge) : ''}
   ${open ? details(card, forge) : ''}
 </li>`
@@ -293,7 +308,7 @@ function shippedRows(items: Shipped[], now: number, forge?: Forge, pixel = false
     <span class="title"><span class="num">${s.number}</span>${esc(s.title)}</span>
     <span class="age">${age(now - s.at)}</span>
   </a>
-  <p class="sub">shipped${s.version ? ` in ${esc(s.version)}` : ''}</p>
+  <p class="sub">${s.version ? t('shipped in {version}', { version: esc(s.version) }) : t('shipped')}</p>
 </li>`
     )
     .join('')}</ul>`
@@ -303,31 +318,33 @@ function shippedRows(items: Shipped[], now: number, forge?: Forge, pixel = false
 function outsideAsk(board: Board, now: number, ui: Ui, forge?: Forge): string {
   const items = board.outside
   const n = items.length
+  const who = (i: Outside) => (i.author ? t('by {author}', { author: esc(i.author) }) : t('opened'))
   const one = (i: Outside) => `<li>
   <a class="row" href="${href(i.url, forge)}" data-external><span class="title"><span class="num">${i.number}</span>${esc(i.title)}</span><span class="age">${age(now - i.at)}</span></a>
-  <p class="sub">${i.author ? `by ${esc(i.author)}` : 'opened'}${i.labels.length ? `, labelled ${i.labels.map(esc).join(', ')}` : ''}</p>
-  <p class="actions"><button type="button" class="btn quiet" data-bring="${i.number}" data-to="discovery">Send to discovery</button><button type="button" class="btn quiet" data-bring="${i.number}" data-to="po">Send to the PO</button></p>
+  <p class="sub">${i.labels.length ? t('{who}, labelled {labels}', { who: who(i), labels: i.labels.map(esc).join(', ') }) : who(i)}</p>
+  <p class="actions"><button type="button" class="btn quiet" data-bring="${i.number}" data-to="discovery">${t('Send to discovery')}</button><button type="button" class="btn quiet" data-bring="${i.number}" data-to="po">${t('Send to the PO')}</button></p>
 </li>`
+  const first = items
+    .slice(0, 3)
+    .map((i) => `<span class="num">${i.number}</span>${esc(i.title)}`)
+    .join(', ')
   return `<li class="topic needs ask">
   <button type="button" class="row" data-outside aria-expanded="${ui.outsideOpen}">
     ${mark('needs', null, Boolean(ui.view))}
-    <span class="title">${n} issue${n === 1 ? '' : 's'} no bot picks up</span>
+    <span class="title">${n === 1 ? t('1 issue no bot picks up') : t('{n} issues no bot picks up', { n })}</span>
   </button>
   ${
     ui.outsideOpen
-      ? `<p class="sub">Discovery triages them (label <code>${esc(board.supportLabel)}</code>); the PO takes them as topics (<code>factory:intake</code>).</p>
+      ? `<p class="sub">${t('Discovery triages them (label {support}); the PO takes them as topics ({intake}).', { support: `<code>${esc(board.supportLabel)}</code>`, intake: '<code>factory:intake</code>' })}</p>
   <ul class="outside-list">${items.map(one).join('')}</ul>`
-      : `<p class="sub">${items
-          .slice(0, 3)
-          .map((i) => `<span class="num">${i.number}</span>${esc(i.title)}`)
-          .join(', ')}${n > 3 ? `, and ${n - 3} more` : ''}</p>`
+      : `<p class="sub">${n > 3 ? t('{list}, and {n} more', { list: first, n: n - 3 }) : first}</p>`
   }
   ${ui.bringError ? `<p class="error" role="alert">${esc(ui.bringError)}</p>` : ''}
   ${
     ui.outsideOpen && n === 1
       ? ''
-      : `<p class="actions"><button type="button" class="btn" data-bring="${items.map((i) => i.number).join(',')}" data-to="discovery">${n === 1 ? 'Send to discovery' : `Send all ${n} to discovery`}</button>${
-          ui.outsideOpen ? '' : `<button type="button" class="btn quiet" data-outside>${n === 1 ? 'Look at it' : 'Look at them'}</button>`
+      : `<p class="actions"><button type="button" class="btn" data-bring="${items.map((i) => i.number).join(',')}" data-to="discovery">${n === 1 ? t('Send to discovery') : t('Send all {n} to discovery', { n })}</button>${
+          ui.outsideOpen ? '' : `<button type="button" class="btn quiet" data-outside>${n === 1 ? t('Look at it') : t('Look at them')}</button>`
         }</p>`
   }
 </li>`
@@ -338,12 +355,12 @@ function needsSection(board: Board, now: number, ui: Ui, forge?: Forge): string 
   const asks = board.waiting.length + (board.outside.length ? 1 : 0)
   return asks
     ? `<section class="focus needs-block" aria-labelledby="needs-title">
-  <h2 id="needs-title">Waiting for you<span class="count">${asks}</span></h2>
+  <h2 id="needs-title">${t('Waiting for you')}<span class="count">${asks}</span></h2>
   <ul class="topics">${board.waiting.map((c) => topic(c, now, ui, c.stationOf, forge)).join('')}${board.outside.length ? outsideAsk(board, now, ui, forge) : ''}</ul>
 </section>`
     : ui.view === 'building'
       ? '' // the building says it: no floor asks
-      : '<p class="calm">Nothing waits for you.</p>'
+      : `<p class="calm">${t('Nothing waits for you.')}</p>`
 }
 
 /** What the owner sees first: what waits for them and why, then everything the squad has in hand. */
@@ -365,39 +382,47 @@ function focus(board: Board, now: number, ui: Ui, forge?: Forge): string {
   const atWork = working.filter((c) => c.working).length
   return `${needsSection(board, now, ui, forge)}
 <section class="focus" aria-labelledby="work-title">
-  <h2 id="work-title">In progress${working.length ? `<span class="count">${working.length}${atWork && atWork < working.length ? `, ${atWork} at work` : ''}</span>` : ''}</h2>
-  ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c), forge)).join('')}</ul>` : '<p class="calm">Nothing in the flow.</p>'}
+  <h2 id="work-title">${t('In progress')}${working.length ? `<span class="count">${atWork && atWork < working.length ? t('{n}, {m} at work', { n: working.length, m: atWork }) : working.length}</span>` : ''}</h2>
+  ${working.length ? `<ul class="topics">${working.map((c) => topic(c, now, ui, stepOf(c), forge)).join('')}</ul>` : `<p class="calm">${t('Nothing in the flow.')}</p>`}
 </section>${
     blocked.length
       ? `
 <section class="focus blocked-block" aria-labelledby="blocked-title">
-  <h2 id="blocked-title">Waiting for another topic<span class="count">${blocked.length}</span></h2>
+  <h2 id="blocked-title">${t('Waiting for another topic')}<span class="count">${blocked.length}</span></h2>
   <ul class="topics">${blocked.map((c) => blockedTopic(c, now, ui, depLookup(board), forge)).join('')}</ul>
 </section>`
       : ''
   }`
 }
 
-const TOOLS: Record<string, string> = { Read: 'reading files', Grep: 'searching', Glob: 'searching', Edit: 'editing a file', Write: 'writing a file', Bash: 'running a command', WebSearch: 'searching the web', WebFetch: 'reading a page', Agent: 'with a helper', Task: 'with a helper' }
+const TOOLS: Record<string, Word> = { Read: 'reading files', Grep: 'searching', Glob: 'searching', Edit: 'editing a file', Write: 'writing a file', Bash: 'running a command', WebSearch: 'searching the web', WebFetch: 'reading a page', Agent: 'with a helper', Task: 'with a helper' }
 
 /** One topic on an open floor: everything the board knows of it. */
 function job(card: Card, now: number, ui: Ui, step: string, board: Board, at: Job | undefined, forge?: Forge): string {
   const state = card.working ? 'working' : card.flags.some((x) => x !== 'rounds') ? 'wrong' : card.waitsFor ? 'blocked' : 'queued'
   const dep = depLookup(board)
-  const waits = card.waitsFor && !card.working ? card.waitsFor.map((n) => `#${n} (${esc(dep(n).label)})`).join(', ') || 'another topic' : ''
+  const waits = card.waitsFor && !card.working ? card.waitsFor.map((n) => `#${n} (${esc(dep(n).label)})`).join(', ') || t('another topic') : ''
   const facts: [string, string][] = [
-    ['Now', waits ? `waits for ${waits}` : subline(card, now, ui, step)],
-    ['At this step', duration(now - card.since)]
+    [t('Now'), waits ? t('waits for {topics}', { topics: waits }) : subline(card, now, ui, step)],
+    [t('At this step'), duration(now - card.since)]
   ]
-  if (card.pr) facts.push(['Changes', `<span class="add">+${card.pr.additions}</span> <span class="del">−${card.pr.deletions}</span>`])
-  if (card.lastStep) facts.push(['Last step', `${esc(card.lastStep.text)}, ${duration(now - card.lastStep.at)} ago`])
+  if (card.pr) facts.push([t('Changes'), `<span class="add">+${card.pr.additions}</span> <span class="del">−${card.pr.deletions}</span>`])
+  if (card.lastStep) facts.push([t('Last step'), t('{step}, {time} ago', { step: esc(card.lastStep.text), time: duration(now - card.lastStep.at) })])
   return `<li class="job ${state}">
   <h3><i class="pix folder" aria-hidden="true"></i><span><span class="num">${card.number}</span>${esc(card.title)}</span></h3>
   ${pips(step)}
   <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-  <p class="actions">${at?.live ? `<button type="button" class="btn" data-open-bot="${at.bot}" data-topic="${card.number}">Go to the agent</button>` : ''}<a class="btn quiet" href="${href(card.url, forge)}" data-external>Issue #${card.number}</a>${card.pr ? `<a class="btn quiet" href="${href(card.pr.url, forge)}" data-external>${forge ? 'MR' : 'PR'} #${card.pr.number}</a>` : ''}</p>
+  <p class="actions">${at?.live ? `<button type="button" class="btn" data-open-bot="${at.bot}" data-topic="${card.number}">${t('Go to the agent')}</button>` : ''}<a class="btn quiet" href="${href(card.url, forge)}" data-external>Issue #${card.number}</a>${card.pr ? `<a class="btn quiet" href="${href(card.pr.url, forge)}" data-external>${forge ? 'MR' : 'PR'} #${card.pr.number}</a>` : ''}</p>
   ${at?.live ? went(ui, at.bot, card.number) : ''}
 </li>`
+}
+
+/** "writes the code of #42, for 5 min (running a command)". */
+function doingNow(bot: Crew, j: Job, now: number): string {
+  let what = t(DOES[bot])
+  if (j.topic !== null) what = t('{does} of #{n}', { does: what, n: j.topic })
+  if (j.since !== null) what = t('{what}, for {time}', { what, time: duration(now - j.since) })
+  return j.tool && TOOLS[j.tool] ? `${what} (${t(TOOLS[j.tool])})` : what
 }
 
 /** What is inside an open floor: its bots, what each does and last said, then its topics. */
@@ -414,31 +439,31 @@ export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, 
       const said = live?.state === 'ok' ? live.last[k] : undefined
       const asks = f.asks.some((a) => a.bot === k)
       const doing = jobs.length
-        ? jobs.map((j) => `${DOES[k]}${j.topic === null ? '' : ` of #${j.topic}`}${j.since === null ? '' : `, for ${duration(now - j.since)}`}${j.tool && TOOLS[j.tool] ? ` (${TOOLS[j.tool]})` : ''}`).map(esc).join('<br>')
+        ? jobs.map((j) => doingNow(k, j, now)).map(esc).join('<br>')
         : asks
-          ? 'waits for your answer'
+          ? t('waits for your answer')
           : k === 'discovery' && board.inbox
-            ? `${board.inbox} message${board.inbox === 1 ? '' : 's'} to sort`
+            ? board.inbox === 1 ? t('1 message to sort') : t('{n} messages to sort', { n: board.inbox })
             : k === 'gatekeeper' && scene.gatekeeper !== at
-              ? 'on another floor'
-              : 'resting'
+              ? t('on another floor')
+              : t('resting')
       const mode = jobs.length ? 'work' : asks ? 'joy' : f.wrong.length ? 'bad' : 'sleep'
       return `<li class="crew">
   ${face(k, mode, true)}
   <div><h3>${esc(k)}</h3><p class="doing">${doing}</p>
-  ${said ? `<p class="said" title="What it last wrote in Orca">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}
-  <p class="actions"><button type="button" class="btn quiet" data-open-bot="${k}">Open in Orca</button></p>${went(ui, k)}</div>
+  ${said ? `<p class="said" title="${t('What it last wrote in Orca')}">${esc(said.text)} <span class="age">${short(now - said.at)}</span></p>` : ''}
+  <p class="actions"><button type="button" class="btn quiet" data-open-bot="${k}">${t('Open in Orca')}</button></p>${went(ui, k)}</div>
 </li>`
     })
     .join('')
   const asks = f.asks
-    .map((a) => `<li class="job needs"><h3><i class="pix bang" aria-hidden="true"></i><span>#${a.topic} waits for you</span></h3><p class="actions"><button type="button" class="btn" data-goto="${a.topic}">See the question</button><button type="button" class="btn quiet" data-open-bot="${a.bot}" data-topic="${a.topic}" data-decision>Decide in Orca</button></p>${went(ui, a.bot, a.topic)}</li>`)
+    .map((a) => `<li class="job needs"><h3><i class="pix bang" aria-hidden="true"></i><span>${t('#{n} waits for you', { n: a.topic })}</span></h3><p class="actions"><button type="button" class="btn" data-goto="${a.topic}">${t('See the question')}</button><button type="button" class="btn quiet" data-open-bot="${a.bot}" data-topic="${a.topic}" data-decision>${t('Decide in Orca')}</button></p>${went(ui, a.bot, a.topic)}</li>`)
     .join('')
   const cards = station?.cards.filter((c) => !c.needsYou) ?? []
   return `<section class="room" aria-label="${esc(f.title)}">
-  <header><h2>${esc(f.title)}</h2>${station ? `<p>${esc(station.hint)}</p>` : ''}<button type="button" class="btn quiet" data-floor-close aria-label="Close ${esc(f.title)}">X</button></header>
+  <header><h2>${esc(f.title)}</h2>${station ? `<p>${esc(t(station.hint as Word))}</p>` : ''}<button type="button" class="btn quiet" data-floor-close aria-label="${t('Close {floor}', { floor: esc(f.title) })}">X</button></header>
   <ul class="crew-list">${bots}</ul>
-  ${asks || cards.length ? `<ul class="jobs">${asks}${cards.map((c) => job(c, now, ui, f.id, board, f.jobs.find((j) => j.topic === c.number), forge)).join('')}</ul>` : station ? '<p class="empty">No topic here now.</p>' : ''}
+  ${asks || cards.length ? `<ul class="jobs">${asks}${cards.map((c) => job(c, now, ui, f.id, board, f.jobs.find((j) => j.topic === c.number), forge)).join('')}</ul>` : station ? `<p class="empty">${t('No topic here now.')}</p>` : ''}
 </section>`
 }
 
@@ -446,37 +471,39 @@ export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, 
 function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge, pixel = false): string {
   if (items.length === 0) return ''
   return `<details class="focus shipped-week" data-shipped${open ? ' open' : ''}>
-  <summary><h2>Shipped this week<span class="count">${items.length}</span></h2></summary>
+  <summary><h2>${t('Shipped this week')}<span class="count">${items.length}</span></h2></summary>
   ${shippedRows(items, now, forge, pixel)}
 </details>`
 }
 
-const refresh = (title = 'Refresh now') => `<button class="icon" type="button" data-refresh aria-label="Refresh now" title="${title}">
+const refresh = (title = t('Refresh now')) => `<button class="icon" type="button" data-refresh aria-label="${t('Refresh now')}" title="${title}">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.6H9.9"/></svg>
 </button>`
 
-const changeRepo = '<button type="button" class="link" data-change-repo>Follow another repository</button>'
+const changeRepo = () => `<button type="button" class="link" data-change-repo>${t('Follow another repository')}</button>`
 
 function repoForm(value = '', error = ''): string {
   return `<form class="repo-form" data-repo-form>
-  <label for="repo">GitHub repository or GitLab project address</label>
+  <label for="repo">${t('GitHub repository or GitLab project address')}</label>
   <div class="field">
     <input id="repo" name="repo" placeholder="owner/name" value="${esc(value)}" aria-describedby="repo-hint" autocomplete="off" spellcheck="false" ${error ? 'aria-invalid="true"' : ''}>
-    <button type="submit" class="btn">Follow</button>
+    <button type="submit" class="btn">${t('Follow')}</button>
   </div>
-  <p class="hint" id="repo-hint">Like acme/shop, or https://gitlab.com/group/project.</p>
+  <p class="hint" id="repo-hint">${t('Like acme/shop, or https://gitlab.com/group/project.')}</p>
   ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 </form>`
 }
 
 /** The whole panel for one answer of the worker. */
 export function render(answer: BoardAnswer | null, now: number, formError = '', ui: Ui = DEFAULT_UI, live: LiveAnswer | null = null): string {
-  if (answer === null) return '<p class="quiet-text">Loading…</p>'
+  if (answer === null) return `<p class="quiet-text">${t('Loading…')}</p>`
+
+  if (live?.state === 'ok' && live.asks) ui = { ...ui, asks: live.asks }
 
   if (answer.state === 'no-repo') {
     return `<section class="welcome">
   <h1>Squad board</h1>
-  <p>Where each topic of your squad stands, step by step, and what needs your decision. Experimental: it may break with any release.</p>
+  <p>${t('Where each topic of your squad stands, step by step, and what needs your decision. Experimental: it may break with any release.')}</p>
   ${repoForm('', formError)}
 </section>`
   }
@@ -490,36 +517,36 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
   if (answer.state === 'error') {
     const why = `<p class="error" role="alert">${esc(answer.message)}</p>`
     // No form here: the web board draws this page too, and takes the button away.
-    if (answer.forge) return `${head('Cannot read GitLab.')}\n${why}\n${changeRepo}`
-    return `${head('Cannot read GitHub.')}
+    if (answer.forge) return `${head(t('Cannot read GitLab.'))}\n${why}\n${changeRepo()}`
+    return `${head(t('Cannot read GitHub.'))}
 ${why}
 ${repoForm(answer.repo, formError)}`
   }
 
   const read = duration(now - answer.fetchedAt)
   const movedCount = answer.stations.flatMap((s) => s.cards).filter((c) => c.moved && c.moved.at > ui.seenAt).length
-  const updated = `Updated ${read === 'less than a minute' ? 'just now' : `${read} ago`}.`
+  const updated = now - answer.fetchedAt < 60_000 ? t('Updated just now.') : t('Updated {time} ago.', { time: read })
   // Orca's panel is narrow and the building comes first: one line above it, the rest under it.
   const bar = `<header class="top bar">
   <h1 title="${esc(answer.repo)}">${esc(answer.repo.split('/').pop())}</h1>
-  ${movedCount > 0 ? `<button type="button" class="link" data-seen title="${movedCount} changed since your last look. Press to mark as seen." aria-label="${movedCount} changed since your last look, mark as seen">${movedCount} new</button>` : ''}
-  <span class="tabs">${(['building', 'list'] as const).map((v) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${v === 'building' ? 'Building' : 'List'}</button>`).join('')}</span>${refresh(`${updated} Refresh now`)}
+  ${movedCount > 0 ? `<button type="button" class="link" data-seen title="${t('{n} changed since your last look. Press to mark as seen.', { n: movedCount })}" aria-label="${t('{n} changed since your last look, mark as seen', { n: movedCount })}">${movedCount === 1 ? t('1 new') : t('{n} new', { n: movedCount })}</button>` : ''}
+  <span class="tabs">${(['building', 'list'] as const).map((v) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${v === 'building' ? t('Building') : t('List')}</button>`).join('')}</span>${refresh(t('{updated} Refresh now', { updated }))}
 </header>`
   const status = `${updated}${
-    movedCount > 0 ? ` <button type="button" class="link" data-seen>${movedCount} changed since your last look, mark as seen</button>` : ''
+    movedCount > 0 ? ` <button type="button" class="link" data-seen>${t('{n} changed since your last look, mark as seen', { n: movedCount })}</button>` : ''
   }`
 
   const shipped = shippedList(answer.shipped, now, ui.shippedOpen || (!ui.view && answer.shipped.some((s) => s.at > ui.seenAt)), answer.forge, Boolean(ui.view))
-  const foot = `<p class="foot">${changeRepo}<span>${ui.view === 'list' ? `${updated} ` : ''}Experimental</span></p>`
+  const foot = `<p class="foot">${changeRepo()}<span>${ui.view === 'list' ? `${updated} ` : ''}${t('Experimental')}</span></p>`
   if (ui.view === 'building') {
     // The panel puts the building (src/stage.ts) in the place of `data-stage`: the sky above, what
     // shipped in the ground below.
     const source =
       live === null
-        ? "Looking for the squad's server…"
+        ? t("Looking for the squad's server…")
         : live.state === 'ok'
-          ? `Live from ${esc(live.server)}. Press a floor to look inside.`
-          : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
+          ? t('Live from {server}. Press a floor to look inside.', { server: esc(live.server) })
+          : t('No live activity: {reason}. Showing what {forge} says.', { reason: esc(live.reason), forge: answer.forge ? 'GitLab' : 'GitHub' })
     return `<div class="sky">${bar}
 ${needsSection(answer, now, ui, answer.forge)}</div>
 <div data-stage></div>

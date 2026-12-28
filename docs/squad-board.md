@@ -31,6 +31,10 @@ What the button opened, or why it could not, is written under it.
 
 **List.** What waits for you, and what the squad has in hand, as below.
 
+**In your language.** The panel speaks French when your profile's `owner_language` (or `language`,
+when it is empty) is French, and English otherwise. What GitHub or GitLab says, such as the titles of
+the issues, stays as it is written there. The web board is in English.
+
 **Waiting for you.** Each topic the squad stopped on, with the bot that asked, the policy rule
 behind it and its question. A click shows where to answer: that bot in Orca, under "Needs you",
 or the `human:go` and `human:no-go` labels on the topic, on the forge.
@@ -43,7 +47,10 @@ ships. **Look at them** lists them one by one, each with who opened it, **Send t
 **Send to the PO** (`factory:intake`).
 
 **Answering from the panel.** On GitHub, a topic that waits for you has an **Answer** button in both
-views: it shows the bot's whole question, then **Go** and **No-go**. Your answer is the `human:go` or
+views: it shows the bot's whole question, then **Go** and **No-go**. The question is the one the bot
+asks you in Orca, in your language, with the text on GitHub folded under it. It shows the
+question as written on the issue when it is not sure that both are the same, or when the squad's
+server does not answer. Your answer is the `human:go` or
 `human:no-go` label, added with your account. If the question changed since you opened it, nothing is
 sent and the panel asks you to read it again. To add a condition or ask something back, answer the
 bot in Orca. The web board and GitLab projects have no such button.

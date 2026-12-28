@@ -1014,9 +1014,9 @@ func TestOrcaPanelManifest(t *testing.T) {
 			t.Errorf("no GitLab CLI in %q", manifest.Description)
 		}
 	})
-	t.Run("AC13 — the version is 0.5.0", func(t *testing.T) {
-		if manifest.Version != "0.5.0" {
-			t.Errorf("version %q, want 0.5.0", manifest.Version)
+	t.Run("AC13 — the version is 0.6.0", func(t *testing.T) {
+		if manifest.Version != "0.6.0" {
+			t.Errorf("version %q, want 0.6.0", manifest.Version)
 		}
 	})
 	t.Run("AC13 — the name keeps (experimental)", func(t *testing.T) {
