@@ -648,6 +648,13 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 		}
 		v["owner_topic_rule"] = filled
 	}
+	question, err := k.read("squad", "bots", "OWNER_QUESTION.md")
+	if err != nil {
+		return "", err
+	}
+	if v["owner_question"], err = Fill(strings.TrimRight(question, "\n"), v, "OWNER_QUESTION.md"); err != nil {
+		return "", err
+	}
 	if _, err := Guard(out, p, false); err != nil {
 		return "", err
 	}

@@ -61,10 +61,24 @@ By default: before working on a new topic, before every release, and when a spec
 risk (open questions, user data, a new dependency, security), when work loops (too many
 review rounds, the dev cannot make the tests pass), or when a guardrail is hit.
 
-The question arrives **in Orca**, under "Needs you", from the bot that has the context: what
-is at stake, its recommendation, and clear choices. You answer there. The bot relays your answer
-on GitHub, quoting it, and the line moves again. You can also decide on GitHub by adding the
-`human:go` or `human:no-go` label yourself.
+The question arrives **in Orca**, under "Needs you", from the bot that has the context. You
+answer there. The bot relays your answer on GitHub, quoting it, and the line moves again. You can also
+decide on GitHub by adding the `human:go` or `human:no-go` label yourself.
+
+Each question is meant to be answered from your phone, without opening the forge. It is in plain words, in
+your language, and always has the same eight parts:
+
+1. **Question:** the decision to make.
+2. **Problem:** what is wrong today, and for whom.
+3. **What changes:** the concrete effect once it is done.
+4. **Risk:** what could go wrong, and why you are asked.
+5. **Checked:** what was verified, and what was not.
+6. **Recommendation:** Go, No-go or another choice, with the reason.
+7. **Effect of each choice:** what happens on each answer, and whether it closes the topic.
+8. **Links:** the comment on the forge, the spec and the diff, when they exist.
+
+When your Go approves commands, the question holds all of them, word for word. A bot that cannot explain
+what changes, or what the risk is, says so and does not recommend Go.
 
 You can also take the product decision later, on the reviewed spec: with `decide_on_spec: true` in
 the policy, `po` sends the topics you opened yourself to spec without asking, and the gatekeeper always

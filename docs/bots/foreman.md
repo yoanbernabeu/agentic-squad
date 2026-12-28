@@ -28,7 +28,9 @@ would be lost); to switch, remove the bot in Orca, then sync.
 
 **Update.** The kit is copied onto your server once, at install time. Ask the foreman to
 update: it downloads the latest version of the kit, compares it with yours and tells you, in
-plain words, what is new and what it changes. Nothing changes until you say Go in Orca. Then it
+plain words, what is new and what it changes. Its question says
+[what you need to decide](../how-it-works.md#where-you-come-in), as every bot's does; a No-go leaves
+the installed kit as it is. Nothing changes until you say Go in Orca. Then it
 installs the new kit, keeps the old one as a backup, syncs the squad, and lists what is left to
 you: files to copy into your repo (like the `factory-guard` check, which it may not commit),
 new options for your profile, or a server script to run again.
@@ -52,4 +54,4 @@ the [manual setup](../manual-setup.md) both end with the foreman building the sq
 ## Its instructions
 
 [`squad/bots/foreman/SOUL.md`](../../squad/bots/foreman/SOUL.md). The foreman does not get the
-shared rules: it does not work on topics.
+shared rules, since it does not work on topics, but it asks you its questions in the same format.

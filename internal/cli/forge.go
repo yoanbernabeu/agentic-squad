@@ -90,6 +90,8 @@ func Forge(e *forge.Env, argv []string) int {
 			last, err := lastMarks(e, repo, a.S("--issue"), noTestsGo, noTestsOver)
 			return last[0], last[1] != "", err
 		})
+	case "cr-update":
+		return forge.Update(e, f, repo, a, func(e *forge.Env) ([]string, error) { return coveredCommits(e, repo, a.S("--issue")) })
 	}
 	return f.Do(e, verb, repo, a)
 }
@@ -214,6 +216,29 @@ func latestGo(out string, marker *regexp.Regexp) (when, id string, found, ok boo
 func protectedGo(e *forge.Env, repo, n string) (string, error) {
 	last, err := lastMarks(e, repo, n, blobGo)
 	return last[0], err
+}
+
+// coveredCommits is the commits the owner's release Go covers: the approved one, then the one of the
+// latest factory:release-holds line on it, unless it is older than the Go. None without a Go.
+func coveredCommits(e *forge.Env, repo, n string) ([]string, error) {
+	out, ok := selfRead(e, "comments", "-R", repo, "issue", n)
+	var given, held, a, c string
+	var found, holds bool
+	if ok {
+		given, a, found, ok = latestGo(out, releaseGo)
+	}
+	if ok && found {
+		held, c, holds, ok = latestGo(out, regexp.MustCompile(`^<!-- factory:release-holds approved=`+a+` head=([0-9a-f]{40}) -->$`))
+	}
+	switch {
+	case !ok:
+		return nil, errors.New("could not read the comments of #" + n)
+	case !found:
+		return nil, nil
+	case holds && held >= given: // both in UTC, in one format
+		return []string{a, c}, nil
+	}
+	return []string{a}, nil
 }
 
 // lastMarks is what the latest line of each marker holds in the trusted comments of an issue ("": none).

@@ -22,11 +22,11 @@ func buildSquad(t *testing.T, version string) string {
 	return out
 }
 
-// copyKit is a kit made of this repo's squad/, templates/, install/ and CHANGELOG.md.
+// copyKit is a kit made of this repo's squad/, templates/ and install/.
 func copyKit(t *testing.T, dir string) string {
 	t.Helper()
 	mustMkdir(t, dir)
-	for _, d := range []string{"squad", "templates", "install", "CHANGELOG.md"} {
+	for _, d := range []string{"squad", "templates", "install"} {
 		if out, err := exec.Command("cp", "-R", filepath.Join(kitRoot(t), d), filepath.Join(dir, d)).CombinedOutput(); err != nil {
 			t.Fatalf("cp: %v\n%s", err, out)
 		}

@@ -3,6 +3,7 @@ package cli
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 	"github.com/yoanbernabeu/agentic-squad/internal/pyyaml"
 )
 
-// The two conditions of check's "Release notes:" line: a source that is a GitHub owner/repo, and
+// The two conditions of check's "Release notes:" line and of "What's new": a source that is a GitHub owner/repo, and
 // a release version (the rule of install/squad-binary.sh). Anything else has no release page.
 var (
 	githubSource   = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
@@ -106,7 +107,7 @@ func Update(s *Sys, kit string, args []string) int {
 	section("The squad (bots, labels, automations): applied by a sync", "squad/")
 	section("Your repo: copy these by hand, from templates/ to the root of the repo", "templates/.github/")
 	section("Your repo, GitLab projects only: copy these by hand, from templates/ to the root of the project", "templates/.gitlab/")
-	section("Your profile: new or changed options, see the changelog", "templates/.factory/")
+	section("Your profile: new or changed options, see the release notes", "templates/.factory/")
 	section("The server: run by hand, as root (install/bootstrap.sh is safe to run again)", "install/")
 	others := 0
 	for _, d := range diff {
@@ -117,9 +118,10 @@ func Update(s *Sys, kit string, args []string) int {
 	if others > 0 {
 		fmt.Fprintf(s.Stdout, "\n## Other files (docs, website, skill): %d\n", others)
 	}
-	if isFile(newKit + "/CHANGELOG.md") {
-		if news := s.changelogNews(kit+"/CHANGELOG.md", newKit+"/CHANGELOG.md"); news != "" {
-			fmt.Fprintf(s.Stdout, "\n## What's new (changelog)\n%s\n", news)
+	hasNotes := githubSource.MatchString(src) && releaseVersion.MatchString(ref)
+	if s.Getenv("KIT_FROM") == "" && hasNotes {
+		if news := s.releaseNews(src, installed, ref); news != "" {
+			fmt.Fprintf(s.Stdout, "\n## What's new (release notes)\n%s\n", news)
 		}
 	}
 
@@ -187,7 +189,7 @@ func Update(s *Sys, kit string, args []string) int {
 	}
 	if mode == "check" {
 		fmt.Fprintln(s.Stdout)
-		if githubSource.MatchString(src) && releaseVersion.MatchString(ref) {
+		if hasNotes {
 			fmt.Fprintf(s.Stdout, "Release notes: https://github.com/%s/releases/tag/%s\n", src, ref)
 		}
 		fmt.Fprintln(s.Stdout, "UPDATE AVAILABLE: run 'update.sh apply' to install it.")
@@ -401,19 +403,80 @@ func sameFile(a, b string) bool {
 	return err == nil && bytes.Equal(x, y)
 }
 
-// changelogNews is the lines `diff old new` gives as added (`> `), as update.sh prints them.
-func (s *Sys) changelogNews(oldFile, newFile string) string {
-	var out bytes.Buffer
-	if _, err := s.Run.Run([]string{"diff", oldFile, newFile}, nil, &out, io.Discard); err != nil {
-		return ""
+// releaseNews is the notes of the releases above the installed version, up to latest, the newest
+// first (latest alone when the installed version is no release), or a line that says they could not
+// be read: an update never stops for them.
+func (s *Sys) releaseNews(src, installed, latest string) string {
+	unread := "The release notes could not be read: https://github.com/" + src + "/releases"
+	resp, err := s.HTTP.Get(s.API + "/repos/" + src + "/releases?per_page=100")
+	if err != nil {
+		return unread
 	}
-	var news []string
-	for _, l := range strings.SplitAfter(out.String(), "\n") {
-		if strings.HasPrefix(l, "> ") {
-			news = append(news, strings.TrimSuffix(l[2:], "\n"))
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode >= 400 {
+		return unread
+	}
+	v, err, utf := pyjson.LoadsBytes(body)
+	list, isList := v.([]any)
+	if err != nil || !utf || !isList {
+		return unread
+	}
+	notes, tags := map[string]string{}, []string{}
+	for _, x := range list {
+		o, ok := x.(*pyjson.Object)
+		if !ok {
+			continue
+		}
+		tag, _ := o.Get("tag_name").(string)
+		if _, twice := notes[tag]; twice || !releaseVersion.MatchString(tag) || o.Get("draft") == true || o.Get("prerelease") == true {
+			continue
+		}
+		text, _ := o.Get("body").(string)
+		notes[tag] = trimNotes(text)
+		if tag == latest || releaseVersion.MatchString(installed) && compareVersions(tag, installed) > 0 && compareVersions(tag, latest) < 0 {
+			tags = append(tags, tag)
 		}
 	}
-	return chomp(strings.Join(news, "\n"))
+	if _, listed := notes[latest]; !listed {
+		return unread
+	}
+	if releaseVersion.MatchString(installed) && compareVersions(latest, installed) <= 0 {
+		return "" // the same version, or an older one: nothing is new
+	}
+	sort.Slice(tags, func(i, j int) bool { return compareVersions(tags[i], tags[j]) > 0 })
+	for i, tag := range tags {
+		tags[i] = "### " + tag + "\n" + notes[tag]
+	}
+	return strings.Join(tags, "\n\n")
+}
+
+// trimNotes is a release's notes with LF line ends and no blank line around them.
+func trimNotes(text string) string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	blank := func(l string) bool { return strings.TrimSpace(l) == "" }
+	for len(lines) > 0 && blank(lines[0]) {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && blank(lines[len(lines)-1]) {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return "(no notes)"
+	}
+	return strings.Join(lines, "\n")
+}
+
+// compareVersions compares two vX.Y.Z as numbers: below 0 when a comes first.
+func compareVersions(a, b string) int {
+	x, y := strings.Split(a[1:], "."), strings.Split(b[1:], ".")
+	for i := range x {
+		p, q := strings.TrimLeft(x[i], "0"), strings.TrimLeft(y[i], "0")
+		if c := cmp.Or(cmp.Compare(len(p), len(q)), cmp.Compare(p, q)); c != 0 {
+			return c
+		}
+	}
+	return 0
 }
 
 var squadSuffix = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

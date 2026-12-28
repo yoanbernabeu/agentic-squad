@@ -233,6 +233,7 @@ var Verbs = map[string]verbSpec{
 	"issue-opened-by-owner": {[]positional{n}, nil},
 	"cr-protected":          {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true), opt("--declared", nil, false)}},
 	"cr-declared-checks":    {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true)}},
+	"cr-update":             {[]positional{n}, []option{opt("--issue", number("issue number"), true), opt("--clone", text, true), opt("--base", text, true)}},
 }
 
 // Help is what `squad forge --help` prints: the usage line, then every verb with its arguments,

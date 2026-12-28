@@ -1,0 +1,408 @@
+FLOW.md sha256 e65fb48c3f1e5fb5dfb38d2d63174d219df2ee4a08431f74e273daa61e6e0e53
+automations.yaml sha256 776940b3e116b41716a2a1683cc83e5a2625ccaeb7f3cbf0cf2f02d9dd19286e
+forge.json sha256 9a2cd020ca811e3036ae04db2dda55704936899b85b503cd104bf7758d04cbde
+labels.yaml sha256 2d57ca67d6a3f1600d26f1247d473208936cf39e3c55b1adfb08d480c54c264c
+policy.yaml sha256 3af6a1cc5001be2898dd6d7f3806fb39ddeb843350fc895538136485663cd447
+
+=== dev
+1 x <!-- factory:arbitration-ask … -->
+1 x <!-- factory:next=<the input label you took the topic with> -->
+1 x <!-- factory:next=<the label you would have handed over to> -->
+4 x <!-- factory:next=factory:ready-for-dev -->
+1 x <!-- factory:next=factory:spec-changes -->
+1 x <!-- factory:no-tests-ask blob=<B> -->
+1 x <!-- factory:no-tests-over -->
+1 x <!-- factory:protected-ask blob=<B> -->
+2 x <!-- factory:state -->
+1 x <!-- factory:update main=<M> from=<U0> handoff=<k> -->
+1 x <!-- factory:update main=<M> … -->
+3 x <!-- factory:update-escalated main=<M> -->
+2 x squad forge comment-create issue <n> --body-file <file>
+3 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge cr-checks <pr>
+1 x squad forge cr-checks <pr> --watch
+1 x squad forge cr-declared-checks <pr> --issue <n> --clone /home/orca/projects/repo
+2 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo --declared
+1 x squad forge cr-ready <pr>
+1 x squad forge cr-view <n>
+2 x squad forge issue-arbitrations <n>
+1 x squad forge issue-arbitrations <n> --rule <rule> --by <by> --against <against> --criteria <numbers>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add factory:gate
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add factory:ready-for-tests
+3 x squad forge issue-labels <n> --remove factory:in-progress
+2 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-labels <n> --remove factory:ready-for-dev,factory:in-progress --add factory:ready-for-tests
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:ready-for-dev --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+2 x squad forge issue-view <n>
+comment 72328b3ed2890f0c202dece8 ### 🛡️ Needs a human
+comment d86e1a96ba2fdd94da58d93a **A declared check that cannot be run** goes to Alex: a command you mu
+comment a89efbb91072b6e8f504d049 - Non-zero: make no merge and no hand-off. Post the same escalation ag
+comment 03952d4a671231835c4f0aa1 **After 2 hand-offs.** When 2 trusted markers with `main=<M>` are alre
+comment a4abf25790e99f20024b4ca9 - **If `human:go`** and **If `human:no-go`:** the same texts as for a 
+comment 98daa511c212674b1f5362b2 **Conflicts in specs or a protected path.** When at least one conflict
+comment 338282461ff9623d60fb743b - **If `human:go`:** "Alex has merged `<M>` into the topic branch, so 
+comment 8aa4488d3c1e0e83d98fb88c - **If `human:no-go`:** "the topic and its PR are closed as not planne
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== discovery
+2 x <!-- factory:state -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge cr-view <n>
+1 x squad forge issue-body <t> --body-file <file>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-claim <n> --with support --without support:triaged --lock factory:in-progress
+1 x squad forge issue-close <n> --reason not-planned
+1 x squad forge issue-create --title <title> --body-file <file> --label factory:intake
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove factory:in-progress
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+2 x squad forge issue-labels <n> --remove factory:in-progress --add support:triaged
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+1 x squad forge issue-view <t>
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== gatekeeper
+1 x <!-- factory:arbitration outcome=owner -->
+1 x <!-- factory:arbitration outcome=settled next=<next> -->
+1 x <!-- factory:next=... -->
+1 x <!-- factory:next=<label> -->
+1 x <!-- factory:next=<step> -->
+3 x <!-- factory:next=factory:ready-for-tests -->
+2 x <!-- factory:next=factory:ready-to-release -->
+1 x <!-- factory:next=factory:split -->
+1 x <!-- factory:no-tests-ask blob=<A> -->
+1 x <!-- factory:no-tests-ask blob=<B> -->
+1 x <!-- factory:no-tests-go blob=<A> -->
+1 x <!-- factory:protected-ask blob=<A> -->
+1 x <!-- factory:protected-ask blob=<B> -->
+1 x <!-- factory:protected-go blob=<A> -->
+2 x <!-- factory:release-ask head=<A> -->
+1 x <!-- factory:release-ask head=<H> -->
+1 x <!-- factory:release-go head=<A> -->
+1 x <!-- factory:release-holds approved=<A> head=<H> -->
+1 x <!-- factory:spec-ask blob=<A> -->
+1 x <!-- factory:spec-ask blob=<B> -->
+1 x <!-- factory:spec-go blob=<A> -->
+1 x <!-- factory:split-plan=<id> sha256=<hex> -->
+1 x <!-- factory:stale-decided=<set> -->
+1 x <!-- factory:stale-lock=... -->
+1 x <!-- factory:stale-lock=<set> -->
+2 x <!-- factory:stale-relay=<set> -->
+2 x <!-- factory:state -->
+2 x <!-- factory:unblock -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comment-create issue <p> --body-file <file>
+3 x squad forge comment-create pr <pr> --body-file <file>
+2 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge cr-checks <pr>
+1 x squad forge cr-close <pr>
+1 x squad forge cr-declared-checks <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-declared-checks <pr> --issue <t> --clone /home/orca/projects/repo
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo --declared
+1 x squad forge cr-protected <pr> --issue <t> --clone /home/orca/projects/repo --declared
+1 x squad forge cr-view <n>
+1 x squad forge cr-view <pr>
+1 x squad forge issue-arbitrations <n>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-claim <t> --with factory:needs-human --any human:go,human:no-go --lock factory:in-progress
+1 x squad forge issue-close <p> --reason not-planned
+2 x squad forge issue-close <s> --reason not-planned
+1 x squad forge issue-close <t> --reason not-planned
+1 x squad forge issue-deps <b>
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <b> --add factory:needs-human
+1 x squad forge issue-labels <b> --remove factory:blocked
+1 x squad forge issue-labels <n> --add factory:blocked
+2 x squad forge issue-labels <n> --add factory:needs-human
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+2 x squad forge issue-labels <n> --remove factory:gate,factory:in-progress --add <next>
+1 x squad forge issue-labels <n> --remove factory:gate,factory:in-progress --add factory:ready-for-dev
+1 x squad forge issue-labels <n> --remove factory:gate,factory:in-progress --add factory:ready-for-tests
+1 x squad forge issue-labels <n> --remove factory:gate,factory:in-progress --add factory:ready-to-release
+3 x squad forge issue-labels <n> --remove factory:in-progress
+3 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-labels <n> --remove factory:needs-human,human:go,factory:in-progress --add <label>
+1 x squad forge issue-labels <n> --remove factory:needs-human,human:no-go
+1 x squad forge issue-labels <t> --remove factory:in-progress
+1 x squad forge issue-labels <t> --remove factory:needs-human,<human label>,factory:in-progress
+1 x squad forge issue-labels <t> --remove factory:needs-human,human:go,factory:in-progress --add <next>
+3 x squad forge issue-labels <t> --remove factory:needs-human,human:go,factory:in-progress --add factory:gate
+1 x squad forge issue-labels <t> --remove factory:needs-human,human:go,factory:in-progress,factory:blocked --add <next>
+1 x squad forge issue-labels <t> --remove factory:needs-human,human:no-go,factory:in-progress
+1 x squad forge issue-labels <t> --remove human:go,factory:in-progress
+3 x squad forge issue-list
+1 x squad forge issue-locked-at <n> --lock factory:in-progress
+1 x squad forge issue-part <s>
+1 x squad forge issue-part <t>
+1 x squad forge issue-split <t>
+1 x squad forge issue-stale --lock factory:in-progress --hours 6 --inputs factory:intake,factory:ready-for-spec,factory:spec-changes,factory:spec-review,factory:gate,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:ready-to-release,support --asked factory:needs-human --go human:go --no-go human:no-go
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:gate --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+1 x squad forge issue-view <t>
+1 x squad forge issue-waiting --blocked factory:blocked --asked factory:needs-human --lock factory:in-progress
+comment 02e020a3a7d684db2d826e0b **One question per checkpoint.** At a checkpoint, every rule that appl
+comment 570f12d1e816ae7cca82fc88 ### 🛡️ Needs a human
+comment 27304632e3008177b75a503a - **If `human:go`:** the topic goes straight to dev, without a new tes
+comment 2234221bf48e6ab7cea518e6 - For an `unreadable` line, that marker is left out: there is no reque
+comment 0a868dc7f9394946c8883d15 - **A stale-lock escalation** (check this first): when the last escala
+comment 459c57b4888e0184cbf3f8a8 - A line ends with ` not-planned` or ` not-found`, and `<b>` does not 
+comment 71d20609cb5414409afebc58 - **The `split refused` escalation** (after a Go on a split plan, when
+comment 3431f28dc3088c6f41b29931 - Otherwise: escalate under `release` (and any other rule that applies
+comment 8ddd611c1e47d8eb06bdd02c - The Go covered `large-diff` only when the **Rule:** line of the Go's
+comment 6589e137a55cdb57acf661b3 - When the Go's question, its **Rule:** line or one of the two counts 
+comment 0f4468259d94d8bdec4b933a ### 🛡️ Needs a human
+comment 4cb010ed3f33a8def543d9ba `<set>` is the printed value as is. With `<set>` `unknown`, the questi
+comment d238d17db2f84cd42b9ca46e - `go`: in one command, remove the question, the decision and the lock
+comment 9329d4722af637cb85fea5b4 - `no-go`: remove the question and the decision, nothing else: `/home/
+comment 18988fe6c3645d0d96e7f548 ### 🛡️ gatekeeper — Stale lock
+comment 0bc2f7b18c8a32993fa41c14 - **Same lock** (exit 0 and it prints exactly that `<set>`, which is n
+comment 4364b8c95a5cdd704aa12008 - **Not the same lock** (exit 4: the issue no longer carries the lock;
+comment cdb5c757e2217c899af2e042 On a No-go in Orca: comment `### 🛡️ gatekeeper — Decision relayed`, qu
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== po
+1 x <!-- factory:next=factory:intake -->
+1 x <!-- factory:next=factory:ready-for-spec -->
+1 x <!-- factory:next=factory:split -->
+1 x <!-- factory:split-plan=<comment-id> sha256=<hex> -->
+2 x <!-- factory:state -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge cr-view <n>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+3 x squad forge issue-deps <n>
+2 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove factory:in-progress
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-labels <n> --remove factory:in-progress,factory:blocked --add factory:needs-human
+2 x squad forge issue-labels <n> --remove factory:intake,factory:in-progress --add factory:ready-for-spec
+1 x squad forge issue-labels <n> --remove factory:intake,factory:in-progress,factory:blocked --add factory:needs-human
+2 x squad forge issue-labels <n> --remove factory:intake,factory:in-progress,factory:blocked --add factory:ready-for-spec
+1 x squad forge issue-opened-by-owner <n>
+1 x squad forge issue-owner-topic <n>
+1 x squad forge issue-part <n>
+1 x squad forge issue-search --label support --search <words>
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:intake --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+1 x squad forge split-check <n> <comment-id>
+comment a55ca235b46d796afbb37ee5 - It exits 0: post **one** "Needs a human" in the policy's format with
+comment 35d7ee209022672dacd15fd4 - Still refused after that: post a "Needs a human" in the policy's for
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== release
+1 x <!-- factory:next=<step> -->
+1 x <!-- factory:release-update main=<M> head=<H> -->
+2 x <!-- factory:release-wait behind=<h> -->
+2 x <!-- factory:state -->
+1 x <!-- factory:unblock -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comment-create issue <p> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments issue <t>
+1 x squad forge comments pr <n>
+1 x squad forge cr-checks <pr>
+1 x squad forge cr-merge <pr> --method rebase --match-head <H>
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-update <pr> --issue <n> --clone /home/orca/projects/repo --base main
+1 x squad forge cr-view <n>
+1 x squad forge issue-claim <h> --with factory:ready-to-release --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-close <p> --reason completed
+1 x squad forge issue-close <s> --reason completed
+2 x squad forge issue-close <t> --reason completed
+1 x squad forge issue-deps <b>
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <b> --add factory:needs-human
+1 x squad forge issue-labels <b> --remove factory:blocked
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-labels <n> --remove factory:ready-to-release,factory:in-progress --add factory:ready-for-dev
+1 x squad forge issue-labels <p> --remove factory:split
+2 x squad forge issue-labels <t> --remove factory:in-progress
+2 x squad forge issue-list
+1 x squad forge issue-part <t>
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:ready-to-release --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+2 x squad forge issue-view <t>
+1 x squad forge release-create vX.Y.Z --notes-file <file>
+1 x squad forge release-queue --steps factory:ready-to-release,factory:ready-for-tests,factory:ready-for-dev,factory:in-review,factory:gate --without factory:needs-human,factory:blocked
+1 x squad forge run-list
+1 x squad forge run-watch <run-id>
+comment a2b086ead9da7496e267d996 - **Exit 0**, `ready <H> <M> <k>`: `<H>` is up to date and **covered**
+comment 486e1ede95aa7d94f52705d2 - **Exit 1**: run it once more. **A second exit 1, any other exit, or 
+comment 3939531de83564a29ef50f7a - **Exit 6, or a second exit other than 0 in the same run, or any othe
+comment 80d4421a9d0b6cde60aeead6 - A line ends with ` not-planned` or ` not-found`, and `<b>` does not 
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== review
+1 x <!-- factory:arbitration-ask … -->
+1 x <!-- factory:next=factory:spec-changes -->
+1 x <!-- factory:no-tests-over -->
+1 x <!-- factory:refreeze main=<M> from=<U0> merge=<G> commit=<Z> -->
+1 x <!-- factory:release-check approved=<A> base=<B> head=<H> main=<N> result=<same|differs> -->
+1 x <!-- factory:release-go head=<A> -->
+2 x <!-- factory:state -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comment-create pr <pr> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge comments pr <pr>
+1 x squad forge cr-checks <pr>
+1 x squad forge cr-declared-checks <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-diff <pr>
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-view <n>
+2 x squad forge issue-arbitrations <n>
+1 x squad forge issue-arbitrations <n> --rule <rule> --by <by> --against <against> --criteria <numbers>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add factory:gate
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add factory:ready-for-tests
+2 x squad forge issue-labels <n> --remove factory:in-progress
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-labels <n> --remove factory:in-review,factory:in-progress --add factory:ready-for-dev
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:in-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+comment d86e1a96ba2fdd94da58d93a **A declared check that cannot be run** goes to Alex: a command you mu
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== spec
+1 x <!-- factory:next=factory:spec-changes -->
+2 x <!-- factory:state -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge comments pr <pr>
+1 x squad forge cr-create --base main --head factory/<n>-<slug> --title <title> --body-file <file> --draft
+1 x squad forge cr-view <n>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:spec-changes,factory:ready-for-spec --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+comment 4df06a10475fbd65be313c2b **First, a declared check that cannot be run** (`owner_may_skip_tests:
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== spec-review
+2 x <!-- factory:state -->
+1 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+2 x squad forge comments pr <n>
+1 x squad forge cr-declared-checks <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-diff <n>
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo --declared
+2 x squad forge cr-view <n>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove factory:in-progress
+1 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:spec-review --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-view <n>
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== tests
+1 x <!-- factory:arbitration-ask … -->
+1 x <!-- factory:next=<the input label you took the topic with> -->
+1 x <!-- factory:next=<the label you would have handed over to> -->
+1 x <!-- factory:no-tests-over -->
+1 x <!-- factory:refreeze main=<M> from=<U0> merge=<G> commit=<Z> -->
+2 x <!-- factory:state -->
+1 x <!-- factory:update main=<M> from=<U0> handoff=<k> -->
+1 x <!-- factory:update main=<M> … -->
+3 x <!-- factory:update-escalated main=<M> -->
+2 x squad forge comment-create issue <n> --body-file <file>
+1 x squad forge comment-create pr <pr> --body-file <file>
+3 x squad forge comments issue <n>
+1 x squad forge comments issue <n> > <file>
+1 x squad forge comments pr <n>
+1 x squad forge cr-checks <pr>
+1 x squad forge cr-declared-checks <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-protected <pr> --issue <n> --clone /home/orca/projects/repo
+1 x squad forge cr-view <n>
+2 x squad forge issue-arbitrations <n>
+1 x squad forge issue-arbitrations <n> --rule <rule> --by <by> --against <against> --criteria <numbers>
+1 x squad forge issue-claim <n> --with <the input label the issue carries> --without factory:blocked,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-deps <m>
+1 x squad forge issue-deps <n>
+1 x squad forge issue-labels <n> --add factory:blocked
+1 x squad forge issue-labels <n> --add human:go
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add <next-label>
+1 x squad forge issue-labels <n> --remove <your-label>,factory:in-progress --add factory:gate
+3 x squad forge issue-labels <n> --remove factory:in-progress
+2 x squad forge issue-labels <n> --remove factory:in-progress --add factory:needs-human
+2 x squad forge issue-labels <n> --remove factory:ready-for-tests,factory:in-progress --add factory:ready-for-dev
+1 x squad forge issue-taken --any <your input labels> --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+1 x squad forge issue-taken --any factory:ready-for-tests --without factory:blocked,factory:human-owned,factory:needs-human --lock factory:in-progress
+2 x squad forge issue-view <n>
+comment a89efbb91072b6e8f504d049 - Non-zero: make no merge and no hand-off. Post the same escalation ag
+comment 03952d4a671231835c4f0aa1 **After 2 hand-offs.** When 2 trusted markers with `main=<M>` are alre
+comment a4abf25790e99f20024b4ca9 - **If `human:go`** and **If `human:no-go`:** the same texts as for a 
+comment 98daa511c212674b1f5362b2 **Conflicts in specs or a protected path.** When at least one conflict
+comment 338282461ff9623d60fb743b - **If `human:go`:** "Alex has merged `<M>` into the topic branch, so 
+comment 8aa4488d3c1e0e83d98fb88c - **If `human:no-go`:** "the topic and its PR are closed as not planne
+comment 4bd126f619cc309afddebb63 - When Alex answers **in Orca, in person** (your chat or your "Needs y
+comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
+
+=== foreman
+1 x squad forge label-create <name> --color <rrggbb> --description <text>

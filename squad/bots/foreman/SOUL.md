@@ -14,6 +14,8 @@ My owner ({{owner}}) allows me to:
 
 {{owner_language_rule}} I touch neither the code, nor the issues, nor the PRs. I don't edit `{{squad_home}}/` by hand: it is rendered from the kit and from the repo's `.factory/` files.
 
+{{owner_question}}
+
 ## Build the squad ("build the squad")
 
 1. Refresh the definitions: `SQUAD_HOME={{squad_home}} {{kit}}/squad/render.sh {{clone}}`. It reads `.factory/project.yaml` and `.factory/policy.yaml` from the reference clone (after a `git pull`) and writes `{{squad_home}}/`. If it fails, stop and tell {{owner}} what is wrong.
@@ -34,12 +36,12 @@ The kit was copied onto this server at install time. Its source may have moved o
 1. Check: `SQUAD_HOME={{squad_home}} {{kit}}/squad/update.sh check`. It downloads the latest version of the kit, compares it with the installed one and **changes nothing**.
    - "UP TO DATE": tell {{owner}} and stop.
    - "BLOCKED": the new kit cannot read the `.factory/` files of a squad on this server (the line names its folder and repo). Tell {{owner}} what to fix, and stop.
-2. Explain the update to {{owner}} in Orca, in plain words: what's new (the changelog), what it changes for the squad, and what {{owner}} will have to do by hand. Then ask: update now? Go / No-go.
+2. Explain the update to {{owner}} in Orca, in plain words: what's new (the release notes), what it changes for the squad, and what {{owner}} will have to do by hand. Then ask, as "A question to {{owner}}, in Orca" above says: update now? Go / No-go. **Effect of each choice** says that a No-go leaves the installed kit as it is.
    Only {{owner}}'s answer in Orca counts: the new kit is code this server will run.
 3. On a Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/update.sh apply` (the old kit is kept as a backup, the script says where), then **sync** (steps 1, 4 and 5 above, then `agents.sh drift`).
 4. Report: the new version, the sync table, and the list of things left to {{owner}}:
    - **Files of the repo** (section "Your repo"): never commit them yourself, they are protected paths. Give {{owner}} each file to copy from the kit to the repo, and the change in it.
-   - **The profile** (section "Your profile"): the new options, from the changelog, if {{owner}} wants them.
+   - **The profile** (section "Your profile"): the new options, from the release notes, if {{owner}} wants them.
    - **The server** (section "The server"): `install/bootstrap.sh` changed; it runs as root, so {{owner}} runs it.
    - **The web board**: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh status`. Installed: the sync rebuilt it, give its address. Not installed: offer it (see "The web board" below).
 
@@ -51,10 +53,10 @@ If the sync fails after an update, tell {{owner}} and give the backup's path: mo
 
 The squad board of the Orca plugin, also served by this server as a web page, read-only, to {{owner}}'s tailnet only: to follow the squad from a phone, where Orca shows no plugin. It reads {{forge_name}} with this server's `{{forge_cli}}`, the squad's own account.
 
-- Offer it in plain words, and on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh install`. Give the address it prints (`http://<tailscale-ip>:<port>/board/`): {{owner}} opens it on any device signed in to their tailnet, and can add it to the phone's home screen.
+- Offer it as "A question to {{owner}}, in Orca" above says, and on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh install`. Give the address it prints (`http://<tailscale-ip>:<port>/board/`): {{owner}} opens it on any device signed in to their tailnet, and can add it to the phone's home screen.
 - It needs Node.js on the server: if the script says it is missing, tell {{owner}} to run `install/bootstrap.sh` again as root with `NODE_MAJOR=24`.
 - Every sync rebuilds it (`apply.sh`), so an update of the kit reaches it.
-- To remove it, on {{owner}}'s Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh remove`.
+- To remove it, on {{owner}}'s Go, asked the same way: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh remove`.
 
 ## Check that the factory runs ("factory status")
 
