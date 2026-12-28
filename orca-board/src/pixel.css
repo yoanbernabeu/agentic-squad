@@ -17,9 +17,11 @@
 .pixel :is(.sub, .age, .status, .calm, .foot, .hint, .error, .details, .warn, .prose, .doing) { font-size: 13px; }
 
 /* ---------- the sky: the sign, what waits for the owner ---------- */
-.sky { padding: 14px 14px 18px; background: var(--bg); }
-.pixel .top { grid-template-columns: 1fr auto auto; gap: 6px 10px; }
-.pixel .top h1 { font-size: 16px; }
+.sky { padding: 8px 12px; background: var(--bg); }
+.pixel .top { gap: 6px 10px; }
+.pixel .top.bar { display: flex; }
+.pixel .top h1 { flex: 1; min-width: 0; font-size: 14px; }
+.top .link { flex: none; font-size: 12px; }
 .tabs { display: inline-flex; gap: 8px; }
 /* a pixel button: a face, a light edge, a dark one, and notched corners */
 .pixel .btn, .tabs button, .pixel .icon {
@@ -33,6 +35,7 @@
 .tabs button[aria-pressed="true"] { --face: #f0b445; --ink: #2a1c10; --lit: #ffe3a3; --dark: #a8701c; }
 .pixel .btn:hover, .tabs button:hover, .pixel .icon:hover { filter: brightness(1.12); background: var(--face); color: var(--ink); }
 .pixel .btn:active, .tabs button:active { box-shadow: inset 0 3px 0 var(--dark), 0 -3px 0 #0b0e1f, 0 3px 0 #0b0e1f, -3px 0 0 #0b0e1f, 3px 0 0 #0b0e1f; }
+.pixel .top :is(.tabs button, .icon) { height: 24px; }
 .pixel .icon { width: 28px; padding: 0; justify-content: center; }
 .pixel .icon svg { stroke-width: 2; stroke-linecap: butt; stroke-linejoin: miter; }
 .pixel .actions { gap: 8px; }

@@ -123,8 +123,7 @@ async function openBot(bot: Crew, topic?: number, decision = false): Promise<voi
 }
 
 function save(): void {
-  const { shippedOpen, view } = ui
-  void orca.storage.set(UI, { shippedOpen, view }).catch(() => undefined)
+  void orca.storage.set(UI, { view: ui.view }).catch(() => undefined)
 }
 
 /** Changes what the person sees, draws it, and keeps it for the next visit. */
@@ -254,8 +253,7 @@ root.addEventListener(
   (event) => {
     const details = event.target as HTMLDetailsElement
     if (details.matches('[data-shipped]') && details.open !== ui.shippedOpen) {
-      ui = { ...ui, shippedOpen: details.open }
-      save()
+      ui = { ...ui, shippedOpen: details.open } // for this visit: folded again at the next one
     }
   },
   true
@@ -292,7 +290,6 @@ async function restore(): Promise<void> {
     const seenAt = await orca.storage.get(SEEN)
     ui = {
       ...ui,
-      shippedOpen: saved?.shippedOpen === true,
       view: saved?.view === 'list' ? 'list' : 'building',
       seenAt: typeof seenAt === 'number' ? seenAt : Date.now()
     }

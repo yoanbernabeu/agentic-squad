@@ -188,6 +188,20 @@ test('keeps what shipped this week at the end, folded unless something shipped s
   assert.ok(render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 3600_000 }).includes('data-shipped open'), 'opens on news')
 })
 
+test("keeps one line above the building in Orca's panel, and what shipped folded", () => {
+  const shipped = [{ number: 15, title: 'Pin yq', url: 'https://github.com/acme/shop/issues/15', at: NOW - 600_000, version: 'v0.1.0' }]
+  const ui = { ...DEFAULT_UI, seenAt: NOW - 3600_000 }
+  const html = render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'building' })
+  const sky = html.slice(0, html.indexOf('data-stage'))
+  assert.ok(!sky.includes('class="status"') && !sky.includes('Nothing waits for you.'))
+  assert.ok(sky.includes('title="acme/shop">shop</h1>') && sky.includes('title="Updated just now. Refresh now"'))
+  assert.ok(html.slice(html.indexOf('data-stage')).includes('Updated just now.'), 'said under the building')
+  assert.ok(html.includes('data-shipped>'), 'folded even on news')
+  const list = render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'list' })
+  assert.ok(list.includes('data-shipped>') && list.includes('Nothing waits for you.'))
+  assert.ok(render({ ...ok([]), shipped }, NOW, '', { ...ui, view: 'building', shippedOpen: true }).includes('data-shipped open'), 'opens on a press')
+})
+
 test('unfolds the issues no bot picks up, each with its buttons', () => {
   const html = render({ ...ok([]), outside: [item(9), item(10)] }, NOW, '', { ...DEFAULT_UI, outsideOpen: true })
   assert.ok(html.includes('data-outside aria-expanded="true"'))

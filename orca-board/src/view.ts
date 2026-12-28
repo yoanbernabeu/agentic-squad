@@ -341,7 +341,9 @@ function needsSection(board: Board, now: number, ui: Ui, forge?: Forge): string 
   <h2 id="needs-title">Waiting for you<span class="count">${asks}</span></h2>
   <ul class="topics">${board.waiting.map((c) => topic(c, now, ui, c.stationOf, forge)).join('')}${board.outside.length ? outsideAsk(board, now, ui, forge) : ''}</ul>
 </section>`
-    : '<p class="calm">Nothing waits for you.</p>'
+    : ui.view === 'building'
+      ? '' // the building says it: no floor asks
+      : '<p class="calm">Nothing waits for you.</p>'
 }
 
 /** What the owner sees first: what waits for them and why, then everything the squad has in hand. */
@@ -440,7 +442,7 @@ export function floorPanel(board: Board, scene: Scene, live: LiveAnswer | null, 
 </section>`
 }
 
-/** What left the flow this week, folded: it opens by itself when something shipped since the last look. */
+/** What left the flow this week, folded. On the web it opens by itself when something shipped since the last look. */
 function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge, pixel = false): string {
   if (items.length === 0) return ''
   return `<details class="focus shipped-week" data-shipped${open ? ' open' : ''}>
@@ -449,7 +451,7 @@ function shippedList(items: Shipped[], now: number, open: boolean, forge?: Forge
 </details>`
 }
 
-const refresh = `<button class="icon" type="button" data-refresh aria-label="Refresh now" title="Refresh now">
+const refresh = (title = 'Refresh now') => `<button class="icon" type="button" data-refresh aria-label="Refresh now" title="${title}">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.6H9.9"/></svg>
 </button>`
 
@@ -481,7 +483,7 @@ export function render(answer: BoardAnswer | null, now: number, formError = '', 
 
   const head = (status: string) => `<header class="top">
   <h1 title="${esc(answer.repo)}">${esc(answer.repo)}</h1>
-  ${ui.view && answer.state === 'ok' ? `<span class="tabs">${(['building', 'list'] as const).map((v) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${v === 'building' ? 'Building' : 'List'}</button>`).join('')}</span>` : ''}${refresh}
+  ${refresh()}
   <p class="status">${status}</p>
 </header>`
 
@@ -496,12 +498,19 @@ ${repoForm(answer.repo, formError)}`
 
   const read = duration(now - answer.fetchedAt)
   const movedCount = answer.stations.flatMap((s) => s.cards).filter((c) => c.moved && c.moved.at > ui.seenAt).length
-  const status = `Updated ${read === 'less than a minute' ? 'just now' : `${read} ago`}.${
+  const updated = `Updated ${read === 'less than a minute' ? 'just now' : `${read} ago`}.`
+  // Orca's panel is narrow and the building comes first: one line above it, the rest under it.
+  const bar = `<header class="top bar">
+  <h1 title="${esc(answer.repo)}">${esc(answer.repo.split('/').pop())}</h1>
+  ${movedCount > 0 ? `<button type="button" class="link" data-seen title="${movedCount} changed since your last look. Press to mark as seen." aria-label="${movedCount} changed since your last look, mark as seen">${movedCount} new</button>` : ''}
+  <span class="tabs">${(['building', 'list'] as const).map((v) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${v === 'building' ? 'Building' : 'List'}</button>`).join('')}</span>${refresh(`${updated} Refresh now`)}
+</header>`
+  const status = `${updated}${
     movedCount > 0 ? ` <button type="button" class="link" data-seen>${movedCount} changed since your last look, mark as seen</button>` : ''
   }`
 
-  const shipped = shippedList(answer.shipped, now, ui.shippedOpen || answer.shipped.some((s) => s.at > ui.seenAt), answer.forge, Boolean(ui.view))
-  const foot = `<p class="foot">${changeRepo}<span>Experimental</span></p>`
+  const shipped = shippedList(answer.shipped, now, ui.shippedOpen || (!ui.view && answer.shipped.some((s) => s.at > ui.seenAt)), answer.forge, Boolean(ui.view))
+  const foot = `<p class="foot">${changeRepo}<span>${ui.view === 'list' ? `${updated} ` : ''}Experimental</span></p>`
   if (ui.view === 'building') {
     // The panel puts the building (src/stage.ts) in the place of `data-stage`: the sky above, what
     // shipped in the ground below.
@@ -511,14 +520,14 @@ ${repoForm(answer.repo, formError)}`
         : live.state === 'ok'
           ? `Live from ${esc(live.server)}. Press a floor to look inside.`
           : `No live activity: ${esc(live.reason)}. Showing what ${answer.forge ? 'GitLab' : 'GitHub'} says.`
-    return `<div class="sky">${head(status)}
+    return `<div class="sky">${bar}
 ${needsSection(answer, now, ui, answer.forge)}</div>
 <div data-stage></div>
-<div class="soil"><p class="hint live-source">${source}</p>
+<div class="soil"><p class="hint live-source">${updated} ${source}</p>
 ${shipped}
 ${foot}</div>`
   }
-  return `${head(status)}
+  return `${ui.view ? bar : head(status)}
 ${focus(answer, now, ui, answer.forge)}
 ${shipped}
 ${foot}`
