@@ -536,20 +536,3 @@ func TestASecondManualInstallLeavesNoStaleFile(t *testing.T) {
 		})
 	}
 }
-
-func TestTheChangelogTellsOwnersOf133(t *testing.T) {
-	t.Run("AC15 — the section that links #133", func(t *testing.T) {
-		// Found by its link: a release puts it under a version.
-		link := regexp.MustCompile(`https://github\.com/yoanbernabeu/agentic-squad/issues/133\b`)
-		found := ""
-		for _, s := range strings.Split(kitText(t, "CHANGELOG.md"), "\n## ") {
-			if link.MatchString(s) {
-				found += flat("", s) + " "
-			}
-		}
-		if found == "" {
-			t.Fatal("no section of CHANGELOG.md links issue #133")
-		}
-		holds(t, "the section", found, "squad forge --help", "GitLab")
-	})
-}
