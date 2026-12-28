@@ -72,7 +72,6 @@ release:
   deploy: |
     Netlify builds and publishes the website (site/) on every push to main. A vX.Y.Z tag with a
     GitHub release publishes a new kit version: squads pick it up with the foreman's "update".
-    Add the release notes to CHANGELOG.md before tagging.
   url: https://agentic-squad.yoandev.co
 
 # --- Inputs -------------------------------------------------------------------
