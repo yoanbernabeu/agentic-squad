@@ -537,7 +537,7 @@ func TestRuleReleaseShipsInTheOrderOfTheGo(t *testing.T) {
 				t.Errorf("%s: One release at a time lacks `%s`", r.name, want)
 			}
 		}
-		hasAll(t, r.name+"/release", rel, "git merge-base --is-ancestor origin/main <H>", r.cmd("issue-labels", "<n> --remove factory:ready-to-release,factory:in-progress --add factory:ready-for-dev"),
+		hasAll(t, r.name+"/release", rel, r.cmd("issue-labels", "<n> --remove factory:ready-to-release,factory:in-progress --add factory:ready-for-dev"),
 			"I never merge a head that is not covered, and I never merge on a CI that is not green.", "**What I don't do:** merge without `human:go`")
 		// The merge comes after the CI check.
 		if i, j := strings.Index(rel, r.cmd("cr-checks", "<pr>")), strings.Index(rel, " cr-merge "); i < 0 || j < i {

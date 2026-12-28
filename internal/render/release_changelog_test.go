@@ -684,18 +684,4 @@ func TestTheDocumentsTellWhenAGoHolds(t *testing.T) {
 			`\broot\b`, `CHANGELOG\.md`, `## \[Unreleased\]`, `## \[x\.y\.z\]`)
 		says(t, "docs/bots/review.md", doc, "that any other changelog is compared strictly", `\b(other|else|otherwise)\b`, `\bstrict`)
 	})
-	t.Run("AC9 — CHANGELOG.md tells it to users", func(t *testing.T) {
-		// The section keeps its text when a release puts it under a version.
-		found := ""
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ") {
-			if strings.Contains(sec, "/issues/111)") {
-				found += sec + "\n\n"
-			}
-		}
-		if found == "" {
-			t.Fatal("CHANGELOG.md has no section that links /issues/111")
-		}
-		says(t, "the changelog section of #111", found, "that a release Go holds when only the surroundings of the changelog entry moved",
-			`\bGo\b`, `\b(holds?|kept|keeps?)\b`, `\bchangelog\b`, `\bentry\b`, `\bsurround|\baround\b`)
-	})
 }

@@ -3,7 +3,6 @@ package render
 import (
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -187,30 +186,5 @@ func TestTheDocumentsTellAnotherList(t *testing.T) {
 	t.Run("AC8 — troubleshooting: the list of cannot read can be another bot's", func(t *testing.T) {
 		entry := block(doc, cannot, "## ")
 		says(t, where, entry, "that the list named in the message can be another bot's", `\b(list|labels)\b`, `\bmessage\b|\bnamed?s?\b|\bquoted?\b`, `\b(can|may|might|could)\b`, `\b(another|other|different) bots?('s?)?\b`)
-	})
-	// A release moves the entry under its version: the section that links #126 is the one read. It is
-	// never one of a version released before this topic.
-	t.Run("AC8 — CHANGELOG.md has an entry, under no version released before", func(t *testing.T) {
-		found := false
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ")[1:] {
-			if !strings.Contains(sec, "/issues/126)") {
-				continue
-			}
-			found = true
-			head := strings.SplitN(sec, "\n", 2)[0]
-			if m := regexp.MustCompile(`^\[(\d+)\.(\d+)\.\d+\]`).FindStringSubmatch(head); m != nil {
-				major, _ := strconv.Atoi(m[1])
-				minor, _ := strconv.Atoi(m[2])
-				if major == 0 && minor < 39 || head == "[0.39.0] - 2026-12-25" {
-					t.Errorf("the entry of #126 is under %s, released before it", head)
-				}
-			} else if head != "[Unreleased]" {
-				t.Errorf("the entry of #126 is under %q", head)
-			}
-			says(t, "the changelog section of #126", sec, "that a bot asked with the wrong labels", `/issues/126\)`, `\b(wrong|another|other|different)\b.{0,60}\b(labels?|lists?)\b|\bissue-taken\b`)
-		}
-		if !found {
-			t.Errorf("no section of CHANGELOG.md links #126")
-		}
 	})
 }

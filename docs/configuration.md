@@ -33,7 +33,7 @@ bots' instructions again from the kit and your files, and updates the automation
 | `commands` | `install`, `check`, `test`, `build`, run from the repo root. `test` is required; leave the others empty if you have none. The bots run `test` in full once per hand-off, and only the affected part while they iterate. Several bots share the server, so cap the test runner's parallel jobs in the command itself, for example `test: TEST_JOBS=3 bash tests/test.sh` or `test: npx vitest run --maxWorkers=3`: the bots keep the limit they find. |
 | `test_framework` | Named in the tests bot's instructions. |
 | `toolchain.node` | Installs this Node.js major version on the server. |
-| `release` | The release branch, the merge method, what a release deploys and the URL to check after it. With `rebase`, a branch that was updated from `main` cannot be rebased by GitHub: it is merged with a merge commit, so `main` gets one for those topics, and the repo must allow merge commits. On GitLab, the project's merge method decides whether a merge commit is made, and nothing is rebased. |
+| `release` | The release branch, the merge method, what a release deploys and the URL to check after it. With `rebase`, a branch that was updated from `main` cannot be rebased by GitHub: it is merged with a merge commit, so `main` gets one for those topics, and the repo must allow merge commits. Release makes that update itself when `main` merges cleanly (see [release](bots/release.md)), which needs git 2.38 or later on the server. On GitLab, the project's merge method decides whether a merge commit is made, and nothing is rebased. |
 | `support_label` | The label of user feedback issues, triaged by the discovery bot. |
 | `forge` | Optional. Where the repo is hosted: `type` and `url`. GitHub (`https://github.com`) is the default when the key is absent. Every forge call of the squad goes through one helper, `squad forge` (`<home>/bin/squad`), with the `forge.json` rendered into the squad's home; any other value stops the render. |
 | `forge.type` | `github` or `gitlab`. On GitLab, see [Manual setup, On GitLab](manual-setup.md#on-gitlab). |
@@ -252,9 +252,9 @@ test "$(grep -c domutils site/package.json)" -eq 1
   that changes an existing test.
 - **A CI check must already run on the spec's PR.** One that starts only for some files may be missing
   there: the spec then uses a command.
-- **You are always asked at the spec gate**, with the whole list, commands included, even after a Go at
-  intake or on a split plan. Your Go covers that exact spec: if its text changes, even by one character,
-  you are asked again.
+- **You are always asked at the spec gate**, even after a Go at intake or on a split plan. The question in
+  Orca holds the whole list, commands included, word for word. Your Go covers that exact spec: if its text
+  changes, even by one character, you are asked again.
 - **The commands run on the squad's server, with the bots' rights**, by dev, then by review. There is no
   sandbox. A command must need no secret, write only in the worktree, a temporary folder or a tool's
   cache, and say when it reaches the network, but these limits are instructions: read each command before

@@ -3,52 +3,6 @@
 Notable changes to agentic-squad. The kit follows [semantic versioning](https://semver.org/)
 from its first release.
 
-## [Unreleased]
-
-## [0.41.0] - 2026-12-27
-
-### Changed
-- The bootstrap installs the latest stable Orca on a new server, checked against the digest GitHub
-  publishes, instead of a version fixed in the script. Running it again never changes an Orca that is
-  already installed, wherever its service runs it from: only `ORCA_VERSION=x.y.z` does. It installs that
-  exact version, and refuses an older one. A failed download or check leaves the installed Orca as it was.
-  ([#131](https://github.com/yoanbernabeu/agentic-squad/issues/131))
-
-### Notes
-- **To do once:** a server on Orca 1.4.308 needs one manual upgrade, because that version cannot be
-  updated from the Orca app. While no bot is working, run `ORCA_VERSION=x.y.z bash bootstrap.sh` with the
-  other options of the first run. See [the manual](docs/manual-setup.md#which-orca-the-server-runs).
-  ([#131](https://github.com/yoanbernabeu/agentic-squad/issues/131))
-
-## [0.40.0] - 2026-12-26
-
-### Fixed
-- You are no longer asked twice to release the same large diff. When your release Go covered `large-diff`
-  and only `main` came in since, that Go now holds even if the line count moved, and the gatekeeper's
-  comment gives both counts. It still asks you when the topic's own changes differ, or when your Go did
-  not cover `large-diff`. ([#127](https://github.com/yoanbernabeu/agentic-squad/issues/127))
-
-## [0.39.1] - 2026-12-25
-
-### Fixed
-- A bot that asks for its topic with the wrong labels is now told so, instead of hearing that nothing was
-  taken and leaving the topic locked for hours. `squad forge issue-taken` exits 5 and gives the command
-  to run for each list a topic was taken under, on GitHub and GitLab. The bots' instructions say to ask
-  again once with their own labels, and never to claim another topic instead.
-  ([#126](https://github.com/yoanbernabeu/agentic-squad/issues/126))
-
-## [0.39.0] - 2026-12-25
-
-### Added
-- A topic with nothing to test can go straight to dev. With `owner_may_skip_tests: true` on the policy's
-  `product-go-no-go` rule, a spec may declare the CI check or the command that checks each criterion
-  instead of a new test. The gatekeeper always asks you first, with the whole list, and your Go holds for
-  that exact text. Dev, then review, run every check, and a change that needs a test after all goes back
-  to tests. Off by default. See [the policy](docs/configuration.md#skipping-new-tests).
-  ([#123](https://github.com/yoanbernabeu/agentic-squad/issues/123))
-- `squad forge cr-declared-checks` reads these checks, your Go and the state of the CI checks, on GitHub
-  and GitLab. ([#123](https://github.com/yoanbernabeu/agentic-squad/issues/123))
-
 ## [0.38.1] - 2026-12-25
 
 ### Fixed

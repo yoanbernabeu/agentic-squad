@@ -140,7 +140,7 @@ func thisKit(t *testing.T, dst string) string {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"squad", "templates", "install", "docs", "examples", "CHANGELOG.md", "README.md"} {
+	for _, d := range []string{"squad", "templates", "install", "docs", "examples", "README.md"} {
 		cp(t, filepath.Join(root, d), filepath.Join(dst, d))
 	}
 	return dst
@@ -413,7 +413,8 @@ func (s *server) botCalls(cmds ...[]string) botCalls {
 // kit through its squad/render.py and install/squad-binary.sh), then a sync with this kit's
 // render.sh and apply.sh. All along, the bots' forge calls keep working and keep calling gh the
 // same way: the old SOUL's `python3 <home>/forge.py` between the update and the sync, and after
-// the sync both the new command and the old one a live session may still hold.
+// the sync both the new command and the old one a live session may still hold. This kit has no
+// CHANGELOG.md (#134 AC15): neither command prints a "What's new".
 func TestReleasedKitsUpdateToThisOne(t *testing.T) {
 	need(t)
 	release := fakeRelease(t, false)
@@ -452,6 +453,9 @@ func TestReleasedKitsUpdateToThisOne(t *testing.T) {
 			if rc != 0 || !strings.Contains(out, "UPDATE AVAILABLE") {
 				t.Fatalf("%s update.sh check: rc %d\n%s", tag, rc, out)
 			}
+			if strings.Contains(out, "What's new") {
+				t.Errorf("#134 AC15: %s update.sh check prints a What's new:\n%s", tag, out)
+			}
 			if tree(t, s.kit) != installed {
 				t.Fatalf("%s: update.sh check changed the installed kit", tag)
 			}
@@ -464,6 +468,9 @@ func TestReleasedKitsUpdateToThisOne(t *testing.T) {
 			}
 			if rc != 0 || !strings.Contains(out, "UPDATED to "+named+".") {
 				t.Fatalf("%s update.sh apply: rc %d\n%s", tag, rc, out)
+			}
+			if strings.Contains(out, "What's new") {
+				t.Errorf("#134 AC15: %s update.sh apply prints a What's new:\n%s", tag, out)
 			}
 			if v := s.version(s.kit); v != newVersion {
 				t.Fatalf("%s: after the update the kit's binary is %q, not %s", tag, v, newVersion)

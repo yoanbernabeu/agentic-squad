@@ -129,7 +129,13 @@ squad's home (`<home>/bin/squad`). `squad/*.sh` are thin shims over it, kept for
 docs and older kits call. The kit cannot run without the binary: a kit installed from a checkout
 has none until you build it (`go build -o bin/squad ./cmd/squad`). No Python is needed on the
 server, on GitHub or on GitLab, once every live bot session uses the new command (see the
-[changelog](CHANGELOG.md), Upgrading).
+[changelog](https://github.com/yoanbernabeu/agentic-squad/blob/v0.41.0/CHANGELOG.md), Upgrading).
+
+### Versions
+
+What each version changes is in its [GitHub Release](https://github.com/yoanbernabeu/agentic-squad/releases).
+The versions up to 0.41.0 are also in the
+[old changelog](https://github.com/yoanbernabeu/agentic-squad/blob/v0.41.0/CHANGELOG.md).
 
 ## Security model
 
