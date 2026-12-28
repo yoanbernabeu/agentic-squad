@@ -248,6 +248,10 @@ criteria 9 to 16; 17 to 19 are shared between them.
 About **1,120 lines** in all, 350 of them TypeScript tests. The spec itself also counts for
 `large-diff`.
 
+Yoan decided that the topic ships whole, criteria 1 to 19 in one PR, with no second topic:
+https://github.com/yoanbernabeu/agentic-squad/issues/142#issuecomment-8148715662. The two columns
+only show where the lines go.
+
 - **Stored data**: two new `localStorage` keys in the browser, `squad-board.view` and
   `squad-board.language`. Nothing new on the server or in the plugin's storage.
 - **Dependencies**: none.
@@ -265,7 +269,8 @@ About **1,120 lines** in all, 350 of them TypeScript tests. The spec itself also
 - **`security`**: the page now shows what bots and comments say, and the server runs Orca's command.
   Criteria 4, 11 and 14 to 18 are the guards. A bot's last message is shown as it wrote it, so it may
   hold a path or a name: any device of the tailnet can read it.
-- **`large-diff`**: crossed, unless the topic is cut (see "Open questions").
+- **`large-diff`**: crossed. The PR passes the 1,000-line rule, so the review is long and Yoan is
+  asked again at review.
 - **`self-change`**: not met, no file under `squad/`, `install/`, `templates/` or `.claude/skills/`
   changes. The new page still reaches every installed board at its next sync.
 - **`user-data`, `new-dependency`**: not met.
@@ -278,19 +283,4 @@ About **1,120 lines** in all, 350 of them TypeScript tests. The spec itself also
 
 ## Open questions
 
-1. **Ship this in one piece, or cut it in two?** The squad aims at under about 500 changed lines per
-   topic. The brief advises against a cut because no piece could ship alone. The code says one can.
-   - **Whole (recommended): criteria 1 to 19, about 1,120 lines.** It crosses `large-diff`, so the
-     review is long and Yoan is asked again at review.
-   - **Cut: about 470 lines here, about 650 in a second topic.** Here: the building, the list, the
-     language, the phone layout and the read-only filter (criteria 1 to 8, and 17 to 19 for what they
-     cover). The question stays the forge's one line, as today, and the page says that live activity is
-     not read yet. The second topic takes criteria 9 to 16 as written, with all the new reads of Orca and
-     of comments.
-
-   Why the whole: the brief's problem is that the owner cannot see on the phone who works or read a
-   question in full. The first piece shows only what the forge's labels say of the bots, and one line
-   of the question. Both pieces also edit the same page,
-   server and docs. The case for the cut is a shorter review, with the sensitive half on its own.
-   **Go** means the whole. For the cut, say so with the Go: criteria 9 to 16 then leave this spec
-   before the tests start.
+None
