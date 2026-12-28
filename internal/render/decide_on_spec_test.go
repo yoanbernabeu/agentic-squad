@@ -749,14 +749,4 @@ func TestTheDocumentsTellDecideOnSpec(t *testing.T) {
 		says(t, "docs", all, "that the option brings nothing on an organisation's or a group's repo", `\borgani[sz]ation`, `\bgroup`, `\bintake\b|\bboth\b`, `\bevery topic\b|\bnothing\b`)
 		says(t, "docs", all, "to let the topics pass the spec gate before turning it off", `\bbefore\b.{0,40}\bturn(ing)?\b.{0,20}\boff\b`, `\bspec gate\b`)
 	})
-	// A release moves the entry under its version: the section that links #114 is the one read.
-	t.Run("AC11 — CHANGELOG.md has an entry", func(t *testing.T) {
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ") {
-			if strings.Contains(sec, "/issues/114)") {
-				says(t, "the changelog section of #114", sec, "the option", "`decide_on_spec")
-				return
-			}
-		}
-		t.Errorf("no section of CHANGELOG.md links #114")
-	})
 }

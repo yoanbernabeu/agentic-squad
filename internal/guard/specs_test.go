@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -134,41 +133,6 @@ func TestRuleGitLabAndGitHubGuardsAgreeOnTheSpecsPath(t *testing.T) {
 					t.Errorf("the guards differ: GitHub exit %d:\n%s\nGitLab exit %d:\n%s", vs[0].rc, vs[0].out, vs[1].rc, vs[1].out)
 				}
 			})
-		}
-	}
-}
-
-// #102 AC4: the changelog tells owners to copy the new guard. The section is found by its link to
-// the issue: a release renames `Unreleased`. The oldest one that has it, as a later section may
-// link back to the issue.
-func TestRuleChangelogTellsOwnersToCopyTheGuardOfTheEmptySpecsPath(t *testing.T) {
-	link := regexp.MustCompile(`/issues/102\b`)
-	section := ""
-	for _, s := range strings.Split("\n"+kitFile(t, "CHANGELOG.md"), "\n## [")[1:] {
-		if link.MatchString(s) {
-			section = strings.Join(strings.Fields(s), " ") // one line, wherever the text wraps
-		}
-	}
-	if section == "" {
-		t.Fatal("AC4: no version section of CHANGELOG.md links /issues/102")
-	}
-	const gh, gl = "templates/.github/workflows/factory-guard.yml", "templates/.gitlab/factory-guard.gitlab-ci.yml"
-	for _, f := range []string{gh, gl} {
-		if !strings.Contains(section, f) {
-			t.Errorf("AC4: the section does not name %s", f)
-		}
-	}
-	// Without the two sources, what is left must name where the copies go.
-	rest := strings.NewReplacer(gh, "", gl, "").Replace(section)
-	for _, w := range []struct{ what, re string }{
-		{"that an empty paths.specs now means specs/", `(?i)(\bempty\b.{0,60}\bpaths\.specs\b|\bpaths\.specs\b.{0,60}\bempty\b).{0,120}[^\w/]specs/`},
-		{"to copy the file", `(?i)\bcopy\b`},
-		{"the GitHub destination .github/workflows/", `\.github/workflows/`},
-		{"the GitLab destination .gitlab/", `\.gitlab/`},
-		{"that update does not change it", `(?i)(\bupdate\b.{0,60}(\bnot\b|\bnever\b|n't\b)|(\bnot\b|\bnever\b|n't\b).{0,60}\bupdate\b)`},
-	} {
-		if !regexp.MustCompile(w.re).MatchString(rest) {
-			t.Errorf("AC4: the section does not say %s:\n%s", w.what, section)
 		}
 	}
 }

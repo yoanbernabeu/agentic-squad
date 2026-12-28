@@ -400,3 +400,53 @@ func TestRuleMergeGuardAndThePoliciesArePinned(t *testing.T) {
 		}
 	}
 }
+
+// cr-update's commit (#134 AC10): git's own merge of main, made with merge-tree and commit-tree, with
+// the role dev. Both guards accept it whatever main changed, and nothing more. It passes since #48.
+func TestRuleMergeGuardAcceptsTheUpdateOfAnApprovedBranch(t *testing.T) {
+	t.Parallel()
+	// updated is a topic branch that ends with that commit; more is one more change in the same merge.
+	updated := func(t *testing.T, more string) (*glRepo, string) {
+		g := newGlRepo(t)
+		g.change("specs/1-a.md", "topic", "spec")
+		g.change("tests/t.sh", "topic", "tests")
+		h := g.change("src/a.sh", "topic", "dev")
+		g.git("checkout", "-q", "main")
+		for _, p := range []string{"tests/a.sh", "specs/2-b.md", ".github/workflows/ci.yml", "src/b.sh"} {
+			g.write(p, "main\n")
+		}
+		g.commit("main moves on", "")
+		m := g.moved()
+		g.git("checkout", "-q", "factory/1-a")
+		tree := g.git("merge-tree", "--write-tree", h, m)
+		if more != "" {
+			g.git("read-tree", tree)
+			text := filepath.Join(t.TempDir(), "text")
+			if err := os.WriteFile(text, []byte("one more change\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			blob := g.git("hash-object", "-w", text)
+			g.git("update-index", "--add", "--cacheinfo", "100644,"+blob+","+more)
+			tree = g.git("write-tree")
+		}
+		n := g.git("commit-tree", tree, "-p", h, "-p", m, "-m", "merge: bring main "+m[:7]+" into #1", "-m", "Refs #1", "-m", "Factory-Role: dev")
+		g.git("reset", "-q", "--hard", n)
+		return g, n
+	}
+	t.Run("AC10 — both guards accept the commit of cr-update", func(t *testing.T) {
+		t.Parallel()
+		g, n := updated(t, "")
+		for _, v := range g.both(t, n) {
+			v.says(t, n, "dev", "")
+		}
+	})
+	for _, p := range []string{"tests/a.sh", "tests/new.sh", "specs/2-b.md", "specs/1-a.md", ".github/workflows/ci.yml", ".github/new.yml"} {
+		t.Run("AC10 — one more change in "+p+" is refused", func(t *testing.T) {
+			t.Parallel()
+			g, n := updated(t, p)
+			for _, v := range g.both(t, n) {
+				v.says(t, n, "dev", p)
+			}
+		})
+	}
+}

@@ -138,7 +138,7 @@ func TestUpdateUsage(t *testing.T) {
 }
 
 // check lists every change in its section (added, removed, changed; byte order), counts the
-// other files, shows the changelog's new lines, and changes nothing.
+// other files, and changes nothing. With KIT_FROM no release notes are read, nor the changelogs.
 func TestUpdateCheckReportsAndChangesNothing(t *testing.T) {
 	w, kit, newKit := updateWorld(t)
 	w.setenv("KIT_SOURCE", "me/fork")
@@ -170,18 +170,13 @@ func TestUpdateCheckReportsAndChangesNothing(t *testing.T) {
 ## Your repo, GitLab projects only: copy these by hand, from templates/ to the root of the project
 - added   templates/.gitlab/issue_templates/feedback.md
 
-## Your profile: new or changed options, see the changelog
+## Your profile: new or changed options, see the release notes
 - changed templates/.factory/project.yaml
 
 ## The server: run by hand, as root (install/bootstrap.sh is safe to run again)
 - changed install/bootstrap.sh
 
 ## Other files (docs, website, skill): 3
-
-## What's new (changelog)
-## v0.2.0
-
-- A new thing.
 
 Release notes: https://github.com/me/fork/releases/tag/v0.2.0
 UPDATE AVAILABLE: run 'update.sh apply' to install it.
@@ -521,10 +516,10 @@ type roundTrip func(*http.Request) (*http.Response, error)
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // fromGitHub makes w's updates download the kit in newKit from a test server in place of GitHub,
-// as the archive of src at ref; latest is the answer about src's latest release ("": 404). It
-// gives the Sys to run and the requests the server got. A request to any other host is an error
+// as the archive of src at ref; latest is the answer about src's latest release ("": 404), releases
+// the one about its list of releases (none: 404). It gives the Sys to run and the requests the server got. A request to any other host is an error
 // and never leaves the machine.
-func fromGitHub(t *testing.T, w *world, newKit, src, ref, latest string) (*Sys, *[]string) {
+func fromGitHub(t *testing.T, w *world, newKit, src, ref, latest string, releases ...string) (*Sys, *[]string) {
 	t.Helper()
 	delete(w.env, "KIT_FROM")
 	delete(w.env, "KIT_VERSION")
@@ -535,6 +530,8 @@ func fromGitHub(t *testing.T, w *world, newKit, src, ref, latest string) (*Sys, 
 		switch {
 		case r.URL.Path == "/api/repos/"+src+"/releases/latest" && latest != "":
 			_, _ = rw.Write([]byte(latest))
+		case r.RequestURI == "/api/repos/"+src+"/releases?per_page=100" && len(releases) > 0:
+			_, _ = rw.Write([]byte(releases[0]))
 		case r.URL.Path == "/code/"+src+"/tar.gz/"+ref:
 			_, _ = rw.Write(archive)
 		default:
@@ -580,6 +577,8 @@ func TestUpdateCheckReleaseNotes(t *testing.T) {
 		soulChanged = "\n## The squad (bots, labels, automations): applied by a sync\n- changed squad/bots/dev/SOUL.md\n"
 		available   = "UPDATE AVAILABLE: run 'update.sh apply' to install it.\n"
 		latestV020  = `{"tag_name": "v0.2.0"}`
+		listV020    = `[{"tag_name": "v0.2.0", "draft": false, "prerelease": false, "body": "- A new thing."}]`
+		news        = "\n## What's new (release notes)\n### v0.2.0\n- A new thing.\n" // #134, for a download only
 	)
 	header := func(src, latest string) string {
 		return "Kit source: " + src + " · installed: v0.1.0 · latest: " + latest + "\n"
@@ -593,8 +592,8 @@ func TestUpdateCheckReleaseNotes(t *testing.T) {
 	}
 
 	t.Run("AC1 — the line is printed, just before UPDATE AVAILABLE", func(t *testing.T) {
-		want := header("yoanbernabeu/agentic-squad", "v0.2.0") + soulChanged +
-			"\nRelease notes: https://github.com/yoanbernabeu/agentic-squad/releases/tag/v0.2.0\n" + available
+		top := header("yoanbernabeu/agentic-squad", "v0.2.0") + soulChanged
+		want := "\nRelease notes: https://github.com/yoanbernabeu/agentic-squad/releases/tag/v0.2.0\n" + available
 		for _, c := range []struct {
 			name         string
 			empty, local bool
@@ -605,27 +604,29 @@ func TestUpdateCheckReleaseNotes(t *testing.T) {
 			{"KIT_SOURCE empty, local folder", true, true},
 		} {
 			t.Run(c.name, func(t *testing.T) {
+				want := want
 				w, kit, newKit := different(t)
 				if c.empty {
 					w.setenv("KIT_SOURCE", "")
 				}
 				s := w.sys()
 				if !c.local {
-					s, _ = fromGitHub(t, w, newKit, "yoanbernabeu/agentic-squad", "v0.2.0", latestV020)
+					s, _ = fromGitHub(t, w, newKit, "yoanbernabeu/agentic-squad", "v0.2.0", latestV020, listV020)
+					want = news + want
 				}
-				expectRun(t, w, Update(s, kit, []string{"check"}), 0, want, "")
+				expectRun(t, w, Update(s, kit, []string{"check"}), 0, top+want, "")
 			})
 		}
 	})
 
-	t.Run("AC2 — the line follows KIT_SOURCE, with no new network call", func(t *testing.T) {
+	t.Run("AC2 — the line follows KIT_SOURCE, with no network call of its own", func(t *testing.T) {
 		w, kit, newKit := different(t)
 		w.setenv("KIT_SOURCE", "o/r")
-		s, served := fromGitHub(t, w, newKit, "o/r", "v0.2.0", latestV020)
+		s, served := fromGitHub(t, w, newKit, "o/r", "v0.2.0", latestV020, listV020)
 		rc := Update(s, kit, []string{"check"})
-		expectRun(t, w, rc, 0, header("o/r", "v0.2.0")+soulChanged+
+		expectRun(t, w, rc, 0, header("o/r", "v0.2.0")+soulChanged+news+
 			"\nRelease notes: https://github.com/o/r/releases/tag/v0.2.0\n"+available, "")
-		want := "GET /api/repos/o/r/releases/latest\nGET /code/o/r/tar.gz/v0.2.0"
+		want := "GET /api/repos/o/r/releases/latest\nGET /code/o/r/tar.gz/v0.2.0\nGET /api/repos/o/r/releases?per_page=100"
 		if got := strings.Join(*served, "\n"); got != want {
 			t.Errorf("requests:\n%s\nwant:\n%s", got, want)
 		}

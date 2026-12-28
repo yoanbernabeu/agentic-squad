@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -559,37 +558,5 @@ func TestTheDocumentsTellWhatAQuestionHolds(t *testing.T) {
 		section := block(doc("configuration.md"), "### Skipping new tests", "## The guard")
 		says(t, "Skipping new tests", section, "that the question in Orca holds the whole list", `\bOrca\b`, `\bquestions?\b|\basks?(ed)?\b`,
 			`\b(whole|full|entire|complete) list\b|\blist\b[^.]*\b(in full|word for word|whole)\b|\b(every|each|all)( the| of the)? (criteri(on|a)|checks?|commands?|lines?)\b`)
-	})
-	// A release moves the entry under its version: the section that links #135 is the one read. It is
-	// never one of a version released before this topic.
-	t.Run("AC7 — CHANGELOG.md has an entry that says update, then sync", func(t *testing.T) {
-		entry := ""
-		for _, sec := range strings.Split(read(t, kit, "CHANGELOG.md"), "\n## ")[1:] {
-			if !strings.Contains(sec, "/issues/135)") {
-				continue
-			}
-			head, _, _ := strings.Cut(sec, "\n")
-			if m := regexp.MustCompile(`^\[(\d+)\.(\d+)\.(\d+)\]`).FindStringSubmatch(head); m != nil {
-				var v []int
-				for _, n := range m[1:] {
-					i, _ := strconv.Atoi(n)
-					v = append(v, i)
-				}
-				if slices.Compare(v, []int{0, 41, 0}) <= 0 {
-					t.Errorf("the entry of #135 is under %s, released before it", head)
-				}
-			} else if head != "[Unreleased]" {
-				t.Errorf("the entry of #135 is under %q", head)
-			}
-			for _, u := range units(sec) {
-				if strings.Contains(u, "/issues/135)") {
-					entry += u + "\n"
-				}
-			}
-		}
-		if entry == "" {
-			t.Fatal("no entry of CHANGELOG.md links #135")
-		}
-		mentions(t, "the changelog entry of #135", entry, `\bupdate\b.*\bsync\b`)
 	})
 }

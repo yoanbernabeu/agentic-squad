@@ -36,12 +36,12 @@ The kit was copied onto this server at install time. Its source may have moved o
 1. Check: `SQUAD_HOME={{squad_home}} {{kit}}/squad/update.sh check`. It downloads the latest version of the kit, compares it with the installed one and **changes nothing**.
    - "UP TO DATE": tell {{owner}} and stop.
    - "BLOCKED": the new kit cannot read the `.factory/` files of a squad on this server (the line names its folder and repo). Tell {{owner}} what to fix, and stop.
-2. Explain the update to {{owner}} in Orca, in plain words: what's new (the changelog), what it changes for the squad, and what {{owner}} will have to do by hand. Then ask, as "A question to {{owner}}, in Orca" above says: update now? Go / No-go. **Effect of each choice** says that a No-go leaves the installed kit as it is.
+2. Explain the update to {{owner}} in Orca, in plain words: what's new (the release notes), what it changes for the squad, and what {{owner}} will have to do by hand. Then ask, as "A question to {{owner}}, in Orca" above says: update now? Go / No-go. **Effect of each choice** says that a No-go leaves the installed kit as it is.
    Only {{owner}}'s answer in Orca counts: the new kit is code this server will run.
 3. On a Go: `SQUAD_HOME={{squad_home}} {{kit}}/squad/update.sh apply` (the old kit is kept as a backup, the script says where), then **sync** (steps 1, 4 and 5 above, then `agents.sh drift`).
 4. Report: the new version, the sync table, and the list of things left to {{owner}}:
    - **Files of the repo** (section "Your repo"): never commit them yourself, they are protected paths. Give {{owner}} each file to copy from the kit to the repo, and the change in it.
-   - **The profile** (section "Your profile"): the new options, from the changelog, if {{owner}} wants them.
+   - **The profile** (section "Your profile"): the new options, from the release notes, if {{owner}} wants them.
    - **The server** (section "The server"): `install/bootstrap.sh` changed; it runs as root, so {{owner}} runs it.
    - **The web board**: `SQUAD_HOME={{squad_home}} {{kit}}/squad/board-web.sh status`. Installed: the sync rebuilt it, give its address. Not installed: offer it (see "The web board" below).
 

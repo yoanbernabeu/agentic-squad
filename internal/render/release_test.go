@@ -300,43 +300,6 @@ func TestRuleReleaseGoHoldsOnlyWhenOnlyMainCameIn(t *testing.T) {
 	}
 }
 
-// Release queue (#77 AC7): release sends a branch behind main back to dev, whether it conflicts
-// or not, and goes on once main is merged; the test is the rendered one.
-func TestRuleReleaseSendsABranchBehindMainBackToDev(t *testing.T) {
-	out, _ := renderInto(t, project(t, "default"))
-	test := regexp.MustCompile(`git merge-base --is-ancestor \S+ <H>`).FindString(read(t, out, "bots", "release", "SOUL.md"))
-	if test == "" {
-		t.Fatal("release's SOUL has no is-ancestor test")
-	}
-	isa := func(g repo) int {
-		cmd := exec.Command("bash", "-c", strings.Replace(test, "<H>", g.git("rev-parse", "topic"), 1))
-		cmd.Dir = g.dir
-		if err := cmd.Run(); err != nil {
-			if e, ok := err.(*exec.ExitError); ok {
-				return e.ExitCode()
-			}
-			t.Fatal(err)
-		}
-		return 0
-	}
-	g := releaseRepo(t)
-	g.topic1()
-	g.mainMove(func() { g.write("b.txt", "b2\n") })
-	if rc := isa(g); rc != 1 {
-		t.Errorf("behind main: exit %d, want 1", rc)
-	}
-	g.mergeMain()
-	if rc := isa(g); rc != 0 {
-		t.Errorf("main merged: exit %d, want 0", rc)
-	}
-	g = releaseRepo(t)
-	g.topic1()
-	g.mainMove(func() { g.setLine("a.txt", 15, "main15") })
-	if rc := isa(g); rc != 1 {
-		t.Errorf("behind main with a conflict: exit %d, want 1", rc)
-	}
-}
-
 // Release queue (#77 AC1): the gatekeeper's ask records the branch head, read in the reference
 // clone with the rendered command.
 func TestRuleReleaseAskRecordsTheBranchHead(t *testing.T) {
