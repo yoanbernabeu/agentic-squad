@@ -1,6 +1,6 @@
 # Security policy
 
-agentic-squad installs software on a server, holds a GitHub token, and lets AI agents change
+agentic-squad installs software on a server, holds a GitHub or GitLab token, and lets AI agents change
 code. Security problems in it matter; thank you for reporting them privately.
 
 ## What to report
@@ -9,7 +9,7 @@ For example:
 - a way for an issue, a comment or a file to make a bot act on instructions it should ignore
   (prompt injection) and do something outside its role;
 - a way around the `factory-guard` check, the policy, or a human decision;
-- a flaw in `install/bootstrap.sh` or `install/gh-login.sh`: an exposed service, a secret
+- a flaw in `install/bootstrap.sh`, `install/gh-login.sh` or `install/glab-login.sh`: an exposed service, a secret
   written to disk or to a log, a missing integrity check;
 - a token or a pairing link that the kit prints or leaks.
 

@@ -10,7 +10,8 @@ the problem that it is fixed.
 - **Wakes up on:** `factory:ready-to-release`, which only happens after your `human:go`, relayed
   by the gatekeeper. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **May change:** it merges `main` into the approved branch, as one merge commit that git alone
-  computes, merges the PR, pushes a tag and publishes a GitHub Release. It never changes code.
+  computes, merges the PR, pushes a tag and publishes a release on GitHub or GitLab. It never
+  changes code.
 - **Hands over to:** nobody: the topic ends with `factory:released`.
 - **Asks you:** when the PR is still a draft or CI is not green, when the forge refuses the merge
   (with the reason of the refusal, or saying that it is not known), when it cannot tell whether
@@ -39,8 +40,8 @@ comes back with its earlier Go.
    allow merge commits. It never changes that setting itself.
 3. Computes the next version from the last `v*` tag: a `feat:` commit makes a minor version,
    otherwise a `fix:` makes a patch. Never a major one without your decision.
-4. Tags the release branch and publishes a GitHub Release, with notes written for your users,
-   in your project's language.
+4. Tags the release branch and publishes a release on GitHub or GitLab, with notes written
+   for your users, in your project's language.
 5. Checks the deploy, if your project has one, and that your site answers.
 6. Closes the loop: comments "Shipped in vX.Y.Z" on the topic and closes it, writes a short,
    friendly message on each feedback issue it fixes, and closes each one that no other open

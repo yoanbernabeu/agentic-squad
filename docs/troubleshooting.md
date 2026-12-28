@@ -8,8 +8,8 @@ The Claude account was added but not **selected**: Orca stays on its `system` ac
 
 ## An automation never runs, and nothing says why
 Its precheck exits non-zero, so the run is skipped silently. Run the precheck by hand as the
-`orca` user (`orca-ide automations show <id>` prints it). Common causes: `gh` is not signed in for
-the `orca` user, or the label in the precheck does not exist on the repo.
+`orca` user (`orca-ide automations show <id>` prints it). Common causes: `gh`, or `glab` on GitLab,
+is not signed in for the `orca` user, or the label in the precheck does not exist on the repo.
 
 ## A topic keeps `factory:in-progress` and no bot works on it
 A run whose precheck locked the topic did not start, or stopped early (it crashed or timed out).
@@ -21,9 +21,18 @@ for your answer to an earlier question, you get a "Stale lock" notice instead: t
 by your Go in Orca, only if it is still the lock the notice named, and your `human:go`/`human:no-go`
 still answers the earlier question. No lock is ever released without you.
 With the check off (`0`), on a GitLab forge, or before the limit, the manual fix stays: check that
-no run is still working on it, then remove `factory:in-progress` by hand
-(`gh issue edit <n> -R <repo> --remove-label factory:in-progress`).
-It does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
+no run is still working on it, then remove `factory:in-progress` by hand. On GitHub and on GitLab, run
+this on the server as the `orca` user, with `<home>` the squad's home (`~/.squad`, or
+`~/.squad-<bot_prefix>`):
+
+```sh
+<home>/bin/squad forge issue-labels -R <repo> <n> --remove factory:in-progress
+```
+
+On GitHub, `gh issue edit <n> -R <repo> --remove-label factory:in-progress` does the same from your own
+computer. You can also remove the label on the issue's page, on both forges.
+
+A stuck topic does not hold back the bot's later topics: each scheduled run gets the topic its own precheck
 just took (`squad forge issue-take`, then `squad forge issue-taken`), and only a run whose own precheck
 took nothing newer (for example "Run now") is handed this one. The issue's number may stay in
 `taken.json`, in the squad's home. For an issue that still exists this needs no hand edit: it is
@@ -31,12 +40,12 @@ dropped by the next `issue-taken` that reaches it once the issue is unlocked, or
 next `issue-take` of that issue.
 
 ## A bot stops with `forge: issue-taken: cannot read #<n>`
-`gh` cannot read issue `<n>`. When that lasts (the issue was deleted, transferred or converted to
+`gh`, or `glab` on GitLab, cannot read issue `<n>`. When that lasts (the issue was deleted, transferred or converted to
 a discussion after its precheck took it), the scheduled runs still work, but `#<n>` stays in
 `taken.json` and every run of that bot started by hand stops on it while it is alone in its list.
 Then, and only then, remove it by hand. Check first that the issue is really gone
-(`gh issue view <n> -R <repo>`); if it is only a passing `gh` error, wait instead. Run this as
-the `orca` user, with `<home>` the squad's home:
+(`<home>/bin/squad forge issue-view -R <repo> <n>`); if it is only a passing error, wait instead. Run
+both commands as the `orca` user, with `<home>` the squad's home:
 
 ```sh
 flock <home>/claim.lock bash -c 't=$(mktemp "$1.XXXXXX") && jq -ces --argjson n "$2" "if length == 1 and (.[0] | type) == \"object\" and all(.[0][]; type == \"array\") then .[0] | map_values(map(select(. != \$n))) else error(\"not a valid queue\") end" "$1" > "$t" && chmod --reference="$1" "$t" && chown --reference="$1" "$t" && mv -f "$t" "$1" || { rm -f "$t"; exit 1; }' _ <home>/taken.json <n>

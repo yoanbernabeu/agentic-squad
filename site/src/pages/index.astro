@@ -13,7 +13,7 @@ const jsonLd = [
     inLanguage: 'en', author },
   { '@context': 'https://schema.org', '@type': 'SoftwareSourceCode', name: SITE_NAME, description: DESCRIPTION,
     url: home, codeRepository: REPO_URL, license: 'https://opensource.org/licenses/MIT',
-    programmingLanguage: ['Shell', 'Python'], author,
+    programmingLanguage: ['Go', 'Shell'], author,
     image: new URL(`${base}og/home.jpg`, Astro.site).href,
     keywords: 'AI agents, software factory, Orca, Claude Code, Tailscale, GitHub, agentic development, human in the loop' },
 ];
@@ -51,7 +51,7 @@ const jsonLd = [
       </div>
       <div class="hero-copy">
         <h1 class="display">A software factory that knows when to stop.</h1>
-        <p>agentic-squad turns your GitHub repo into a night shift of AI agents. They find the problems, write the spec, the tests and the code, and ship. When a decision is yours, the line stops and waits for you.</p>
+        <p>agentic-squad turns your GitHub or GitLab repo into a night shift of AI agents. They find the problems, write the spec, the tests and the code, and ship. When a decision is yours, the line stops and waits for you.</p>
       </div>
       <p class="statement display">Your users report. The squad listens.
         <small>A discovery agent reads what your users report, groups it, and opens one clear topic with the evidence.</small></p>
@@ -119,7 +119,7 @@ const jsonLd = [
         <ol class="sheet-steps">
           <li style="--x: 2.55%; --w: 27.8%">
             <h3><span>1</span> Rent a small server</h3>
-            <p>Any Ubuntu VPS with 4&nbsp;GB of memory.</p>
+            <p>Ubuntu 24.04, 4&nbsp;vCPU, 8&nbsp;GB of memory.</p>
           </li>
           <li style="--x: 34.8%; --w: 28.35%">
             <h3><span>2</span> Let Orca build the factory</h3>

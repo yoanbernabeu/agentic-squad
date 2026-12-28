@@ -8,7 +8,7 @@ requests come from the maintainer only.**
 
 - **Found a bug?** [Open a bug report](https://github.com/yoanbernabeu/agentic-squad/issues/new?template=bug.yml).
   Say what you ran, what you expected, what happened, and your versions (Orca, Ubuntu, the kit's
-  commit). Never paste a token, a pairing link or a login in an issue.
+  release). Never paste a token, a pairing link or a login in an issue.
 - **Have an idea?** [Open an idea](https://github.com/yoanbernabeu/agentic-squad/issues/new?template=idea.yml).
   Start from the problem you hit, not the solution: it helps find the right fix for everyone.
 - **Found a security problem?** Do not open an issue. Follow [SECURITY.md](SECURITY.md).
@@ -41,7 +41,8 @@ them all and runs both commands above, then fails if a test wrote in the checkou
 
 ### The `squad` binary (#59)
 
-The kit's tooling is one Go binary, `squad` (Go 1.24 or later, standard library only):
+The kit's tooling is one Go binary, `squad` (Go 1.24 or later, with two direct dependencies,
+`github.com/spf13/cobra` for the commands and `go.yaml.in/yaml/v3` for YAML):
 `squad forge <verb> ...` (the bots' forge helper), `squad render`, `squad apply`,
 `squad agents check|drift`, `squad update [check|apply]` and `squad board-web
 install|refresh|status|remove`.

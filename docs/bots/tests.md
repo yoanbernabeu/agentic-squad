@@ -9,7 +9,9 @@ that they fail for the right reason.
 
 - **Wakes up on:** `factory:ready-for-tests`. Checked every 3 minutes by default (see [`schedule.every_minutes`](../configuration.md)).
 - **Works in:** an Orca worker, on the topic's branch.
-- **May change:** the tests folder only (`tests/` by default).
+- **May change:** the tests only: what `paths.tests` names in your profile, `tests/` by default, or a
+  list of folders and patterns for
+  [tests next to the code](../configuration.md#tests-next-to-the-code).
 - **Commits as:** `Factory-Role: tests`.
   Put it in the final trailer block of the message, with `Co-Authored-By:` and any other
   trailer, no blank line between them (git ignores a `Factory-Role:` line anywhere else):
@@ -47,7 +49,7 @@ that they fail for the right reason.
    every existing check it changed, next to the line of "Existing checks changed" that allows it.
 
 Before it hands over, it brings the topic's branch up to date with `main` by a merge (never a
-rebase), and resolves the conflicts in the tests folder. A conflict in the code goes to dev with a
+rebase), and resolves the conflicts in the tests (`paths.tests`). A conflict in the code goes to dev with a
 hand-off on the issue; when both the code and the tests conflict, dev prepares the code and tests
 makes the merge. The two bots hand the topic to each other at most twice per update. When a frozen
 copy in `tests/fixtures/` is stale only because of a `main` commit, and its producer gives it back

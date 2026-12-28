@@ -667,10 +667,10 @@ func TestTheDocumentsTellWhenAGoHolds(t *testing.T) {
 			`\bGo\b`, `\b(holds?|kept|keeps?)\b`, `CHANGELOG\.md`, `\bentry\b`, `\b(unchanged|same|not change|not changed)\b`,
 			`\[Unreleased\]`, `\bsurround|\baround\b`)
 	}
-	t.Run("AC9 — squad/FLOW.md, rule 8", func(t *testing.T) {
+	t.Run("AC9 — squad/FLOW.md, rule 10", func(t *testing.T) {
 		for _, r := range renderAll(t) {
-			rule := block(r.flow, "8. **Release ships one topic at a time", "9. ", "#")
-			holds(t, r.name+"/FLOW.md rule 8", rule)
+			rule := block(r.flow, "10. **Release ships one topic at a time", "11. ", "#")
+			holds(t, r.name+"/FLOW.md rule 10", rule)
 		}
 	})
 	for _, b := range []string{"review", "gatekeeper", "release"} {

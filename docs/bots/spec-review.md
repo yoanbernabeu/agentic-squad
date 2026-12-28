@@ -26,8 +26,8 @@ checks:
 3. **Edge cases:** empty, zero, negative, very large, existing stored data, concurrent use.
 4. **Consistency with the code:** does the spec change an existing behaviour without saying so?
 5. **Risks:** does the spec flag every rule of your policy that applies?
-6. **Existing checks:** it reads `tests/` and looks for every existing check the new criteria
-   contradict. Each one must be listed under "Existing checks changed", with why it changes; a
+6. **Existing checks:** it reads the tests (`paths.tests`, `tests/` by default) and looks for every
+   existing check the new criteria contradict. Each one must be listed under "Existing checks changed", with why it changes; a
    check not listed, or a missing section, means changes requested.
 
 With [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, a spec may declare how each

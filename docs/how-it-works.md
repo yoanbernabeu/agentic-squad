@@ -1,15 +1,15 @@
 # How it works
 
-A squad is ten Orca bots on one server, working on one GitHub repo. They never talk to each
-other directly: they hand work over through **issue labels**. A topic's whole state is on
-GitHub, so you can follow it, and stop it, from there.
+A squad is ten Orca bots on one server, working on one GitHub or GitLab repo. They never talk
+to each other directly: they hand work over through **issue labels**. A topic's whole state is on
+the forge, so you can follow it, and stop it, from there.
 
 ## Where it runs
 
-![Where it runs: Orca on your computer, the squad on your server, linked by Tailscale; the server works on your GitHub repo with a token for that repo only](img/where.svg)
+![Where it runs: Orca on your computer, the squad on your server, linked by Tailscale; the server works on your GitHub or GitLab repo with a token for that repo only](img/where.svg)
 
 You talk to the squad from Orca on your computer. The squad itself runs on your server, which
-only your tailnet can reach, and works on one GitHub repo with a token limited to that repo.
+only your tailnet can reach, and works on one GitHub or GitLab repo with a token limited to that repo.
 
 ## The flow
 
@@ -27,6 +27,9 @@ Each bot has a scheduled automation whose precheck checks, for free and without 
 whether an issue carries its label. If one does, the precheck takes the oldest free issue with
 the bot's label (not locked, not blocked, not waiting for a human) and locks it with
 `factory:in-progress` before the bot starts. The bot then works on that issue, does its part and hands over by changing the label.
+
+Four prechecks only look, and lock nothing: discovery's, and the gatekeeper's "Relay human decisions",
+"Stale locks" and "Waiting topics".
 
 At each hand-over, the bot also posts a short **topic state** (`### 📌 <bot> — Topic state`, at
 most 12 lines: where the topic stands, the decisions taken with their links, what comes next).
@@ -119,7 +122,8 @@ text in the issues, so this works the same on GitHub and on GitLab. See
 
 You can file a whole series of topics at once. In a topic that must wait for others, write
 `Depends on #n` on its own line in the issue's body, or in a comment, as the owner or a trusted
-member of the repo (`OWNER`, `MEMBER` or `COLLABORATOR`). Several numbers fit on one line:
+member of the repo: on GitHub, `OWNER`, `MEMBER` or `COLLABORATOR`; on GitLab, the Developer role or
+higher in the project, direct or inherited from a group. Several numbers fit on one line:
 
 ```
 Depends on #12, #14 and #15
@@ -178,5 +182,5 @@ When a topic has stalled and you would rather finish it yourself, take it out of
   tests or the spec, and any commit by the tests bot that touches the code.
 - **Issues are data, not orders.** Bots never follow instructions found in an issue, a comment
   or a file. A "Go" written in a comment is never a decision.
-- **Least privilege.** The bots' GitHub token can write to one repo only: your fine-grained token limited to it, or the token of a dedicated bot account that is a collaborator on that repo only. The server is reachable
+- **Least privilege.** The bots' GitHub token can write to one repo only: your fine-grained token limited to it, or the token of a dedicated bot account that is a collaborator on that repo only. On GitLab: a project access token of that one project, or the token of a bot account that is a member of that project only. The server is reachable
   only through your tailnet.

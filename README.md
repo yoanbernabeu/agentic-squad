@@ -2,13 +2,13 @@
 
 **A software factory that knows when to stop.**
 
-agentic-squad turns a GitHub repo into a night shift of AI agents. A squad of [Orca](https://github.com/stablyai/orca)
+agentic-squad turns a GitHub or GitLab repo into a night shift of AI agents. A squad of [Orca](https://github.com/stablyai/orca)
 bots finds problems in user feedback, writes the spec, the tests and the code, reviews it and
 ships it. When a decision is yours, the line stops and asks you, in Orca.
 
 - **Open source, on your own server.** Orca runs headless on a small Ubuntu server, reachable only
-  through Tailscale. Claude Code does the work. GitHub holds the record: every step is an issue
-  label, a comment, a commit or a PR.
+  through Tailscale. Claude Code does the work. GitHub or GitLab holds the record: every step
+  is an issue label, a comment, a commit or a PR.
 - **One agent writes, another checks.** The spec is reviewed by an agent that did not write it.
   The tests are written before the code, by an agent that cannot touch the code, and a CI check
   makes sure the developer agent never touches the tests.
@@ -46,7 +46,7 @@ The full flow, labels and rules: [`squad/FLOW.md`](squad/FLOW.md).
 You need:
 - an **Ubuntu 24.04 server** with root SSH access (4 vCPU, 8 GB of RAM recommended);
 - **Orca** on your computer, and a **Tailscale** account (the free plan is enough);
-- a **Claude** subscription, and the **GitHub repo** the squad will work on.
+- a **Claude** subscription, and the **GitHub or GitLab repo** the squad will work on.
 
 Then:
 
@@ -54,7 +54,7 @@ Then:
 2. Ask the agent: **"install my squad"**. The [`install-squad`](.claude/skills/install-squad/SKILL.md)
    skill sets up the server, pairs it with your Orca, drafts your repo's `.factory/` profile,
    and creates the foreman, which hires the rest of the squad.
-3. You only step in to sign in (Tailscale, Claude, a GitHub token limited to your repo),
+3. You only step in to sign in (Tailscale, Claude, a GitHub or GitLab token limited to your repo),
    to accept the bots' cards in Orca, and to merge the profile PR.
 
 The [quick start](docs/quick-start.md) walks you through it. Prefer to do it by hand? Every step is in [`docs/manual-setup.md`](docs/manual-setup.md).
@@ -118,7 +118,7 @@ tests/       the fixtures of the kit's tests (the tests are Go, next to the code
 
 ### The `squad` binary
 
-The kit's tooling is one binary, `squad` (Go, no dependency): the bots' forge helper
+The kit's tooling is one binary, `squad` (Go): the bots' forge helper
 (`<home>/bin/squad forge <verb>`), the render, apply, update, agents and the web board. A kit
 release ships it as one archive per server (Linux and macOS, amd64 and arm64) with a
 `SHA256SUMS` file, attached to the GitHub Release. `install/squad-binary.sh` fetches the one

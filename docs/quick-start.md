@@ -10,7 +10,7 @@ The `install-squad` skill does the work; you sign in and click where only you ca
 - **Orca** on your computer.
 - **A Tailscale account** (the free plan is enough), with Tailscale running on your computer.
 - **A Claude subscription.**
-- **The GitHub repo** the squad will work on, with a test command. The squad works test-first.
+- **The GitHub or GitLab repo** the squad will work on, with a test command. The squad works test-first.
 
 ## Install
 
@@ -36,9 +36,9 @@ It reads your repo to draft its profile, then asks only what the code cannot tel
 All of these live in `.factory/project.yaml`; you can change them later
 (see [Configuration](configuration.md)).
 
-The skill then goes through eight steps. Here is where it needs you:
+The skill then goes through nine steps. Here is where it needs you:
 
-![The install, in eight steps: you answer questions, merge the profile, approve the server, sign in, create the foreman and accept the bots; the skill does the rest](img/install.svg)
+![The install, in nine steps: you answer questions, merge the profile, approve the server, sign in, create the foreman, accept the bots, choose the web board and open a first topic; the skill does the rest](img/install.svg)
 
 | Step | What you do |
 |---|---|
@@ -48,6 +48,8 @@ The skill then goes through eight steps. Here is where it needs you:
 | GitHub | Choose the bots' token: your own fine-grained token, limited to your repo, or the token of a [bot account](manual-setup.md#a-dedicated-bot-account-optional) that is a collaborator on that repo only (recommended for public repos, so readers can tell your words from the bots'). It tells you exactly how; paste the token in the terminal it opens. The token is never displayed. |
 | The foreman | Create one bot in Orca, the foreman, on your server. |
 | The squad | Accept the nine "Create bot" cards the foreman offers. |
+| The web board | Say yes or no: it is optional. |
+| Your first topic | Say whether it may open a first issue for you, then answer the PO's Go / No-go. |
 
 ## On GitLab
 

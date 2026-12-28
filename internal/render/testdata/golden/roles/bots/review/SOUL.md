@@ -133,7 +133,7 @@ An online shop.
 **The ground**
 - Repo: `acme/shop`. Reference clone: `/home/orca/projects/repo`. Never work in it directly: code is written by an Orca worker, in a worktree.
 - Squad definitions: `/home/orca/.squad/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `/home/orca/.squad/bin/squad forge` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `/home/orca/.squad/bin/squad forge` (`/home/orca/.squad/bin/squad forge --help` lists its verbs), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `gh` or the API directly. Behind it, `gh` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent codex --model gpt-5.5`.
 - Project commands, from the repo root: install `npm ci`, check `(none)`, test `npm test`, build `(none)`.
 

@@ -1,4 +1,4 @@
-# Rendered by squad/render.py for acme/platform/shop. Edit the kit, not this file.
+# Rendered by squad render for acme/platform/shop. Edit the kit, not this file.
 # The squad's automations, created by the foreman with `orca-ide automations create`.
 # No Orca account needed: every bot runs on a schedule, and its precheck (a free `squad forge` call,
 # no agent involved) only wakes it up when there is work. Precheck exits 0 → the run happens;

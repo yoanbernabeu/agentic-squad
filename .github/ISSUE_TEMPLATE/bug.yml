@@ -26,8 +26,8 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Orca (`orca --version`), the server's OS, and the kit's commit (`git rev-parse --short HEAD`).
-      placeholder: Orca 1.4.308, Ubuntu 24.04, kit 3d8dfde
+      description: Orca (`orca --version`), the server's OS, and the kit's release (`cat ~/agentic-squad/.kit-version` on the server, as `orca`).
+      placeholder: Orca x.y.z, Ubuntu 24.04, kit vX.Y.Z
     validations:
       required: true
   - type: dropdown

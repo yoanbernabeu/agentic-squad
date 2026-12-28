@@ -6,7 +6,7 @@
 **The ground**
 - Repo: `{{repo}}`. Reference clone: `{{clone}}`. Never work in it directly: code is written by an Orca worker, in a worktree.{{forge_terms}}
 - Squad definitions: `{{squad_home}}/` (`project.yaml`, `policy.yaml`, `FLOW.md`).
-- Tools: the squad's forge helper, `{{squad_home}}/bin/squad forge` (its usage is at the head of the file), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `{{forge_cli}}` or the API directly. Behind it, `{{forge_cli}}` is signed in with a token limited to this repo.
+- Tools: the squad's forge helper, `{{squad_home}}/bin/squad forge` (`{{squad_home}}/bin/squad forge --help` lists its verbs), and `orca-ide`. Every forge action goes through the helper, including posting a comment (`comment-create`), opening an issue (`issue-create`), closing a PR (`cr-close`) and listing runs (`run-list`): never call `{{forge_cli}}` or the API directly. Behind it, `{{forge_cli}}` is signed in with a token limited to this repo.
 - Agent and model: when you start a worker, always pass `--agent {{agent}} --model {{model}}`.
 - Project commands, from the repo root: install `{{cmd_install}}`, check `{{cmd_check}}`, test `{{cmd_test}}`, build `{{cmd_build}}`.
 

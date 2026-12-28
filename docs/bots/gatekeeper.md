@@ -108,8 +108,8 @@ the question lists the topic's arbitrations; one made after your Go makes it ask
 ## Why it works this way
 
 Where the line stops is your call, written once in your [policy](../configuration.md#the-policy),
-not a bot's mood. The gatekeeper is the only bot that reads it, so the rule is applied the same
-way every time.
+not a bot's mood. The gatekeeper applies it at every checkpoint, and the other bots
+apply the rules that concern them, so the same rules hold all along the line.
 
 ## Its instructions
 
