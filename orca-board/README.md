@@ -60,6 +60,11 @@ your computer (`orca worktree ps --environment <server>`), every 12 seconds whil
 buttons that open a bot follow Orca's own link, `orca://bot/<id>`: a plugin's `workspace.open` does not
 reach a paired server.
 
+The words are in `src/words.ts`: English in the code, and its French translation, chosen by the
+profile's `owner_language`, else `language`. The question of a waiting topic comes from the bot's item in Orca
+(`askedInOrca`) only when its text links the very comment that is answered, and that comment was not
+edited since; `topic.decide` always checks the comment on the forge.
+
 The worker runs on your computer, not on the squad's server: it does not use the bots' token.
 `gh` must be installed and signed in (`gh auth login`) with an account that can see the repo.
 

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "squad-board",
   "name": "Squad board (experimental)",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Very experimental. Your agentic-squad as a building: a floor per step, each bot at its desk, the topics moving between them, and what waits for you. Reads the repo with the GitHub CLI, or a GitLab project with the GitLab CLI, signed in on this computer, and the bots' activity from the paired Orca server; on a click, adds the label that brings an issue in, or the one of your Go or No-go (GitHub), and shows a bot in Orca. Says in the status bar, and in a notification, when a topic waits for you.",
   "engines": {
     "orca": ">=1.4.248"
