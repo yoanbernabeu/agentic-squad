@@ -176,7 +176,7 @@ test('an answered topic no longer waits for you: it waits for the gatekeeper', (
   assert.ok(!html.includes('class="topic needs"'))
 })
 
-test('keeps what shipped this week at the end, folded unless something shipped since the last look', () => {
+test('keeps what shipped this week at the end, folded until it is opened', () => {
   const board = {
     ...ok([]),
     shipped: [{ number: 15, title: 'Pin yq', url: 'https://github.com/acme/shop/issues/15', at: NOW - 600_000, version: 'v0.1.0' }]
@@ -185,7 +185,8 @@ test('keeps what shipped this week at the end, folded unless something shipped s
   assert.ok(html.includes('Shipped this week<span class="count">1</span>'))
   assert.ok(html.includes('shipped in v0.1.0'))
   assert.ok(!html.includes('data-shipped open'))
-  assert.ok(render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 3600_000 }).includes('data-shipped open'), 'opens on news')
+  assert.ok(!render(board, NOW, '', { ...DEFAULT_UI, seenAt: NOW - 3600_000 }).includes('data-shipped open'), 'folded even on news')
+  assert.ok(render(board, NOW, '', { ...DEFAULT_UI, shippedOpen: true }).includes('data-shipped open'))
 })
 
 test("keeps one line above the building in Orca's panel, and what shipped folded", () => {
@@ -357,7 +358,7 @@ test('escapes what comes from GitLab, wherever it is shown', () => {
 // ---------- Orca's panel: the building, and the owner's answer ----------
 const twoTopics = () => ({ state: 'ok' as const, ...buildBoard('acme/shop', answer([issue(9, ['factory:needs-human', 'factory:gate']), issue(3, ['factory:ready-for-dev', 'factory:in-progress'])]), NOW) })
 
-test('the web page has neither the building nor the answers', () => {
+test('the plain list has neither the building nor the answers', () => {
   const html = render(twoTopics(), NOW)
   for (const only of ['data-view', 'data-answer', 'data-open-bot', 'data-stage']) assert.ok(!html.includes(only), only)
 })

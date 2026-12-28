@@ -1,6 +1,6 @@
 // The words of the panel, in the owner's language. English is written in the code and is the key here;
 // French is the one translation so far. The panel and the worker speak the language the squad's profile
-// gives for the owner (`owner_language`, else `language`); the web board never calls `speak`.
+// gives for the owner (`owner_language`, else `language`), and so does the web page.
 // What the forge says (titles, labels, comments) is shown as it is written there.
 
 const FR = {
@@ -130,6 +130,8 @@ const FR = {
   'Reading the question…': 'Lecture de la question…',
   'Read it again': 'Relire',
   'The text on GitHub, the one you answer': 'Le texte sur GitHub, celui auquel tu réponds',
+  'The text on {forge}': 'Le texte sur {forge}',
+  'The question could not be read here. Read it on {forge}.': "La question n'a pas pu être lue ici. Lis-la sur {forge}.",
   'A No-go usually closes the topic and its pull request. The question above says what it does.':
     'Un No-go ferme en général le sujet et sa pull request. La question ci-dessus dit ce que ça fait.',
   'Confirm No-go': 'Confirmer le No-go',
@@ -195,6 +197,8 @@ const FR = {
   Experimental: 'Expérimental',
   "Looking for the squad's server…": 'Recherche du serveur de la squad…',
   'Live from {server}. Press a floor to look inside.': "En direct de {server}. Clique sur un étage pour voir l'intérieur.",
+  "Live from the squad's server. Press a floor to look inside.": "En direct du serveur de la squad. Touche un étage pour voir l'intérieur.",
+  "the squad's server did not answer": "le serveur de la squad n'a pas répondu",
   'No live activity: {reason}. Showing what {forge} says.': "Pas d'activité en direct : {reason}. Voici ce que dit {forge}.",
   // the worker: status bar, notifications, refusals
   '{bot} asks you, on #{n}': '{bot} te demande, sur #{n}',

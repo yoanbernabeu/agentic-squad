@@ -19,7 +19,14 @@ export type LiveAnswer =
   | { state: 'ok'; server: string; jobs: LiveJob[]; last: Partial<Record<Crew, { text: string; at: number }>>; /** What the bots ask in Orca, by topic: the question line. */ asks?: Record<number, string> }
   | { state: 'none'; reason: string }
 
-export type RunOrca = (args: string[]) => Promise<string>
+/** What a page draws of it: the web board gets no place and no name of the server, and its own
+ *  sentence when there is nothing live. */
+export type LiveView =
+  | (Omit<Extract<LiveAnswer, { state: 'ok' }>, 'server' | 'jobs'> & { server?: string; jobs: Omit<LiveJob, 'at'>[] })
+  | { state: 'none'; reason?: string }
+
+/** Runs Orca's command, stopped after `timeout` ms (15 s when it is not given). */
+export type RunOrca = (args: string[], timeout?: number) => Promise<string>
 
 type Agent = {
   orcaSessionId?: string | null
@@ -51,10 +58,10 @@ function commands(): string[] {
   ].filter((p): p is string => Boolean(p))
 }
 
-export const orcaCommand: RunOrca = (args) => {
+export const orcaCommand: RunOrca = (args, timeout = 15_000) => {
   const bin = commands().find((p) => existsSync(p)) ?? 'orca'
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (error: Error | null, stdout: string, stderr: string) => {
+    execFile(bin, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (error: Error | null, stdout: string, stderr: string) => {
       if (error) reject(new Error((stderr || error.message).trim()))
       else resolve(stdout)
     })
@@ -113,11 +120,19 @@ type Server = { id: string; name: string }
 let found: { repo: string; server: Server } | null = null
 export const forgetServer = () => (found = null)
 
-const result = async (run: RunOrca, args: string[]) => (JSON.parse(await run([...args, '--json'])) as { result: any }).result
+const result = async (run: RunOrca, args: string[], timeout?: number) => (JSON.parse(await run([...args, '--json'], timeout)) as { result: any }).result
+const ps = (server: string) => ['worktree', 'ps', '--environment', server, '--since', '7d', '--limit', '200']
 
 async function rowsOf(run: RunOrca, server: Server): Promise<PsRow[]> {
-  const answer = await result(run, ['worktree', 'ps', '--environment', server.id, '--since', '7d', '--limit', '200'])
+  const answer = await result(run, ps(server.id))
   return Array.isArray(answer?.worktrees) ? answer.worktrees : []
+}
+
+/** The rows of the Orca this runs beside, for the web board: it is on the squad's server. */
+export async function localRows(run: RunOrca): Promise<PsRow[]> {
+  const rows = (await result(run, ps('local'), 10_000))?.worktrees
+  if (!Array.isArray(rows)) throw new Error('worktree ps gave no list of worktrees')
+  return rows
 }
 
 type Item = { number?: number; status?: string; title?: string; doneMeans?: string | null; chat?: { id?: string } | null; question?: { text?: string } | null; links?: { ref?: string; title?: string | null }[] }
@@ -132,25 +147,33 @@ async function itemOf(run: RunOrca, server: Server, bot: string, numbers: number
   return items.find((i) => (i.question || !asks) && Number.isSafeInteger(i.number) && names(i))?.number ?? null
 }
 
+/** The text of the item of `bot`, on one server, that links the comment `#issuecomment-<id>` or
+ *  `#note_<id>`. Null when there is none, or when the command fails. */
+export async function askedOn(run: RunOrca, server: string, bot: string, comment: string, timeout?: number): Promise<string | null> {
+  try {
+    const answer = await result(run, ['bot', 'item', 'list', '--bot', bot, '--status', 'needs_you', '--environment', server], timeout)
+    const items: Item[] = Array.isArray(answer?.items) ? answer.items : []
+    const link = new RegExp(`${comment}(?!\\d)`)
+    return items.map((i) => i.question?.text ?? '').find((text) => link.test(text)) ?? null
+  } catch {
+    return null
+  }
+}
+
 /** The question a bot asks in Orca, in the owner's language, as the comment `askedAt` asks it on the
  *  forge: the squad's bots link that comment in it. Only that link counts, never a likeness: the owner
  *  must not read one question and answer another. Null when there is none, or no answer in time. */
 export async function askedInOrca(run: RunOrca, bot: string, askedAt: string): Promise<string | null> {
-  const comment = /#(?:issuecomment-|note_)\d+$/.exec(askedAt)?.[0]
+  const comment = commentOf(askedAt)
   if (!found || !comment) return null
-  const { server } = found
-  const read = result(run, ['bot', 'item', 'list', '--bot', bot, '--status', 'needs_you', '--environment', server.id])
-    .then((answer) => {
-      const items: Item[] = Array.isArray(answer?.items) ? answer.items : []
-      const link = new RegExp(`${comment}(?!\\d)`)
-      return items.map((i) => i.question?.text ?? '').find((text) => link.test(text)) ?? null
-    })
-    .catch(() => null)
+  const read = askedOn(run, found.server.id, bot, comment)
   let late: ReturnType<typeof setTimeout> | undefined
   const answer = await Promise.race([read, new Promise<null>((resolve) => (late = setTimeout(() => resolve(null), ASK_MS)))])
   clearTimeout(late)
   return answer
 }
+/** What names the comment in its address. */
+export const commentOf = (url: string): string | null => /#(?:issuecomment-|note_)\d+$/.exec(url)?.[0] ?? null
 /** The question on the forge is enough to answer: never wait long for the one in Orca. */
 const ASK_MS = 6_000
 

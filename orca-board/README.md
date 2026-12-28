@@ -10,7 +10,7 @@ An Orca panel that shows the squad without leaving Orca, in two views.
 its bots do and their topics, and to open a bot, its work or its question in Orca. On GitHub, you can
 also answer Go or No-go there.
 
-**List**, the only view of the web board:
+**List**, the same topics without the drawing:
 
 - **Waiting for you**: the topics the squad stopped on, each with the bot that asked, the policy
   rule behind it and its question, and the issues no bot picks up, with buttons that bring them in.
@@ -23,16 +23,15 @@ also answer Go or No-go there.
   `factory:blocked` until what they wait for ships. Each shows, instead of the track of steps, a
   chip per topic it waits for with where that one stands now ("#45 Spec, at work", "#41 needs
   you"); no bot takes them meanwhile, so they are never flagged as stuck.
-- **Shipped this week**, folded at the end. On the web, it opens by itself when something shipped
-  since your last look.
+- **Shipped this week**, folded at the end.
 
 A click on a topic shows its last step, where to answer and its links. Orca's status bar counts
 what waits for you, and a notification tells you when a topic starts waiting.
 
 It refreshes every minute, and at once with the refresh button.
 
-The same board also runs as a read-only web page served by the squad's server, for the phone:
-`web/` (its server and page), installed by `squad/board-web.sh`. See
+The same board, with both views, also runs as a read-only web page served by the squad's server, for
+the phone: `web/` (its server and page), installed by `squad/board-web.sh`. See
 [the docs page](../docs/squad-board.md#on-your-phone-the-web-board).
 
 The web board also reads a GitLab project, with the server's `glab` (`src/glab.ts`): `src/gitlab.ts`
@@ -59,6 +58,18 @@ your computer (`orca worktree ps --environment <server>`), every 12 seconds whil
 `src/scene.ts` turns the board and these jobs into floors, and `src/stage.ts` draws them on canvases. The
 buttons that open a bot follow Orca's own link, `orca://bot/<id>`: a plugin's `workspace.open` does not
 reach a paired server.
+
+`src/page.ts` puts the page, the building and its open floor in place, for the panel (`src/panel.ts`) and
+for the web page (`web/client.ts`). On the web, all that HTML first goes through `readOnly` (`web/page.ts`),
+which keeps only the buttons that show something and the links to the forge: a new button of the panel
+does not reach the web page until it is added to that list.
+
+The server of the web board (`web/live.ts`) reads two things from the Orca it runs beside, with its
+command: the activity (`orca worktree ps --environment local`), and the question of each waiting topic
+(`orca bot item list`), after the comment that asks it on the forge, taken from members only. It reads
+them only while a page is open, one command at a time, 12 seconds after the last round, and a question
+once a minute. It sends the page what it draws and nothing else, in `/events`: no path, no prompt, no
+session.
 
 The words are in `src/words.ts`: English in the code, and its French translation, chosen by the
 profile's `owner_language`, else `language`. The question of a waiting topic comes from the bot's item in Orca
@@ -95,6 +106,6 @@ orca plugin shot local.squad-board --panel squad-board --width 420
 
 The panel is in pixel art (`src/pixel.css`, over `src/panel.css`), with its own night colours in both
 themes. Its words keep the interface font: a pixel font is hard to read at these sizes. The web board
-uses `src/panel.css` alone, with Orca's theme variables. Colour carries meaning only: amber for what waits for you, red
+uses both, and `web/index.html` adds what a phone needs. Colour carries meaning only: amber for what waits for you, red
 for what is wrong. The bots' avatars (`assets/bots/`) are made small from
 `squad/bots/<bot>/avatar.png`.
