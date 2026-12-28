@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { Role } from './board'
+import { t } from './words'
 
 /** Every bot of a squad: those of the flow, the one that sorts feedback, the one that runs the squad. */
 export type Crew = Role | 'discovery' | 'foreman'
@@ -15,7 +16,7 @@ export type LiveJob = { bot: Crew; topic: number | null; since: number; tool: st
 /** Where an agent works: its workspace, and its chat when that workspace is the bot's home. */
 export type Place = { path: string; chat: string | null }
 export type LiveAnswer =
-  | { state: 'ok'; server: string; jobs: LiveJob[]; last: Partial<Record<Crew, { text: string; at: number }>> }
+  | { state: 'ok'; server: string; jobs: LiveJob[]; last: Partial<Record<Crew, { text: string; at: number }>>; /** What the bots ask in Orca, by topic: the question line. */ asks?: Record<number, string> }
   | { state: 'none'; reason: string }
 
 export type RunOrca = (args: string[]) => Promise<string>
@@ -82,7 +83,7 @@ const brief = (text: string) => (text.length < 160 ? text : `${text.slice(0, 180
 /** The jobs and the last words of each bot, from the rows of `worktree ps`. A bot's run hands its
  *  topic to a worker it starts: both are "working", so a topic counts once, and a run without a
  *  topic counts only when its bot has no other job. */
-export function readRows(rows: PsRow[], known: Set<number>, prefix = ''): Omit<Extract<LiveAnswer, { state: 'ok' }>, 'state' | 'server'> {
+export function readRows(rows: PsRow[], known: Set<number>, prefix = ''): Pick<Extract<LiveAnswer, { state: 'ok' }>, 'jobs' | 'last'> {
   const jobs: LiveJob[] = []
   const last: Partial<Record<Crew, { text: string; at: number }>> = {}
   for (const row of rows) {
@@ -129,6 +130,36 @@ async function itemOf(run: RunOrca, server: Server, bot: string, numbers: number
   const known = new Set(numbers)
   const names = (i: Item) => topicIn([i.title, i.question?.text, ...(i.links ?? []).flatMap((l) => [l.title, l.ref]), i.doneMeans], known) !== null
   return items.find((i) => (i.question || !asks) && Number.isSafeInteger(i.number) && names(i))?.number ?? null
+}
+
+/** The question a bot asks in Orca, in the owner's language, as the comment `askedAt` asks it on the
+ *  forge: the squad's bots link that comment in it. Only that link counts, never a likeness: the owner
+ *  must not read one question and answer another. Null when there is none, or no answer in time. */
+export async function askedInOrca(run: RunOrca, bot: string, askedAt: string): Promise<string | null> {
+  const comment = /#(?:issuecomment-|note_)\d+$/.exec(askedAt)?.[0]
+  if (!found || !comment) return null
+  const { server } = found
+  const read = result(run, ['bot', 'item', 'list', '--bot', bot, '--status', 'needs_you', '--environment', server.id])
+    .then((answer) => {
+      const items: Item[] = Array.isArray(answer?.items) ? answer.items : []
+      const link = new RegExp(`${comment}(?!\\d)`)
+      return items.map((i) => i.question?.text ?? '').find((text) => link.test(text)) ?? null
+    })
+    .catch(() => null)
+  let late: ReturnType<typeof setTimeout> | undefined
+  const answer = await Promise.race([read, new Promise<null>((resolve) => (late = setTimeout(() => resolve(null), ASK_MS)))])
+  clearTimeout(late)
+  return answer
+}
+/** The question on the forge is enough to answer: never wait long for the one in Orca. */
+const ASK_MS = 6_000
+
+/** The question line of an item: the last line before the choices. */
+export function questionLine(text: string): string | null {
+  const lines = text.trimEnd().split('\n')
+  while (lines.length && /^\s+- /.test(lines[lines.length - 1])) lines.pop()
+  const line = lines.pop()?.trim()
+  return line ? line.replace(/ (?=[?!]$)/, '\u00a0') : null
 }
 
 export type Shown = { at: 'agent' | 'decision' | 'home'; chat: string | null }

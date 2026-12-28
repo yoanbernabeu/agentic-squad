@@ -1,6 +1,8 @@
 // The owner's answer: from the worker's requests down to the `gh` commands.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { answer, issue, NOW } from './fixtures'
+import type { Question } from './ask'
+import { forgetServer, questionLine } from './live'
 import * as main from './worker'
 
 const QUESTION = '### 🛂 gatekeeper — Go?\n**Question:** Ship the spec? · **Rule:** `spec`\n\nRuns `make test`.'
@@ -100,4 +102,38 @@ test('opens the question, the work under way, or the page of the bot, with a lin
   assert.match(await s.fails('bot.open', { bot: '../x' }), /No such bot/)
   assert.equal(links.length, before)
   await s.worker.deactivate()
+})
+
+test("shows the question as the bot asks it in Orca, only when it links the comment that is answered", async () => {
+  forgetServer()
+  const asked = (id: string) => ({ ...comment(id, QUESTION), url: `https://github.com/acme/shop/issues/9#issuecomment-${id}` })
+  const s = await squad([asked('41')])
+  const french = (id: string) => ({ number: 4, question: { text: `**Problème :** rien ne sort.\n\nDétails : https://github.com/acme/shop/issues/9#issuecomment-${id}\n\nLivrer l'export ?\n   - Go\n   - No-go` } })
+  let items: object[] = [french('411')]
+  const ran: string[][] = []
+  main.deps.orca = async (args) => {
+    ran.push(args)
+    if (args[1] === 'item' && !items.length) throw new Error('timed out')
+    return JSON.stringify({ result: args[0] === 'environment' ? { environments: [{ id: 'far' }] } : args[1] === 'item' ? { items } : { worktrees: [{ bot: 'gatekeeper' }, { bot: 'dev' }] } })
+  }
+  const read = async () => (await s.worker.request('topic.question', { number: 9 })) as Question
+  assert.equal((await read()).orca, undefined, 'no server found yet')
+  await s.worker.request('live.get', {})
+  assert.equal((await read()).orca, undefined, 'another comment, whose number starts the same')
+  items = [french('411'), french('41')]
+  const q = await read()
+  assert.ok(q.orca?.startsWith('**Problème :**') && q.body === QUESTION && q.token === '41@')
+  assert.deepEqual(ran.at(-1)?.slice(0, 7), ['bot', 'item', 'list', '--bot', 'gatekeeper', '--status', 'needs_you'])
+  s.world.comments = [{ ...asked('41'), lastEditedAt: '2026-12-13T11:00:00Z' }]
+  assert.equal((await read()).orca, undefined, 'the comment was edited since')
+  s.world.comments = [asked('41')]
+  items = []
+  assert.equal((await read()).orca, undefined, 'the server does not answer')
+  await s.worker.deactivate()
+})
+
+test('keeps the question line apart from its choices', () => {
+  assert.equal(questionLine('Why.\n- a\n\nShip it?\n   - Go (recommended)\n   - No-go\n'), 'Ship it?')
+  assert.equal(questionLine('Ship it?'), 'Ship it?')
+  assert.equal(questionLine(''), null)
 })

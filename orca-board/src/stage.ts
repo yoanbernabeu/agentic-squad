@@ -3,6 +3,7 @@
 // shows a Scene (src/scene.ts) and says which floor was pressed; every text is in real buttons over
 // the drawing. An open floor splits the building in two: its details (`drawer`) stand in the gap. It stops with the page: Orca closes a hidden panel, and nothing is drawn off screen.
 import type { Crew } from './live'
+import { t } from './words'
 import { GATE_FLOOR, HOME, MACHINES, type Floor, type Scene } from './scene'
 
 /** The building, the truck beside it: the least the drawing needs. A wider panel shows more city. */
@@ -187,7 +188,7 @@ export class Stage {
       b.children[1].textContent = f.say
       b.children[1].className = `floor-say ${f.tone}`
       b.setAttribute('aria-expanded', String(f.id === selected))
-      b.setAttribute('aria-label', f.say ? `${f.title}: ${f.say}` : `${f.title}: quiet`)
+      b.setAttribute('aria-label', f.say ? t('{floor}: {say}', { floor: f.title, say: f.say }) : t('{floor}: quiet', { floor: f.title }))
     })
     if (selected !== this.opened || !before) {
       const opens = selected !== null && selected !== this.opened

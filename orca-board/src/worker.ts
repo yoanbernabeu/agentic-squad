@@ -21,14 +21,16 @@ import {
   TOPIC_LABELS,
   trackMoves,
   type Board,
+  type Card,
   type GhAnswer,
   type Moves,
   type Positions
 } from './board'
 import { readGitLab, type Run } from './gitlab'
 import { glab } from './glab'
-import { CREW, followLink, orcaCommand, readLive, showBot, type LiveAnswer, type LiveJob, type RunOrca, type Shown } from './live'
+import { askedInOrca, CREW, followLink, questionLine, orcaCommand, readLive, showBot, type LiveAnswer, type LiveJob, type RunOrca, type Shown } from './live'
 import type { BoardAnswer, Forge } from './protocol'
+import { speak, t } from './words'
 
 /** `owner/name` on GitHub, or the address of a GitLab project (src/address.ts). */
 const REPO = 'repo'
@@ -76,7 +78,7 @@ fragment Topic on Issue {
   timelineItems(last: 20, itemTypes: [LABELED_EVENT]) {
     nodes { ... on LabeledEvent { createdAt label { name } } }
   }
-  comments(last: 4) { nodes { body createdAt } }
+  comments(last: 4) { nodes { body createdAt url lastEditedAt } }
   closedByPullRequestsReferences(first: 2, includeClosedPrs: true) {
     nodes { number url state isDraft additions deletions statusCheckRollup { state } }
   }
@@ -148,6 +150,7 @@ type Track = { repo: string; positions: Positions; moves: Moves }
 
 /** Marks what moved since the last read, and tells the owner about each topic newly waiting. */
 async function track(built: Board, now: number, repo = built.repo): Promise<void> {
+  speak(built.language)
   const orca = host
   if (!orca) return
   const stored = (await orca.storage.get(TRACK)) as Track | null
@@ -159,7 +162,17 @@ async function track(built: Board, now: number, repo = built.repo): Promise<void
     now
   )
   await orca.storage.set(TRACK, { repo, positions, moves })
-  for (const c of newlyWaiting) await notify(orca, `${c.bot ?? 'The squad'} asks you, on #${c.number}`, c.question ?? c.title)
+  for (const c of newlyWaiting) {
+    const title = c.bot ? t('{bot} asks you, on #{n}', { bot: c.bot, n: c.number }) : t('The squad asks you, on #{n}', { n: c.number })
+    const asked = await inOrca(c, built.botPrefix)
+    await notify(orca, title, (asked && questionLine(asked)) ?? c.question ?? c.title)
+  }
+}
+
+/** The question of a waiting topic as its bot asks it in Orca (src/live.ts), or null. */
+const inOrca = async (c: Card, prefix?: string): Promise<string | null> => {
+  const bot = c.bot ?? 'gatekeeper'
+  return c.askedAt ? askedInOrca(deps.orca, prefix ? `${prefix}-${bot}` : bot, c.askedAt) : null
 }
 
 /** A desktop notification, when the person allowed them; never fails the read. */
@@ -183,17 +196,20 @@ async function showStatus(answer: BoardAnswer): Promise<void> {
     item =
       waiting > 0
         ? {
-            text: `${waiting} waiting for you`,
+            text: waiting === 1 ? t('1 waiting for you') : t('{n} waiting for you', { n: waiting }),
             tone: 'warning',
-            tooltip: `${answer.repo}: ${answer.waiting.map((c) => `#${c.number}`).join(', ')} wait for you. Open Squad board in the right sidebar. Click to refresh.`
+            tooltip: t('{repo}: {topics} wait for you. Open Squad board in the right sidebar. Click to refresh.', {
+              repo: answer.repo,
+              topics: answer.waiting.map((c) => `#${c.number}`).join(', ')
+            })
           }
         : {
-            text: `${onLine} on the line`,
+            text: t('{n} on the line', { n: onLine }),
             tone: 'neutral',
-            tooltip: `${answer.repo}: nothing waits for you. Click to refresh.`
+            tooltip: t('{repo}: nothing waits for you. Click to refresh.', { repo: answer.repo })
           }
   } else if (answer.state === 'error') {
-    item = { text: 'Squad board: cannot read', tone: 'danger', tooltip: answer.message }
+    item = { text: t('Squad board: cannot read'), tone: 'danger', tooltip: answer.message }
   } else {
     await orca.host.call('statusBar.update', { id: STATUS_ITEM, visible: false }).catch(() => undefined)
     return
@@ -472,7 +488,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     const shown = await current()
     if (!shown) return { state: 'none', reason: 'no board yet' }
     const known = new Set(shown.stations.flatMap((s) => s.cards.map((c) => c.number)))
-    live ??= readLive(deps.orca, shown.repo, known, shown.botPrefix).finally(() => (live = null))
+    live ??= readLive(deps.orca, shown.repo, known, shown.botPrefix)
+      .then(async (read) => {
+        if (read.state !== 'ok' || !shown.waiting.length) return read
+        const asks: Record<number, string> = {}
+        for (const c of shown.waiting) {
+          const text = await inOrca(c, shown.botPrefix)
+          const line = text && questionLine(text)
+          if (line) asks[c.number] = line
+        }
+        return { ...read, asks }
+      })
+      .finally(() => (live = null))
     const answer = await live
     seen = answer.state === 'ok' ? answer.jobs : []
     return answer
@@ -482,21 +509,25 @@ export default function activate(orca: OrcaWorkerApi): void {
   const waitingOnGitHub = async (number: number) => {
     const shown = await current()
     if (!shown || shown.forge || !shown.waiting.some((c) => c.number === number))
-      throw refused('This topic no longer waits for you on this board: read it again.', 'invalid_params')
-    return shown.repo
+      throw refused(t('This topic no longer waits for you on this board: read it again.'), 'invalid_params')
+    return shown
   }
   const plainly = (error: unknown) => ((error as { code?: string }).code === 'action_failed' ? error : refusal(explain(error)))
   orca.panels.handle('topic.question', async ({ number }) => {
-    const repo = await waitingOnGitHub(number)
+    const shown = await waitingOnGitHub(number)
     try {
-      return await readQuestion(deps.gh, repo, number)
+      const question = await readQuestion(deps.gh, shown.repo, number)
+      // The comment read just now, not the one of the last read of the board; an edited one may say more.
+      const card = shown.waiting.find((c) => c.number === number)
+      const orca = card && question.token.endsWith('@') ? await inOrca({ ...card, askedAt: question.url }, shown.botPrefix) : null
+      return orca ? { ...question, orca } : question
     } catch (error) {
       throw plainly(error)
     }
   })
   orca.panels.handle('topic.decide', async ({ number, token, decision }) => {
     if (decision !== 'go' && decision !== 'no-go') throw refused('Answer go or no-go.', 'invalid_params')
-    const repo = await waitingOnGitHub(number)
+    const { repo } = await waitingOnGitHub(number)
     try {
       await decide(deps.gh, repo, number, String(token), decision)
     } catch (error) {
@@ -520,7 +551,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (error) {
       const why = error instanceof Error ? error.message.split('\n')[0] : String(error)
       orca.log(`bot.open ${name}: ${why}`)
-      throw refusal(`Orca did not open ${name}: ${why}`)
+      throw refusal(t('Orca did not open {bot}: {why}', { bot: name, why }))
     }
   })
 

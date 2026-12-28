@@ -1,6 +1,7 @@
 // Turns what GitHub answers about the squad's issues into the board: one station per step of the
 // flow (squad/FLOW.md), each topic at the station where it stands, those waiting for the owner
 // included, and what shipped lately. Pure, so the tests can feed it GitHub answers.
+import { languageOf, type Language } from './words'
 
 /** The step labels, in the order of the flow. */
 export const STEP_LABELS = [
@@ -68,7 +69,8 @@ export type GhIssue = {
   body?: string
   labels: { nodes: { name: string }[] }
   timelineItems: { nodes: ({ createdAt: string; label?: { name: string } } | null)[] }
-  comments: { nodes: { body: string; createdAt: string }[] }
+  /** `url` and `lastEditedAt` say which comment asks, to find the same question in Orca. */
+  comments: { nodes: { body: string; createdAt: string; url?: string; lastEditedAt?: string | null }[] }
   closedByPullRequestsReferences?: {
     nodes: {
       number: number
@@ -151,6 +153,8 @@ export type Card = {
   /** Waiting topics: the question asked, and the policy rule that stopped the line. */
   question: string | null
   rule: string | null
+  /** The comment that asks; absent when it was edited since. */
+  askedAt?: string
   /** The owner already answered; the gatekeeper has not relayed it yet. */
   decided: 'go' | 'no-go' | null
   /** At `factory:gate` again, after it got past the Gate station (the check before release):
@@ -198,6 +202,8 @@ export type Board = {
   supportLabel: string
   /** What the names of the squad's bots start with (`bot_prefix`), empty when nothing. */
   botPrefix?: string
+  /** The owner's language, when the board speaks it: absent for English. */
+  language?: Language
 }
 
 const time = (iso: string | undefined, fallback: number) => (iso ? Date.parse(iso) || fallback : fallback)
@@ -209,15 +215,16 @@ function heading(body: string): string | null {
 }
 
 /** The question and rule of the last escalation (format in .factory/policy.yaml). */
-function escalation(comments: { body: string }[]): { question: string | null; rule: string | null } {
+function escalation(comments: GhIssue['comments']['nodes']): Pick<Card, 'question' | 'rule' | 'askedAt'> {
   for (let i = comments.length - 1; i >= 0; i--) {
-    const body = comments[i].body
+    const { body, url, lastEditedAt } = comments[i]
     const q = body.match(/\*\*Question\s*:\*\*\s*(.+?)\s*(?:·|\n|$)/)
     if (!q) continue
     const r = body.match(/\*\*R(?:ule|ègle)\s*:\*\*\s*([^·\n]+)/)
     return {
       question: q[1].trim(),
-      rule: r ? r[1].replace(/`/g, '').trim() : null
+      rule: r ? r[1].replace(/`/g, '').trim() : null,
+      ...(url && !lastEditedAt ? { askedAt: url } : {})
     }
   }
   return { question: null, rule: null }
@@ -267,7 +274,7 @@ function card(issue: GhIssue, bot: Role | null, sinceLabels: string[], now: numb
   const count = (name: string) => events.filter((e) => e.label.name === name).length
   const comments = issue.comments.nodes
   const last = [...comments].reverse().find((c) => heading(c.body))
-  const { question, rule } = labels.has(NEEDS_HUMAN) ? escalation(comments) : { question: null, rule: null }
+  const asked = labels.has(NEEDS_HUMAN) ? escalation(comments) : { question: null, rule: null }
   return {
     number: issue.number,
     needsYou: labels.has(NEEDS_HUMAN) && !labels.has('human:go') && !labels.has('human:no-go'),
@@ -281,8 +288,7 @@ function card(issue: GhIssue, bot: Role | null, sinceLabels: string[], now: numb
     specRounds: count('factory:spec-changes'),
     pr: pullRequest(issue),
     lastStep: last ? { text: heading(last.body) as string, at: time(last.createdAt, now) } : null,
-    question,
-    rule,
+    ...asked,
     decided: labels.has('human:go') ? 'go' : labels.has('human:no-go') ? 'no-go' : null,
     gateCheck: false,
     flags: [],
@@ -392,6 +398,7 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
   const profile = r.profile?.text ?? ''
   const supportLabel =
     profile.match(/^support_label:\s*["']?([\w:.-]+)/m)?.[1] ?? 'support'
+  const language = languageOf(profile)
   const botPrefix = profile.match(/^bot_prefix:\s*["']?([\w-]+)/m)?.[1]
   const inbox = r.inbox.nodes.filter(
     (i) => !i.labels.nodes.some((l) => l.name === `${supportLabel}:triaged`)
@@ -420,7 +427,7 @@ export function buildBoard(repo: string, answer: GhAnswer, now: number): Board {
     }))
     .filter((s) => s.at >= weekAgo)
 
-  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, outside, supportLabel, ...(botPrefix ? { botPrefix } : {}) }
+  return { repo, fetchedAt: now, waiting, stations, shipped, inbox, outside, supportLabel, ...(botPrefix ? { botPrefix } : {}), ...(language === 'en' ? {} : { language }) }
 }
 
 
