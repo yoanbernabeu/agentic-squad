@@ -79,12 +79,12 @@ commands:                         # run from the repo root, in this order
   check: npm run lint             # static checks (lint, types); leave "" if none
   test: npm test                  # the bots run it once per hand-off; while iterating, only the affected part
   # Several bots share the server: cap the test runner's parallel jobs so that they never take every core,
-  # for example `test: TEST_JOBS=3 bash tests/test.sh`, or `test: npx vitest run --maxWorkers=3`.
+  # for example `test: go test -p 3 ./...`, or `test: npx vitest run --maxWorkers=3`.
   build: npm run build            # leave "" if there is no build step
 
 test_framework: Vitest            # named in the tests bot's instructions
 toolchain:
-  node: 24                        # Node.js major version on the server; remove the line if you don't need Node
+  node: 24                        # Node.js major version on the server, read only at install; remove the line if you don't need Node
 
 # --- Shipping -----------------------------------------------------------------
 release:
@@ -99,7 +99,7 @@ support_label: support            # issues with this label are user feedback, tr
 
 # --- The forge ----------------------------------------------------------------
 # Optional: where the repo is hosted. Every forge call of the squad goes through one helper
-# (forge.py, rendered into the squad's home). GitHub when absent. One of the two forms:
+# (squad forge, copied into the squad's home). GitHub when absent. One of the two forms:
 # forge:
 #   type: github
 #   url: https://github.com       # for github, only https://github.com

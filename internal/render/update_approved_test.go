@@ -38,10 +38,10 @@ func TestReleaseUpdatesAnApprovedBranch(t *testing.T) {
 			}
 		})
 	})
-	t.Run("AC11 — FLOW.md, rule 8, and the foreman", func(t *testing.T) {
+	t.Run("AC11 — FLOW.md, rule 10, and the foreman", func(t *testing.T) {
 		each(t, func(t *testing.T, r rendered, rel string) {
-			rule := block(r.flow, "8. **Release ships one topic at a time", "9. ", "#")
-			hasAll(t, r.name+"/FLOW.md rule 8", rule, "When its branch is behind `main`, release merges `main` into it with `squad forge cr-update`, with no new review: "+
+			rule := block(r.flow, "10. **Release ships one topic at a time", "11. ", "#")
+			hasAll(t, r.name+"/FLOW.md rule 10", rule, "When its branch is behind `main`, release merges `main` into it with `squad forge cr-update`, with no new review: "+
 				"the Go covers the new commit, because the command proves that only clean merges of `main` came in. A conflict, or any other change, sends the topic back to dev "+
 				"for the update instead of to the owner. After that, the Go holds only when review's recorded check shows")
 			hasAll(t, r.name+"/foreman", r.souls["foreman"], "what's new (the release notes)", "the new options, from the release notes,")

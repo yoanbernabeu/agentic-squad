@@ -28,13 +28,13 @@ func TestUnknownCommandIsAUsageError(t *testing.T) {
 }
 
 // `squad forge` keeps forge.py's own parsing: Cobra parses none of its arguments, so its usage
-// errors (and --help, -R anywhere) are forge.py's, byte for byte.
+// errors (-R anywhere included) are forge.py's, byte for byte.
 func TestForgeArgumentsAreForgePys(t *testing.T) {
 	t.Setenv("SQUAD_HOME", t.TempDir())
-	for _, args := range [][]string{{"forge"}, {"forge", "--help"}, {"forge", "issue-next", "--with"}, {"forge", "-R", "a/b"}} {
+	for _, args := range [][]string{{"forge"}, {"forge", "issue-next", "--with"}, {"forge", "-R", "a/b"}} {
 		var out, errb bytes.Buffer
-		if rc := run(args, nil, &out, &errb); rc != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "forge: ") || !strings.Contains(errb.String(), "usage: forge.py") {
-			t.Errorf("squad %q: rc %d, stdout %q, stderr %q; want 2 and forge.py's usage", args, rc, out.String(), errb.String())
+		if rc := run(args, nil, &out, &errb); rc != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "forge: ") || !strings.Contains(errb.String(), "usage: squad forge") {
+			t.Errorf("squad %q: rc %d, stdout %q, stderr %q; want 2 and squad forge's usage", args, rc, out.String(), errb.String())
 		}
 	}
 }

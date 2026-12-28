@@ -28,7 +28,7 @@ name in Orca and Tailscale (`agentic-squad`), `<repo>` your repo (`owner/name`),
 | # | | Step |
 |---|---|---|
 | 3.1 | 🤖 | `scp -P <port> install/bootstrap.sh install/gh-login.sh <host>:` (side by side: the bootstrap installs `gh-login.sh` into `/home/orca`). |
-| 3.2 | 🤖 | `ssh -t -p <port> <host> 'TS_HOSTNAME=<name> NODE_MAJOR=24 bash bootstrap.sh'` (drop `NODE_MAJOR` if your project doesn't use Node; add `EXTRA_APT="..."` for other tools). |
+| 3.2 | 🤖 | `ssh -t -p <port> <host> 'TS_HOSTNAME=<name> NODE_MAJOR=24 SQUAD_MODEL=<model> bash bootstrap.sh'`, with `<model>` the `model` of your `project.yaml` (drop `NODE_MAJOR` if your project doesn't use Node; add `EXTRA_APT="..."` for other tools). |
 | 3.3 | ✋ | The script stops on a `https://login.tailscale.com/...` link: open it and approve the machine. To skip this, pass `TS_AUTHKEY=tskey-...`. |
 | 3.4 | 🤖 | Run the same command again. It installs the Orca service, bound to the Tailscale IP only, and prints that IP. |
 
@@ -46,7 +46,7 @@ Later updates depend on the server:
 - **arm64:** Orca has no remote update there. Update it with `ORCA_VERSION`, as below.
 - **Orca 1.4.308, on any server:** it has no remote update either. Upgrade it once by hand, as below; on x64, the app can do the next ones.
 
-To update by hand, run `ORCA_VERSION=x.y.z bash bootstrap.sh` on the server, with the other options of the first run (`TS_HOSTNAME`, `NODE_MAJOR`...). Do it while no bot is working: the Orca service restarts.
+To update by hand, run `ORCA_VERSION=x.y.z bash bootstrap.sh` on the server, with the other options of the first run (`TS_HOSTNAME`, `NODE_MAJOR`, `SQUAD_MODEL`...): without `SQUAD_MODEL`, the server's default model goes back to `claude-opus-5-6`. Do it while no bot is working: the Orca service restarts.
 
 Orca's own terminals set `ORCA_VERSION` to another number. If the bootstrap refuses a value you did not give, run `unset ORCA_VERSION` first.
 
@@ -111,7 +111,7 @@ fine-grained token also keeps read-only access to all public repositories.
 
 | # | | Step |
 |---|---|---|
-| 6.1 | 🤖 | In your kit clone, run `git describe --tags --exact-match HEAD`. If it prints no `vX.Y.Z`, **stop** before anything is shipped: only a release has a `squad` binary for the server. Check out the latest release with `git checkout "$(git describe --tags --abbrev=0)"`, then start this step again. Once it prints a `vX.Y.Z`, ship the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
+| 6.1 | 🤖 | In your kit clone, run `git describe --tags --exact-match HEAD`. If it prints no `vX.Y.Z`, **stop** before anything is shipped: only a release has a `squad` binary for the server. Check out the latest release with `git checkout "$(git describe --tags --abbrev=0)"`, then start this step again. Once it prints a `vX.Y.Z`, ship the kit: `git archive --format=tar HEAD \| ssh -p <port> <host> 'rm -rf /home/orca/agentic-squad && mkdir -p /home/orca/agentic-squad && tar -x -C /home/orca/agentic-squad && chown -R orca:orca /home/orca/agentic-squad'` |
 | 6.1b | 🤖 | `sudo -iu orca bash -lc 'echo vX.Y.Z > ~/agentic-squad/.kit-version && ~/agentic-squad/install/squad-binary.sh'`, with the `vX.Y.Z` printed in 6.1. It fetches that release's `squad` binary for the server, checked against its `SHA256SUMS`, into `~/agentic-squad/bin/squad`; the render copies it into the squad's home. If `squad-binary.sh` exits non-zero, stop: the kit cannot run without the binary. |
 | 6.2 | 🤖 | `sudo -iu orca bash -lc 'mkdir -p ~/projects && git clone https://github.com/<repo>.git ~/projects/<repo-name> && orca-ide repo add --path ~/projects/<repo-name>'` |
 | 6.3 | 🤖 | `sudo -iu orca /home/orca/agentic-squad/squad/render.sh /home/orca/projects/<repo-name>`: renders the squad into `~/.squad/`, or `~/.squad-<bot_prefix>/` with a `bot_prefix`, and prints the foreman's name (`foreman`, or `<bot_prefix>-foreman`). Its last line is the next command: `Next: SQUAD_HOME=<home> /home/orca/agentic-squad/squad/apply.sh`. |
@@ -130,6 +130,41 @@ fine-grained token also keeps read-only access to all public repositories.
 
 Open an issue with the **New topic** template. Within a few minutes the PO bot picks it up and
 asks you for a Go / No-go in Orca.
+
+## Updating from a fork or a given version
+
+`update.sh` compares the installed kit with the latest release of `yoanbernabeu/agentic-squad`: `check`
+changes nothing, `apply` installs it. Two variables change where the new kit comes from. Run these on the
+server, as `orca`.
+
+**From a fork**, with `KIT_SOURCE`:
+
+```sh
+KIT_SOURCE=<owner>/<repo> ~/agentic-squad/squad/update.sh check
+```
+
+**The kit and its `squad` binary then both come from that repo, so its code runs on your server**, with
+the bots' rights and their access to your repo. `SHA256SUMS` comes from the same repo: it shows that the
+download is intact, not that the code is safe. Use only a repo you trust as much as your own.
+
+The fork needs a release of its own, with the binaries and `SHA256SUMS` attached; without one, the update
+stops and changes nothing. `KIT_SOURCE` is not remembered: the foreman's "update" does not set it, and
+looks at `yoanbernabeu/agentic-squad` again.
+
+**A given version**, with `KIT_FROM`, a folder that holds the kit at that version:
+
+```sh
+mkdir ~/kit-vX.Y.Z
+curl -fsSL https://github.com/yoanbernabeu/agentic-squad/archive/refs/tags/vX.Y.Z.tar.gz | tar -xz -C ~/kit-vX.Y.Z --strip-components=1
+KIT_FROM=~/kit-vX.Y.Z KIT_VERSION=vX.Y.Z ~/agentic-squad/squad/update.sh check
+```
+
+`KIT_VERSION` names the release that the folder holds, and the binary is fetched from that release (of
+`KIT_SOURCE`, when you give it too). Without it, the update stops: it does not know which binary to fetch.
+Only with `KIT_FROM` does `KIT_VERSION` count: alone, it is ignored and you get the latest release.
+
+When the check says what you expect, run the same command, with the same variables, with `apply` instead
+of `check`. Then ask every foreman of the server to "sync".
 
 ## On GitLab
 

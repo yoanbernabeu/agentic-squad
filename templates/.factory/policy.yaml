@@ -13,7 +13,7 @@ always:
   - id: product-go-no-go
     when: "a new topic leaves intake (the PO's opportunity brief)"
     why: "Prioritising is a product decision, not an agent's."
-    # A sub-topic that forge.py issue-split creates from a split plan the owner approved never enters intake: that one Go covers it. Nothing else skips this rule.
+    # A sub-topic that squad forge issue-split creates from a split plan the owner approved never enters intake: that one Go covers it. Nothing else skips this rule.
     # Opt-in: let the PO skip your Go on S/M topics you opened and labelled owner:topic yourself
     # (see docs/bots/po.md, "Your own topics"). Off when absent.
     # skip_for_owner_topics: true
@@ -21,6 +21,10 @@ always:
     # to spec without asking, and the gatekeeper always asks at the spec gate (see docs/configuration.md,
     # "The policy"). Off when absent.
     # decide_on_spec: true
+    # Opt-in: an approved spec may say that a topic needs no new test, and check each criterion with a CI
+    # check or a command instead. The risk: dev, then review, run the spec's commands on the squad's
+    # server, with the bots' rights and no sandbox. You are always asked at the spec gate: read each
+    # command before your Go (see docs/configuration.md, "Skipping new tests"). Off when absent.
     # owner_may_skip_tests: true
   - id: release
     when: "before any merge to the release branch followed by a release tag"
@@ -42,6 +46,8 @@ process:
     when: "spec-review stops converging (a point raised in an earlier round comes back, or a round asks for more changes than the previous one), or more than 5 round trips between spec and spec-review"
   - id: dev-attempts
     when: "dev cannot make the tests pass after 5 attempts"
+    # Opt-in: the gatekeeper may settle it once, within the approved spec, before you are asked (see
+    # docs/configuration.md, "Settling disputes between bots"). Off when absent.
     # arbitrate: true
   - id: review-rounds
     when: "more than 2 round trips between review and dev"
@@ -54,6 +60,8 @@ process:
     # planned_protected_changes: true
   - id: disagreement
     when: "a bot explicitly disputes another bot's verdict"
+    # Opt-in: the gatekeeper may settle it once, within the approved spec, before you are asked (see
+    # docs/configuration.md, "Settling disputes between bots"). Off when absent.
     # arbitrate: true
 
 size:

@@ -33,7 +33,7 @@ What the button opened, or why it could not, is written under it.
 
 **Waiting for you.** Each topic the squad stopped on, with the bot that asked, the policy rule
 behind it and its question. A click shows where to answer: that bot in Orca, under "Needs you",
-or the `human:go` and `human:no-go` labels on the topic, on GitHub.
+or the `human:go` and `human:no-go` labels on the topic, on the forge.
 
 The issues no bot will ever pick up are there too, as one line: no `factory:*` label, and not the
 feedback label (`support_label`, `support` by default), as when a user opens one with `bug` or
@@ -88,7 +88,9 @@ as the plugin is enabled.
 You need the GitHub CLI on your computer, signed in with an account that can see the repo
 (`gh auth login`). The board reads the repo with it, on your computer: it does not use the bots'
 token. It changes only labels on GitHub, and only when you press a button: the one that brings an
-issue outside the squad in, and your Go or No-go, with your account.
+issue outside the squad in, and your Go or No-go, with your account. On GitLab, it reads the project
+with [`glab`](#the-orca-panel-on-gitlab), GitLab's CLI, and changes only the label that brings an
+issue in.
 
 From your clone of the kit:
 
@@ -128,10 +130,16 @@ SQUAD_HOME=~/.squad ~/agentic-squad/squad/board-web.sh install   # prints http:/
 ```
 
 - It needs Node.js on the server (`bootstrap.sh` with `NODE_MAJOR=24`).
-- It reads GitHub with the server's `gh`, the squad's own account, not yours.
+- It reads GitHub with the server's `gh`, the squad's own account, not yours. On GitLab, it reads the project with the server's `glab`.
 - It listens on the server's Tailscale address only, and refuses any client outside the tailnet.
 - Each squad of a server gets its own port (8787, 8788…) and its own user service
   (`squad-board-web`, or `squad-board-web-<bot_prefix>`).
+- To choose the address or the port, set `BOARD_HOST` or `BOARD_PORT` at the first `install`. Without
+  them, the board takes the server's Tailscale address and the first port from 8787 that no other squad's
+  board holds. `BOARD_HOST` is not checked: give an address of your tailnet, never `0.0.0.0`, which would
+  open the port on every network of the server, the internet included.
+- The address and the port are kept: a later `install` or sync ignores both variables. To change them, run
+  `board-web.sh remove`, then `install` again with the new values.
 - Every sync rebuilds it from the kit, so an update reaches it. `board-web.sh status` says where
   it is, `board-web.sh remove` takes it away.
 

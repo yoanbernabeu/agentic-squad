@@ -134,7 +134,7 @@ def flow():
 
 def where():
     s = Svg("where", 720, 360, "Where it runs: Orca on your computer, the squad on your server, "
-            "linked by Tailscale; the server works on your GitHub repo with a token for that repo only")
+            "linked by Tailscale; the server works on your GitHub or GitLab repo with a token for that repo only")
     s.panel(30, 30, 190, 230, "Your computer")
     s.box(50, 80, 150, 62, "Orca", "you answer here")
     s.box(50, 170, 150, 62, "Tailscale", "your private network")
@@ -142,7 +142,7 @@ def where():
     s.box(285, 80, 190, 62, "Orca, headless", "runs the squad")
     s.box(285, 165, 190, 62, "10 bots", "one role each")
     s.box(285, 250, 190, 62, "Claude Code", "does the work")
-    s.panel(540, 30, 150, 300, "GitHub")
+    s.panel(540, 30, 150, 300, "Your repo")
     s.box(555, 80, 120, 62, "Issues", "and labels")
     s.box(555, 165, 120, 62, "Pull", "requests")
     s.box(555, 250, 120, 62, "factory-guard", "CI check")
@@ -194,29 +194,30 @@ def sync():
     s.arrow("M249 95 C272 95, 272 150, 281 158")
     s.arrow("M249 238 C272 238, 272 180, 281 172")
     s.panel(455, 30, 235, 270, "On the server")
-    for i, t in enumerate(["each bot's instructions", "labels on GitHub", "scheduled automations", "your policy, filled in"]):
+    for i, t in enumerate(["each bot's instructions", "labels on your repo", "scheduled automations", "your policy, filled in"]):
         s.box(470, 54 + 24 + i * 52, 205, 40, t, size=14.5)
     s.arrow("M419 165 H451")
     s.write()
 
 
 def install():
-    s = Svg("install", 720, 300, "The install, in eight steps: you answer questions, merge the profile, "
-            "approve the server, sign in, create the foreman and accept the bots; the skill does the rest")
+    s = Svg("install", 720, 310, "The install, in nine steps: you answer questions, merge the profile, "
+            "approve the server, sign in, create the foreman, accept the bots, choose the web board "
+            "and open a first topic; the skill does the rest")
     steps = [("Questions", "you answer", True), ("Profile", "you merge the PR", True),
              ("Server", "you approve it", True), ("Pairing", "automatic", False),
              ("Accounts", "you sign in", True), ("The kit", "automatic", False),
-             ("Foreman", "you create it", True), ("The squad", "you accept 9 bots", True)]
-    xs = [90, 270, 450, 630]
-    for row in range(2):
+             ("The squad", "you add the bots", True), ("Web board", "optional", True),
+             ("First topic", "you say Go", True)]
+    xs = [78, 213, 348, 483, 618]  # five steps, then four on the way back
+    for row, places in enumerate((xs, xs[:0:-1])):
         y = 95 + row * 130
-        s.add(f'<line x1="{xs[0]}" y1="{y}" x2="{xs[3]}" y2="{y}" stroke="{KRAFT_DEEP}" stroke-width="2.5"/>')
+        s.add(f'<line x1="{min(places)}" y1="{y}" x2="{max(places)}" y2="{y}" stroke="{KRAFT_DEEP}" stroke-width="2.5"/>')
         if row == 0:
-            s.arrow(f"M{xs[3]} {y} C{xs[3] + 60} {y}, {xs[3] + 60} {y + 130}, {xs[3]} {y + 130}")
-        for i in range(4):
-            n = row * 4 + i
+            s.arrow(f"M{xs[4]} {y} C{xs[4] + 86} {y}, {xs[4] + 86} {y + 130}, {xs[4]} {y + 130}")
+        for i, x in enumerate(places):
+            n = row * len(xs) + i
             name, sub, you = steps[n]
-            x = xs[i] if row == 0 else xs[3 - i]
             fill, tfill = (WINDOW, INK) if you else (CARD, INK)
             s.add(f'<circle cx="{x + 2}" cy="{y + 3}" r="21" fill="{KRAFT}"/>')
             s.add(f'<circle cx="{x}" cy="{y}" r="21" fill="{fill}" stroke="{KRAFT_DEEP}" stroke-width="1.5"/>')

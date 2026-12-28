@@ -27,8 +27,13 @@ type adapter interface {
 	SplitAdapter(e *forge.Env, repo string) split.Adapter
 }
 
-// Forge runs `squad forge <verb> -R <repo> [args]`: the exit code.
+// Forge runs `squad forge <verb> -R <repo> [args]`: the exit code. `--help` or `-h`, alone, prints
+// the verbs.
 func Forge(e *forge.Env, argv []string) int {
+	if len(argv) == 1 && (argv[0] == "--help" || argv[0] == "-h") {
+		e.Outf("%s", forge.Help())
+		return 0
+	}
 	verb, repo, a, err := forge.Parse(argv)
 	if err != nil {
 		e.Errf("forge: %s\n%s\n", err, forge.Usage)

@@ -1,8 +1,8 @@
-FLOW.md sha256 2e73609177c515b464d0f58fd643cb8f6ceed3d010f2c469337b832e993d03ef
-automations.yaml sha256 9df8e0af76f79c9266b62ace41273f09e7e24081f7ae194cafadc3c820bccac6
+FLOW.md sha256 78983b02caae21b7124472a9143d68651532a7c7a24d1d222527b49070986971
+automations.yaml sha256 d413574be1eba2f7d143af43f4275b3f0b587170d12d71f39140d547b739cabf
 forge.json sha256 4d1089b72e2be9324914222b27bcd747d5fdb1df056bb6d99c40e3839534e2c9
-labels.yaml sha256 2d57ca67d6a3f1600d26f1247d473208936cf39e3c55b1adfb08d480c54c264c
-policy.yaml sha256 3af6a1cc5001be2898dd6d7f3806fb39ddeb843350fc895538136485663cd447
+labels.yaml sha256 23c4a03c013589318a0780781892cad755c266655837af80099c25064ff1806f
+policy.yaml sha256 d46bcc9d3f920259a70fb57c298072db9e9083c776078f2b6cdfc1cb1278ea49
 
 === dev
 1 x <!-- factory:arbitration-ask … -->
@@ -17,6 +17,7 @@ policy.yaml sha256 3af6a1cc5001be2898dd6d7f3806fb39ddeb843350fc895538136485663cd
 1 x <!-- factory:update main=<M> from=<U0> handoff=<k> -->
 1 x <!-- factory:update main=<M> … -->
 3 x <!-- factory:update-escalated main=<M> -->
+1 x squad forge --help
 2 x squad forge comment-create issue <n> --body-file <file>
 3 x squad forge comments issue <n>
 1 x squad forge comments issue <n> > <file>
@@ -57,6 +58,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 
 === discovery
 2 x <!-- factory:state -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comments issue <n>
 1 x squad forge comments issue <n> > <file>
@@ -110,6 +112,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 2 x <!-- factory:stale-relay=<set> -->
 2 x <!-- factory:state -->
 2 x <!-- factory:unblock -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comment-create issue <p> --body-file <file>
 3 x squad forge comment-create pr <pr> --body-file <file>
@@ -193,6 +196,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 1 x <!-- factory:next=factory:split -->
 1 x <!-- factory:split-plan=<comment-id> sha256=<hex> -->
 2 x <!-- factory:state -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comments issue <n>
 1 x squad forge comments issue <n> > <file>
@@ -229,6 +233,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 2 x <!-- factory:release-wait behind=<h> -->
 2 x <!-- factory:state -->
 1 x <!-- factory:unblock -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comment-create issue <p> --body-file <file>
 1 x squad forge comments issue <n>
@@ -282,6 +287,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 1 x <!-- factory:release-check approved=<A> base=<B> head=<H> main=<N> result=<same|differs> -->
 1 x <!-- factory:release-go head=<A> -->
 2 x <!-- factory:state -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comment-create pr <pr> --body-file <file>
 1 x squad forge comments issue <n>
@@ -316,6 +322,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 === spec
 1 x <!-- factory:next=factory:spec-changes -->
 2 x <!-- factory:state -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comments issue <n>
 1 x squad forge comments issue <n> > <file>
@@ -339,6 +346,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 
 === spec-review
 2 x <!-- factory:state -->
+1 x squad forge --help
 1 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comments issue <n>
 1 x squad forge comments issue <n> > <file>
@@ -371,6 +379,7 @@ comment 1f7f424db15488fd4d2a2150 ### <emoji> <your name> — Decision relayed
 1 x <!-- factory:update main=<M> from=<U0> handoff=<k> -->
 1 x <!-- factory:update main=<M> … -->
 3 x <!-- factory:update-escalated main=<M> -->
+1 x squad forge --help
 2 x squad forge comment-create issue <n> --body-file <file>
 1 x squad forge comment-create pr <pr> --body-file <file>
 3 x squad forge comments issue <n>

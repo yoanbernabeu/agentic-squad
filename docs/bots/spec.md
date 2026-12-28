@@ -41,9 +41,9 @@ For a new spec:
    - **Acceptance criteria**, numbered, in *Given / When / Then* form, each one checkable by an
      automated test and precise about values and edge cases;
    - **Out of scope**;
-   - **Existing checks changed**: every existing check under `tests/` (a test suite or one of its
-     fixtures) that the new criteria contradict on purpose, with the file, the check's name, the
-     issue that added it and why it changes. The section is always there: it says `None` when
+   - **Existing checks changed**: every existing check of the tests (`paths.tests`, `tests/` by
+     default: a test suite or one of its fixtures) that the new criteria contradict on
+     purpose, with the file, the check's name, the issue that added it and why it changes. The section is always there: it says `None` when
      the spec changes no existing check;
    - **Protected files**, only with
      [`planned_protected_changes`](../configuration.md#a-planned-change-in-a-protected-path) on: the files
@@ -53,7 +53,7 @@ For a new spec:
      [`owner_may_skip_tests`](../configuration.md#skipping-new-tests) on, and only when no
      criterion can be covered by a test: the reason, and the CI check or command that checks each one;
    - **Technical impact**: files involved, stored data format, dependencies, and the estimated
-     size of the code change outside the tests folder;
+     size of the code change outside the tests;
    - **Risks**, referring to the rules of your policy;
    - **Open questions**, empty if there are none.
 3. Commits, pushes and opens a draft PR that closes the issue.

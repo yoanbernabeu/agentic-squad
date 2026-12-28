@@ -384,7 +384,7 @@ var decideOff = Values{
 	"gate_relay":         "",
 }
 
-const decideFlowRule = "\n9. **The owner decides at the spec gate** (`decide_on_spec: true` in the policy): after spec-review, " +
+const decideFlowRule = "\n11. **The owner decides at the spec gate** (`decide_on_spec: true` in the policy): after spec-review, " +
 	"the gatekeeper always asks {{owner}} for the product Go, with the reviewed spec, and that Go holds for that exact spec only. " +
 	"po sends a topic {{owner}} opened to spec without a question when nothing else needs an answer; every other topic is also asked at intake."
 
@@ -590,7 +590,7 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	}
 	skip := skipOff
 	if pol.ownerMaySkip {
-		number := 9
+		number := 11
 		for _, on := range []bool{pol.decideOnSpec, pol.plannedChanges, len(pol.arbitrated) > 0} {
 			if on {
 				number++
@@ -603,7 +603,7 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	v = v.with(skip)
 	planned := plannedOff
 	if pol.plannedChanges {
-		rule := 9
+		rule := 11
 		if pol.decideOnSpec {
 			rule++
 		}
@@ -625,7 +625,7 @@ func (k *Kit) Render(p *Profile, o Options) (string, error) {
 	v = v.with(decide)
 	arbitrate := arbitrateOff
 	if len(pol.arbitrated) > 0 {
-		number := 9
+		number := 11
 		for _, on := range []bool{pol.decideOnSpec, pol.plannedChanges} {
 			if on {
 				number++
@@ -811,7 +811,7 @@ func (p *Profile) automations(text string, data any, roles []string) (string, er
 			auto.Set("name", prefix+": "+pyyaml.Str(auto.Get("name")))
 		}
 	}
-	header := "# Rendered by squad/render.py for " + p.Repo() + ". Edit the kit, not this file.\n"
+	header := "# Rendered by squad render for " + p.Repo() + ". Edit the kit, not this file.\n"
 	// Keep the kit's head comment (what a precheck does), which a dump drops.
 	for _, line := range strings.Split(text, "\n") {
 		if !strings.HasPrefix(line, "#") {
